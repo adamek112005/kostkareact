@@ -1,0 +1,57 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #0f172a;
+  background: #f8fafc;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 720px;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+}
+
+* { box-sizing: border-box; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; }
+header span { color: #64748b; font-size: .85rem; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1rem; }
+button { cursor: pointer; border: 1px solid #cbd5e1; border-radius: .5rem; background: white; padding: .6rem .9rem; }
+.notice, .card { border: 1px solid #e2e8f0; border-radius: .75rem; background: white; padding: 1rem; margin: 1rem 0; }
+.notice { border-color: #f59e0b; } .error { color: #b91c1c; }
+.section-heading { display: flex; justify-content: space-between; align-items: center; }
+.solves { list-style: none; padding: 0; margin: 0; }
+.solves li { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; padding: .6rem; border-top: 1px solid #e2e8f0; font-size: .85rem; }
+.solves li { display: block; padding: 0; }
+.solve-button { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; width: 100%; padding: .6rem; text-align: left; border: 0; }
+.breakdown-scroll { overflow-x: auto; }
+.breakdown { border-collapse: collapse; white-space: nowrap; font-size: .8rem; }
+.breakdown th, .breakdown td { padding: .5rem; text-align: center; border-bottom: 1px solid #e2e8f0; }
+.breakdown th small { display: block; font-weight: normal; color: #64748b; }
+.csv-actions { flex-wrap: wrap; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 1rem; }
+.stats dt { color: #64748b; font-size: .8rem; } .stats dd { margin: .25rem 0 0; font-weight: 700; }
+.csv-actions { display: flex; gap: .5rem; margin-top: 1rem; }
+.file-button { display: inline-block; cursor: pointer; border: 1px solid #cbd5e1; border-radius: .5rem; background: white; padding: .6rem .9rem; font-size: .85rem; }
+.file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-button:focus-within { outline: 2px solid #2563eb; outline-offset: 2px; }
+.algorithm-sets { display: flex; gap: .5rem; flex-wrap: wrap; }
+.algorithm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .5rem; }
+.algorithm-case { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
+.algorithm-list { padding: 0; list-style: none; }
+.algorithm-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-top: 1px solid #e2e8f0; }
+.algorithm-list code { overflow-wrap: anywhere; }
+.case-image-placeholder { width: 90px; height: 90px; display: grid; place-items: center; color: #64748b; }
+.timer-panel { text-align: center; } .scramble { font-family: monospace; font-weight: 700; font-size: 1.05rem; padding: .5rem; }
+.timer-controls { display: flex; justify-content: center; gap: .5rem; margin: .75rem; } .timer-controls select { margin-left: .5rem; }
+.timer-display { font: 700 4rem/1 monospace; margin: 1rem; } .timer-display.armed { color: #16a34a; } .timer-display.running { color: #2563eb; }
+.cube-net { display: block; width: min(100%, 300px); height: 185px; margin: auto; }
+.cube3d-stage { height: 185px; display: grid; place-items: center; perspective: 700px; touch-action: none; cursor: grab; }
+.cube3d { width: 120px; height: 120px; transform-style: preserve-3d; position: relative; }
+.cube3d-face { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); background: #111827; border: 2px solid #111827; backface-visibility: hidden; }
+.cube3d-face span { border: 2px solid #111827; border-radius: 4px; }
+.face-F { transform: translateZ(60px); } .face-B { transform: rotateY(180deg) translateZ(60px); }
+.face-R { transform: rotateY(90deg) translateZ(60px); } .face-L { transform: rotateY(-90deg) translateZ(60px); }
+.face-U { transform: rotateX(90deg) translateZ(60px); } .face-D { transform: rotateX(-90deg) translateZ(60px); }

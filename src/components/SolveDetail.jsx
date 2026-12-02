@@ -1,0 +1,49 @@
+import { useMemo, useState } from 'react';
+import { analyzeSteps } from '../domain/cubeEngine.js';
+import { formatSolveTime } from '../domain/statistics.js';
+
+function decodeMoves(moves) {
+  if (Array.isArray(moves)) return moves.map(item => typeof item === 'string' ? { m: item, t: 0 } : item);
+  return String(moves || '').trim().split(/\s+/).filter(Boolean).map(token => {
+    const [m, time] = token.split('@');
+    return { m, t: Number(time) || 0 };
+  });
+}
+
+function Breakdown({ solve }) {
+  const result = useMemo(() => {
+    try { return analyzeSteps({ ...solve, moves: decodeMoves(solve.moves) }); }
+    catch { return null; }
+  }, [solve]);
+  if (!result) return <p>Brak analizy CFOP dla tego solve’a.</p>;
+  const seconds = value => `${(value / 1000).toFixed(2)}s`;
+  const rows = [
+    ['Time', step => seconds(step.time), seconds(result.total.time)],
+    ['Recog.', step => step.kind === 'cross' ? '—' : seconds(step.rec), seconds(result.total.rec)],
+    ['Exec.', step => seconds(step.exe), seconds(result.total.exe)],
+    ['Sum', step => seconds(step.cum), seconds(result.total.time)],
+    ['Turns', step => step.turns, result.total.turns],
+    ['TPS', step => step.tps.toFixed(1), result.total.tps.toFixed(1)],
+  ];
+  return <div className="breakdown-scroll"><table className="breakdown"><thead><tr><th></th>{result.steps.map((step, index) => <th key={index}>{step.label}<small>{step.skipped ? 'skip' : step.chip || ''}</small></th>)}<th>Total</th></tr></thead><tbody>
+    {rows.map(([label, render, total]) => <tr key={label}><th>{label}</th>{result.steps.map((step, index) => <td key={index}>{!step.done || (step.skipped && label !== 'Sum') ? '—' : render(step)}</td>)}<td>{total}</td></tr>)}
+  </tbody></table></div>;
+}
+
+export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReuseScramble }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState('');
+  function perform(action) { try { action(); } catch { setError('Nie udało się zapisać zmiany.'); } }
+  return <section className="card" aria-label="Szczegóły solve’a">
+    <div className="section-heading"><h2>{formatSolveTime(solve)} ({solve.count} ruchów, {solve.tps} TPS)</h2><button onClick={onClose}>Zamknij</button></div>
+    <p>Scramble: <code>{solve.scramble || '—'}</code> {solve.scramble && <button onClick={onReuseScramble} title="Użyj tego scramble">↩</button>}</p>
+    <Breakdown solve={solve} />
+    {error && <p role="alert">{error}</p>}
+    <div className="csv-actions">
+      <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
+      <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>
+      <button onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}>{confirmDelete ? 'Potwierdź usunięcie' : 'Usuń'}</button>
+      <button onClick={() => navigator.clipboard?.writeText(decodeMoves(solve.moves).map(move => move.m).join(' '))}>Kopiuj ruchy</button>
+    </div>
+  </section>;
+}
