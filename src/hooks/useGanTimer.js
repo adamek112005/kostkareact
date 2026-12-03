@@ -7,7 +7,9 @@ export function useGanTimer(onSolve) {
   const [view, setView] = useState({ status: 'disconnected', battery: null, facelets: SOLVED_FACELETS, phase: 'idle', elapsed: 0, scramble: '', message: '' });
   const current = useRef({ connection: null, facelets: SOLVED_FACELETS, phase: 'idle', moves: [], scramble: '', target: null, start: 0, serials: [], lastSerial: null, lastMoveAt: 0, history: [], index: -1 });
   const onSolveRef = useRef(onSolve);
+  const moveListeners = useRef(new Set());
   onSolveRef.current = onSolve;
+  const subscribeMoves = useCallback(listener => { moveListeners.current.add(listener); return () => moveListeners.current.delete(listener); }, []);
 
   const chooseScramble = useCallback(scramble => {
     const s = current.current;
@@ -46,7 +48,9 @@ export function useGanTimer(onSolve) {
   const applyMove = useCallback((move, now) => {
     const s = current.current;
     s.lastMoveAt = now;
+    const before = s.facelets;
     s.facelets = applyFaceletMove(s.facelets, move);
+    for (const listener of moveListeners.current) listener({ move, before, after: s.facelets });
     if (s.phase === 'scrambling') {
       s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
       if (s.facelets === s.target || describeScramble(s.tracker).complete) s.phase = 'armed';
@@ -153,5 +157,5 @@ export function useGanTimer(onSolve) {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [view.phase]);
-  return { ...view, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, markDnf: () => finish(performance.now(), true) };
+  return { ...view, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, markDnf: () => finish(performance.now(), true) };
 }

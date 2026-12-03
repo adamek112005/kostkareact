@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { analyzeSteps } from '../domain/cubeEngine.js';
 import { formatSolveTime } from '../domain/statistics.js';
+import Notice from './Notice.jsx';
 
 function decodeMoves(moves) {
   if (Array.isArray(moves)) return moves.map(item => typeof item === 'string' ? { m: item, t: 0 } : item);
@@ -38,7 +39,7 @@ export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReus
     <div className="section-heading"><h2>{formatSolveTime(solve)} ({solve.count} moves, {solve.tps} TPS)</h2><button onClick={onClose}>Close</button></div>
     <p>Scramble: <code>{solve.scramble || '—'}</code> {solve.scramble && <button onClick={onReuseScramble} title="Reuse this scramble">↩</button>}</p>
     <Breakdown solve={solve} />
-    {error && <p role="alert">{error}</p>}
+    {error && <Notice role="alert" key={error}>{error}</Notice>}
     <div className="csv-actions">
       <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
       <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>
