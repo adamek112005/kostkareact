@@ -1,7 +1,7 @@
 const STORAGE_KEY = 'gan_solves';
 export function readSolves() {
   const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-  if (!Array.isArray(data)) throw new Error('Nieprawidłowy format zapisanej historii.');
+  if (!Array.isArray(data)) throw new Error('Invalid saved solve history format.');
   return data.filter(item => item && typeof item === 'object');
 }
 

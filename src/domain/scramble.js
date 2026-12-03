@@ -5,6 +5,74 @@ export function scrambleState(scramble) {
   return scramble.trim().split(/\s+/).filter(Boolean).reduce(applyFaceletMove, SOLVED_FACELETS);
 }
 
+const AXES = [['U', 'D'], ['R', 'L'], ['F', 'B']];
+const parse = token => ({ face: token[0], turns: token.endsWith('2') ? 2 : token.endsWith("'") ? 3 : 1 });
+const groupFor = axis => ({ axis, turns: Object.fromEntries(AXES[axis].map(face => [face, 0])) });
+const sameGroup = (a, b) => a && b && a.axis === b.axis && AXES[a.axis].every(face => a.turns[face] === b.turns[face]);
+
+export function createScrambleTracker(scramble) {
+  const tokens = scramble.trim().split(/\s+/).filter(token => /^[URFDLB](?:2|')?$/.test(token));
+  const groups = [], tokenGroups = [];
+  for (const token of tokens) {
+    const { face, turns } = parse(token);
+    const axis = AXES.findIndex(faces => faces.includes(face));
+    if (!groups.length || groups.at(-1).axis !== axis) groups.push(groupFor(axis));
+    const group = groups.at(-1);
+    group.turns[face] = (group.turns[face] + turns) % 4;
+    tokenGroups.push(groups.length - 1);
+  }
+  const prefixes = [SOLVED_FACELETS];
+  let facelets = SOLVED_FACELETS;
+  groups.forEach((group, index) => {
+    tokens.forEach((token, tokenIndex) => { if (tokenGroups[tokenIndex] === index) facelets = applyFaceletMove(facelets, token); });
+    prefixes.push(facelets);
+  });
+  return { tokens, groups, tokenGroups, prefixes, performed: [] };
+}
+
+export function advanceScrambleTracker(tracker, move, facelets) {
+  const { face, turns } = parse(move);
+  const axis = AXES.findIndex(faces => faces.includes(face));
+  if (axis < 0) return tracker;
+  const performed = tracker.performed.map(group => ({ ...group, turns: { ...group.turns } }));
+  if (!performed.length || performed.at(-1).axis !== axis) performed.push(groupFor(axis));
+  const group = performed.at(-1);
+  group.turns[face] = (group.turns[face] + turns) % 4;
+  if (AXES[axis].every(name => group.turns[name] === 0)) performed.pop();
+  for (let i = tracker.prefixes.length - 1; i >= 0; i--) {
+    if (facelets === tracker.prefixes[i]) return { ...tracker, performed: tracker.groups.slice(0, i).map(item => ({ ...item, turns: { ...item.turns } })) };
+  }
+  return { ...tracker, performed };
+}
+
+export function describeScramble(tracker) {
+  if (!tracker) return { tokens: [], undo: [], complete: false };
+  const { groups, performed, tokenGroups, tokens } = tracker;
+  let matched = 0;
+  while (matched < performed.length && matched < groups.length && sameGroup(performed[matched], groups[matched])) matched++;
+  const rest = performed.slice(matched);
+  const partial = rest.length === 1 && matched < groups.length && rest[0].axis === groups[matched].axis &&
+    AXES[rest[0].axis].every(face => rest[0].turns[face] === 0 || groups[matched].turns[face] > 0);
+  const wrong = rest.length > 0 && !partial;
+  const undo = [];
+  if (wrong) for (let i = rest.length - 1; i >= 0; i--) {
+    const group = rest[i];
+    const next = i === 0 && matched < groups.length && group.axis === groups[matched].axis ? groups[matched] : null;
+    for (const face of AXES[group.axis]) {
+      const turns = group.turns[face];
+      if (!turns || (next && next.turns[face] > 0)) continue;
+      undo.push(face + (turns === 1 ? "'" : turns === 2 ? '2' : ''));
+    }
+  }
+  return { complete: matched === groups.length && rest.length === 0, wrong, undo,
+    tokens: tokens.map((token, index) => {
+      const group = tokenGroups[index], face = parse(token).face;
+      if (group < matched || (group === matched && rest.length === 1 && rest[0].axis === groups[matched]?.axis && rest[0].turns[face] === groups[matched].turns[face] && groups[matched].turns[face] > 0)) return { token, status: 'done' };
+      if (group === matched && partial && rest[0].turns[face] !== 0) return { token, status: 'partial' };
+      return { token, status: group === matched ? 'current' : 'pending' };
+    }) };
+}
+
 function fallbackScramble() {
   const axes = [['U', 'D'], ['R', 'L'], ['F', 'B']];
   const modifiers = ['', "'", '2'];
@@ -21,7 +89,9 @@ function fallbackScramble() {
 
 export async function generateScramble() {
   try {
-    const module = await import(/* @vite-ignore */ SCRAMBLE_URL);
-    return (await module.randomScrambleForEvent('333')).toString();
+    return await Promise.race([
+      import(/* @vite-ignore */ SCRAMBLE_URL).then(module => module.randomScrambleForEvent('333')).then(scramble => scramble.toString()),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Scramble request timed out')), 4000)),
+    ]);
   } catch { return fallbackScramble(); }
 }

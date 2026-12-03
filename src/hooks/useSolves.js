@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { readSolves, writeSolves } from '../services/solveStorage.js';
 function load() {
   try { return { solves: readSolves(), error: null }; }
-  catch { return { solves: [], error: 'Nie udało się odczytać zapisanej historii.' }; }
+  catch { return { solves: [], error: 'Could not read the saved solve history.' }; }
 }
 export function useSolves() {
   const [snapshot, setSnapshot] = useState(load);

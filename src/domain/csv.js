@@ -19,7 +19,7 @@ function parseRows(text) {
       row = [];
     } else field += ch;
   }
-  if (quoted) throw new Error('Niedomknięty cudzysłów w pliku CSV.');
+  if (quoted) throw new Error('Unclosed quote in CSV file.');
   row.push(field);
   if (row.some(Boolean)) rows.push(row);
   return rows;
@@ -27,10 +27,10 @@ function parseRows(text) {
 
 export function importSolves(text, existingIds = []) {
   const [header, ...rows] = parseRows(text);
-  if (!header) throw new Error('Plik CSV jest pusty.');
+  if (!header) throw new Error('The CSV file is empty.');
   const columns = Object.fromEntries(header.map((value, index) => [value.trim(), index]));
   const timeIndex = columns.Time ?? columns['Time (s)'];
-  if (timeIndex === undefined) throw new Error('Brak kolumny Time lub Time (s).');
+  if (timeIndex === undefined) throw new Error('The CSV file needs a Time or Time (s) column.');
   const ids = new Set(existingIds);
   let id = Date.now();
   const solves = [];
@@ -49,7 +49,7 @@ export function importSolves(text, existingIds = []) {
     solves.push({ id: id++, time, ms: Math.round(time * 1000), count,
       tps: Number(value('TPS')) || (time ? count / time : 0), scramble: value('Scramble'), moves, dnf, plus2 });
   }
-  if (!solves.length) throw new Error('Nie znaleziono poprawnych wyników w pliku CSV.');
+  if (!solves.length) throw new Error('No valid solves were found in this CSV file.');
   return solves;
 }
 

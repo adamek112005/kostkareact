@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { OLL_CASES, PLL_CASES, F2L_CASES, F2L_GROUPS } from '../domain/algorithms.js';
 import { buildVisualCubeUrl, renderOllSvg, renderPllSvg, renderF2lDiagramSvg } from '../domain/diagrams.js';
 import { extractSolveCases } from '../domain/cubeEngine.js';
@@ -7,7 +7,7 @@ const sets = { OLL: OLL_CASES, PLL: PLL_CASES, F2L: F2L_CASES };
 
 function CaseImage({ set, item }) {
   const [failed, setFailed] = useState(false);
-  if (item.id === 'other') return <div className="case-image-placeholder" aria-label="Inne przypadki">?</div>;
+  if (item.id === 'other') return <div className="case-image-placeholder" aria-label="Other cases">?</div>;
   if (failed || !item.algs.length || !navigator.onLine) {
     const svg = set === 'OLL' ? renderOllSvg(item.id, 90) : set === 'PLL' ? renderPllSvg(item.id, 90) : renderF2lDiagramSvg(item.id, 90);
     return <span role="img" aria-label={`${set} ${item.id}`} dangerouslySetInnerHTML={{ __html: svg }} />;
@@ -34,7 +34,7 @@ function computeStats(solves) {
   return maps;
 }
 
-export default function Algorithms({ solves, onClose }) {
+function Algorithms({ solves, onClose }) {
   const [set, setSet] = useState(null);
   const [selected, setSelected] = useState(null);
   const [analysed, setAnalysed] = useState([]);
@@ -61,7 +61,7 @@ export default function Algorithms({ solves, onClose }) {
     return () => { active = false; clearTimeout(timer); };
   }, [solves]);
   const stats = useMemo(() => computeStats(analysed), [analysed]);
-  const otherCase = { id: 'other', name: 'Para z elementem poza górną warstwą lub docelowym slotem', algs: [] };
+  const otherCase = { id: 'other', name: 'A piece started outside the top layer or target slot', algs: [] };
   useEffect(() => {
     function onBack(event) {
       const location = event.state?.algorithms;
@@ -72,16 +72,18 @@ export default function Algorithms({ solves, onClose }) {
     window.addEventListener('popstate', onBack);
     return () => window.removeEventListener('popstate', onBack);
   }, [onClose]);
-  function openSet(name) { history.pushState({ algorithms: { set: name } }, ''); setSet(name); }
-  function openCase(item) { history.pushState({ algorithms: { set, id: item.id } }, ''); setSelected(item); }
+  function openSet(name) { history.pushState({ screen: 'statistics', algorithms: { set: name } }, ''); setSet(name); }
+  function openCase(item) { history.pushState({ screen: 'statistics', algorithms: { set, id: item.id } }, ''); setSelected(item); }
   const count = item => stats[set].get(item.id)?.count || 0;
   const cards = items => <div className="algorithm-grid">{items.map(item => <button className="algorithm-case" key={item.id} onClick={() => openCase(item)}><CaseImage set={set} item={item} /><span>{set} {item.id}</span><small>x {count(item)}</small></button>)}</div>;
   const selectedStats = selected && stats[set].get(selected.id);
   return <section className="card">
-    <div className="section-heading"><h2>{selected ? `${set} ${selected.id}` : set || 'Algorytmy'}</h2><button onClick={() => history.back()}>Wróć</button></div>
-    {analysed.length < solves.length && <p>Analiza wyników: {analysed.length}/{solves.length}</p>}
+    <div className="section-heading"><h2>{selected ? `${set} ${selected.id}` : set || 'Algorithms'}</h2><button onClick={() => history.back()}>Back</button></div>
+    {analysed.length < solves.length && <p>Analyzing solves: {analysed.length}/{solves.length}</p>}
     {!set && <div className="algorithm-sets">{Object.keys(sets).map(name => <button key={name} onClick={() => openSet(name)}>{name} ({sets[name].length})</button>)}</div>}
     {set && !selected && (set === 'F2L' ? F2L_GROUPS.map((group, index) => <div key={group}><h3>{group}</h3>{cards(index === F2L_GROUPS.length - 1 ? [...sets.F2L.filter(item => item.group === group), otherCase] : sets.F2L.filter(item => item.group === group))}</div>) : cards(sets[set]))}
-    {selected && <><CaseImage set={set} item={selected} /><h3>{selected.name}</h3><ul className="algorithm-list">{selected.algs.map((alg, index) => <li key={`${alg}-${index}`}><code>{index === 0 && <strong>Primary: </strong>}{alg}</code><button onClick={() => navigator.clipboard?.writeText(alg)}>Kopiuj</button></li>)}</ul><p>Wystąpienia: {selectedStats?.count || 0}</p><p>Średni czas: {selectedStats?.count ? `${(selectedStats.totalMs / selectedStats.count / 1000).toFixed(2)}s` : '—'} · Najlepszy: {Number.isFinite(selectedStats?.bestMs) ? `${(selectedStats.bestMs / 1000).toFixed(2)}s` : '—'} · TPS: {selectedStats?.totalMs ? (selectedStats.turns * 1000 / selectedStats.totalMs).toFixed(2) : '—'}</p></>}
+    {selected && <><CaseImage set={set} item={selected} /><h3>{selected.name}</h3><ul className="algorithm-list">{selected.algs.map((alg, index) => <li key={`${alg}-${index}`}><code>{index === 0 && <strong>Primary: </strong>}{alg}</code><button onClick={() => navigator.clipboard?.writeText(alg)}>Copy</button></li>)}</ul><p>Seen: {selectedStats?.count || 0}</p><p>Average: {selectedStats?.count ? `${(selectedStats.totalMs / selectedStats.count / 1000).toFixed(2)}s` : '—'} · Best: {Number.isFinite(selectedStats?.bestMs) ? `${(selectedStats.bestMs / 1000).toFixed(2)}s` : '—'} · TPS: {selectedStats?.totalMs ? (selectedStats.turns * 1000 / selectedStats.totalMs).toFixed(2) : '—'}</p></>}
   </section>;
 }
+
+export default memo(Algorithms);

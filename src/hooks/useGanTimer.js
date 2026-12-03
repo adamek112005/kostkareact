@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectGan } from '../services/ganCube.js';
 import { applyFaceletMove, computeMoveCount, extractSolveCases, inferMissingMoves, SOLVED_FACELETS } from '../domain/cubeEngine.js';
-import { generateScramble, scrambleState } from '../domain/scramble.js';
+import { advanceScrambleTracker, createScrambleTracker, describeScramble, generateScramble, scrambleState } from '../domain/scramble.js';
 
 export function useGanTimer(onSolve) {
   const [view, setView] = useState({ status: 'disconnected', battery: null, facelets: SOLVED_FACELETS, phase: 'idle', elapsed: 0, scramble: '', message: '' });
@@ -11,8 +11,8 @@ export function useGanTimer(onSolve) {
 
   const chooseScramble = useCallback(scramble => {
     const s = current.current;
-    s.scramble = scramble; s.target = scrambleState(scramble); s.phase = 'scrambling'; s.moves = [];
-    setView(v => ({ ...v, scramble, phase: 'scrambling', elapsed: 0, message: '' }));
+    s.scramble = scramble; s.target = scrambleState(scramble); s.tracker = createScrambleTracker(scramble); s.phase = 'scrambling'; s.moves = [];
+    setView(v => ({ ...v, scramble, scrambleProgress: describeScramble(s.tracker), phase: 'scrambling', message: '' }));
   }, []);
   const nextScramble = useCallback(async () => {
     const s = current.current;
@@ -39,7 +39,7 @@ export function useGanTimer(onSolve) {
     const count = computeMoveCount(moves);
     const solve = { id: Date.now(), time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf };
     try { solve.cases = extractSolveCases(solve); onSolveRef.current(solve); }
-    catch (error) { s.phase = 'idle'; setView(v => ({ ...v, phase: 'idle', elapsed: ms, message: `Nie udało się zapisać wyniku: ${error.message}` })); return; }
+    catch (error) { s.phase = 'idle'; setView(v => ({ ...v, phase: 'idle', elapsed: ms, message: `Could not save solve: ${error.message}` })); return; }
     s.phase = 'idle'; setView(v => ({ ...v, phase: 'idle', elapsed: ms }));
     nextScramble();
   }, [nextScramble]);
@@ -60,13 +60,14 @@ export function useGanTimer(onSolve) {
         if (inferred) {
           for (const move of inferred) {
             s.facelets = applyFaceletMove(s.facelets, move);
+            if (s.phase === 'scrambling') s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
             if (s.phase === 'running') s.moves.push({ m: move, t: Math.round(performance.now() - s.start) });
           }
           s.lastSerial = event.serial;
-          if (s.phase === 'scrambling' && s.facelets === s.target) s.phase = 'armed';
+          if (s.phase === 'scrambling' && (s.facelets === s.target || describeScramble(s.tracker).complete)) s.phase = 'armed';
           if (s.phase === 'running' && s.facelets === SOLVED_FACELETS && computeMoveCount(s.moves) >= 3) finish(performance.now());
-          setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, message: '' }));
-        } else if (performance.now() - s.lastMoveAt > 300) setView(v => ({ ...v, message: 'Stan kostki nie zgadza się z aplikacją. Ułóż kostkę i wybierz Reset.' }));
+          setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, scrambleProgress: describeScramble(s.tracker), message: '' }));
+        } else if (performance.now() - s.lastMoveAt > 300) setView(v => ({ ...v, message: 'Cube state does not match the app. Solve the cube and press Reset.' }));
       }
       return;
     }
@@ -81,13 +82,15 @@ export function useGanTimer(onSolve) {
     const now = performance.now();
     s.lastMoveAt = now;
     s.facelets = applyFaceletMove(s.facelets, move);
-    if (s.phase === 'scrambling' && s.facelets === s.target) s.phase = 'armed';
-    else if (s.phase === 'armed') { s.phase = 'running'; s.start = now; s.moves = [{ m: move, t: 0 }]; }
+    if (s.phase === 'scrambling') {
+      s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
+      if (s.facelets === s.target || describeScramble(s.tracker).complete) s.phase = 'armed';
+    } else if (s.phase === 'armed') { s.phase = 'running'; s.start = now; s.moves = [{ m: move, t: 0 }]; }
     else if (s.phase === 'running') {
       s.moves.push({ m: move, t: Math.round(now - s.start) });
       if (s.facelets === SOLVED_FACELETS && computeMoveCount(s.moves) >= 3) finish(now);
     }
-    setView(v => ({ ...v, facelets: s.facelets, phase: s.phase }));
+    setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, scrambleProgress: describeScramble(s.tracker) }));
     clearTimeout(s.faceletsTimer);
     s.faceletsTimer = setTimeout(() => { s.connection?.send('REQUEST_FACELETS').catch(console.error); }, 100);
   }, [finish]);
@@ -100,8 +103,8 @@ export function useGanTimer(onSolve) {
   const disconnect = useCallback(() => { clearTimeout(current.current.faceletsTimer); current.current.connection?.close(); current.current.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); }, []);
   const reset = useCallback(async () => {
     const s = current.current;
-    s.facelets = SOLVED_FACELETS; s.phase = 'scrambling'; s.moves = []; s.serials = []; s.lastSerial = null;
-    setView(v => ({ ...v, facelets: SOLVED_FACELETS, phase: 'scrambling', elapsed: 0, message: '' }));
+    s.facelets = SOLVED_FACELETS; s.phase = 'scrambling'; s.moves = []; s.serials = []; s.lastSerial = null; s.tracker = createScrambleTracker(s.scramble);
+    setView(v => ({ ...v, facelets: SOLVED_FACELETS, phase: 'scrambling', scrambleProgress: describeScramble(s.tracker), elapsed: 0, message: '' }));
     try { await s.connection?.send('REQUEST_RESET'); await s.connection?.send('REQUEST_FACELETS'); }
     catch (error) { setView(v => ({ ...v, message: error.message })); }
   }, []);

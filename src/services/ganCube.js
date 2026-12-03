@@ -2,12 +2,12 @@ const MODULE_URL = 'https://esm.sh/gan-web-bluetooth';
 const ADDRESS_KEY = 'gan_cube_mac';
 
 export async function connectGan(onEvent) {
-  if (!navigator.bluetooth) throw new Error('Ta przeglądarka nie obsługuje Web Bluetooth. Użyj Chrome lub Edge.');
+  if (!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable. Use Chrome or Edge over HTTPS.');
   const { connectGanCube } = await import(/* @vite-ignore */ MODULE_URL);
   const connection = await connectGanCube(async (_device, fallback) => {
     let address = localStorage.getItem(ADDRESS_KEY) || '';
     if (fallback) {
-      address = window.prompt('Podaj adres MAC kostki:', address)?.trim();
+      address = window.prompt('Enter the cube Bluetooth MAC address:', address)?.trim();
       if (address) localStorage.setItem(ADDRESS_KEY, address);
     }
     return address || null;

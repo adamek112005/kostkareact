@@ -15,7 +15,7 @@ function Breakdown({ solve }) {
     try { return analyzeSteps({ ...solve, moves: decodeMoves(solve.moves) }); }
     catch { return null; }
   }, [solve]);
-  if (!result) return <p>Brak analizy CFOP dla tego solve’a.</p>;
+  if (!result) return <p>No CFOP breakdown is available for this solve.</p>;
   const seconds = value => `${(value / 1000).toFixed(2)}s`;
   const rows = [
     ['Time', step => seconds(step.time), seconds(result.total.time)],
@@ -33,17 +33,17 @@ function Breakdown({ solve }) {
 export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReuseScramble }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
-  function perform(action) { try { action(); } catch { setError('Nie udało się zapisać zmiany.'); } }
-  return <section className="card" aria-label="Szczegóły solve’a">
-    <div className="section-heading"><h2>{formatSolveTime(solve)} ({solve.count} ruchów, {solve.tps} TPS)</h2><button onClick={onClose}>Zamknij</button></div>
-    <p>Scramble: <code>{solve.scramble || '—'}</code> {solve.scramble && <button onClick={onReuseScramble} title="Użyj tego scramble">↩</button>}</p>
+  function perform(action) { try { action(); } catch { setError('Could not save the change.'); } }
+  return <section className="card" aria-label="Solve details">
+    <div className="section-heading"><h2>{formatSolveTime(solve)} ({solve.count} moves, {solve.tps} TPS)</h2><button onClick={onClose}>Close</button></div>
+    <p>Scramble: <code>{solve.scramble || '—'}</code> {solve.scramble && <button onClick={onReuseScramble} title="Reuse this scramble">↩</button>}</p>
     <Breakdown solve={solve} />
     {error && <p role="alert">{error}</p>}
     <div className="csv-actions">
       <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
       <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>
-      <button onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}>{confirmDelete ? 'Potwierdź usunięcie' : 'Usuń'}</button>
-      <button onClick={() => navigator.clipboard?.writeText(decodeMoves(solve.moves).map(move => move.m).join(' '))}>Kopiuj ruchy</button>
+      <button onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}>{confirmDelete ? 'Confirm delete' : 'Delete'}</button>
+      <button onClick={() => navigator.clipboard?.writeText(decodeMoves(solve.moves).map(move => move.m).join(' '))}>Copy moves</button>
     </div>
   </section>;
 }

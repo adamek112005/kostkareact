@@ -15,7 +15,7 @@ export default function Cube3D({ facelets }) {
     target.addEventListener('pointerup', end);
     target.addEventListener('pointercancel', end);
   }
-  return <div className="cube3d-stage" onPointerDown={drag} role="img" aria-label="Stan kostki w trzech wymiarach; przeciągnij, aby obrócić">
+  return <div className="cube3d-stage" onPointerDown={drag} role="img" aria-label="Cube state in three dimensions; drag to rotate">
     <div className="cube3d" style={{ transform: `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}>
       {faces.map((face, faceIndex) => <div key={face} className={`cube3d-face face-${face}`}>{Array.from({ length: 9 }, (_, index) => <span key={index} style={{ backgroundColor: colors[facelets[faceIndex * 9 + index]] || '#334155' }} />)}</div>)}
     </div>
