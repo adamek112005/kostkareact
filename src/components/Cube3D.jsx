@@ -15,7 +15,7 @@ function position(face, index) {
   return [1 - col, 1 - row, -1];
 }
 
-export default function Cube3D({ facelets, subscribeMoves }) {
+export default function Cube3D({ facelets, subscribeMoves, texture = 'classic' }) {
   const [rotation, setRotation] = useState({ x: -25, y: -35 });
   const [display, setDisplay] = useState({ facelets, turn: null, angle: 0 });
   const latest = useRef(facelets);
@@ -67,7 +67,7 @@ export default function Cube3D({ facelets, subscribeMoves }) {
     groups[moving ? 1 : 0].push(<span key={`${face}${index}`} className="cube3d-sticker" style={{ backgroundColor: colors[display.facelets[faceIndex * 9 + index]] || '#334155', transform: `translate3d(${x * 40}px, ${-y * 40}px, ${z * 40}px) ${orientations[face]} translateZ(20px)` }} />);
   }
   const turn = display.turn;
-  return <div className="cube3d-stage" onPointerDown={drag} role="img" aria-label="Cube state in three dimensions; drag to rotate">
+  return <div className={`cube3d-stage texture-${texture}`} onPointerDown={drag} role="img" aria-label="Cube state in three dimensions; drag to rotate">
     <div className="cube3d" style={{ transform: `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}>
       <div className="cube3d-layer">{groups[0]}</div>
       <div className="cube3d-layer" style={turn ? { transform: `rotate${turn.axis}(${display.angle}deg)`, transition: `transform ${turn.duration}ms linear` } : undefined}>{groups[1]}</div>

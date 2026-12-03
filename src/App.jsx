@@ -8,6 +8,7 @@ import Modal from './components/Modal.jsx';
 import Notice from './components/Notice.jsx';
 import { scrambleState } from './domain/scramble.js';
 import { SOLVED_FACELETS } from './domain/cubeEngine.js';
+import SolveStageChart from './components/SolveStageChart.jsx';
 
 const Statistics = lazy(() => import('./components/Statistics.jsx'));
 const Algorithms = lazy(() => import('./components/Algorithms.jsx'));
@@ -27,7 +28,10 @@ export default function App() {
   const closeSettings = useCallback(() => setShowSettings(false), []);
   const closeAlgorithms = useCallback(() => setShowAlgorithms(false), []);
   const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('gan_react_theme') || 'light'; } catch { return 'light'; }
+    try { return localStorage.getItem('gan_react_theme') || 'dark'; } catch { return 'dark'; }
+  });
+  const [cubeTexture, setCubeTexture] = useState(() => {
+    try { return ['classic', 'glossy', 'carbon'].includes(localStorage.getItem('gan_cube_texture')) ? localStorage.getItem('gan_cube_texture') : 'classic'; } catch { return 'classic'; }
   });
   const [customColor, setCustomColor] = useState(() => {
     try { return localStorage.getItem('gan_react_custom_color') || '#2563eb'; } catch { return '#2563eb'; }
@@ -64,6 +68,7 @@ export default function App() {
     document.documentElement.style.setProperty('--custom-color', customColor);
     try { localStorage.setItem('gan_react_theme', theme); localStorage.setItem('gan_react_custom_color', customColor); } catch { /* Keep the choice for this session. */ }
   }, [theme, customColor]);
+  useEffect(() => { try { localStorage.setItem('gan_cube_texture', cubeTexture); } catch { /* Keep the choice for this session. */ } }, [cubeTexture]);
   useEffect(() => {
     if (!showStatistics) return;
     function onBack(event) {
@@ -81,7 +86,6 @@ export default function App() {
   return (
     <main className="app">
       <header className="app-header"><div className="connection-controls"><button onClick={timer.status === 'connected' ? timer.disconnect : timer.connect} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Disconnect cube' : 'Connect cube'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button className="settings-button" aria-label="Settings" onClick={() => setShowSettings(true)}>⚙</button></header>
-      <Notice>Bluetooth connection and timing have not yet been verified with a physical cube.</Notice>
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
       <section className="timer-panel">
         <div className={`scramble ${timer.scrambleProgress?.wrong ? 'scramble-wrong' : ''}`}>
@@ -93,13 +97,14 @@ export default function App() {
         <div className="timer-controls"><button onClick={timer.previousScramble} aria-label="Previous scramble">←</button><button onClick={timer.reset}>Reset</button><button onClick={timer.nextScramble} aria-label="Next scramble">→</button></div>
         {cubeView === 'Off' && <div aria-label="Scramble target"><Cube2D facelets={scrambleFacelets} /></div>}
         {cubeView === '2D' && <Cube2D facelets={timer.facelets} />}
-        {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} /></Suspense>}
+        {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
         <div className={`timer-display ${timer.phase}`}>{(timer.elapsed / 1000).toFixed(2)}</div>
         {timer.status !== 'connected' && <p>Connect cube</p>}
-        <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : timer.phase === 'armed' ? 'Ready — start solving' : timer.phase === 'running' ? 'Solving…' : 'Ready'}</p>
+        {timer.status === 'connected' && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : timer.phase === 'armed' ? 'Ready — start solving' : timer.phase === 'running' ? 'Solving…' : 'Ready'}</p>}
         {timer.phase === 'running' && <button onClick={timer.markDnf}>DNF</button>}
       </section>
       {error && <Notice role="alert" key={error}>{error}</Notice>}
+      <SolveStageChart solve={solves[0]} />
       <section className="recent-solves">
         <div className="section-heading"><h2>Recent solves</h2><button onClick={() => setShowSolves(true)}>Show more</button></div>
         {solves.length === 0 ? <p>No solves yet.</p> : (
@@ -123,7 +128,7 @@ export default function App() {
           </>}
         </div>
       </div>}
-      {showSettings && <Modal title="Settings" onClose={closeSettings}><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">Page color <select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label><label className="theme-setting">Custom color <input type="color" value={customColor} onChange={event => { setCustomColor(event.target.value); setTheme('custom'); }} /></label></Modal>}
+      {showSettings && <Modal title="Settings" onClose={closeSettings}><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">3D texture <select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label><label className="theme-setting">Page color <select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label><label className="theme-setting">Custom color <input type="color" value={customColor} onChange={event => { setCustomColor(event.target.value); setTheme('custom'); }} /></label></Modal>}
     </main>
   );
 }
