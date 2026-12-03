@@ -43,13 +43,30 @@ export function useGanTimer(onSolve) {
     s.phase = 'idle'; setView(v => ({ ...v, phase: 'idle', elapsed: ms }));
     nextScramble();
   }, [nextScramble]);
+  const applyMove = useCallback((move, now) => {
+    const s = current.current;
+    s.lastMoveAt = now;
+    s.facelets = applyFaceletMove(s.facelets, move);
+    if (s.phase === 'scrambling') {
+      s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
+      if (s.facelets === s.target || describeScramble(s.tracker).complete) s.phase = 'armed';
+    } else if (s.phase === 'armed') {
+      s.phase = 'running'; s.start = now; s.moves = [{ m: move, t: 0 }];
+    } else if (s.phase === 'running') {
+      s.moves.push({ m: move, t: Math.max(0, Math.round(now - s.start)) });
+      const solved = Array.from({ length: 6 }, (_, index) => s.facelets.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]));
+      if (solved && computeMoveCount(s.moves) >= 3) finish(now);
+    }
+  }, [finish]);
   const handleEvent = useCallback(event => {
     const s = current.current;
     if (event.type === 'BATTERY') { setView(v => ({ ...v, battery: event.batteryLevel })); return; }
-    if (event.type === 'DISCONNECT') { s.connection?.close(); s.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); return; }
+    if (event.type === 'DISCONNECT') { clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.connection?.close(); s.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); return; }
     if (event.type === 'FACELETS' && typeof event.facelets === 'string' && event.facelets.length === 54) {
-      if (event.facelets === s.facelets || s.phase === 'idle') {
+      if (s.pendingMoves?.length) return;
+      if (event.facelets === s.facelets || s.phase === 'idle' || (s.lastSerial === null && !s.lastMoveAt)) {
         s.facelets = event.facelets;
+        if (typeof event.serial === 'number' && s.lastSerial === null) s.lastSerial = event.serial;
         if (s.phase === 'scrambling' && s.facelets === s.target) s.phase = 'armed';
         setView(v => ({ ...v, facelets: s.facelets, phase: s.phase }));
       }
@@ -58,59 +75,76 @@ export function useGanTimer(onSolve) {
         const missing = (event.serial - s.lastSerial + modulus) % modulus;
         const inferred = inferMissingMoves(s.facelets, event.facelets, missing);
         if (inferred) {
-          for (const move of inferred) {
-            s.facelets = applyFaceletMove(s.facelets, move);
-            if (s.phase === 'scrambling') s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
-            if (s.phase === 'running') s.moves.push({ m: move, t: Math.round(performance.now() - s.start) });
-          }
+          const now = performance.now();
+          const previousSerial = s.lastSerial;
+          inferred.forEach((move, index) => {
+            applyMove(move, now);
+            s.serials.push((previousSerial + index + 1) % modulus);
+          });
+          s.serials = s.serials.slice(-32);
           s.lastSerial = event.serial;
-          if (s.phase === 'scrambling' && (s.facelets === s.target || describeScramble(s.tracker).complete)) s.phase = 'armed';
-          if (s.phase === 'running' && s.facelets === SOLVED_FACELETS && computeMoveCount(s.moves) >= 3) finish(performance.now());
           setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, scrambleProgress: describeScramble(s.tracker), message: '' }));
         } else if (performance.now() - s.lastMoveAt > 300) setView(v => ({ ...v, message: 'Cube state does not match the app. Solve the cube and press Reset.' }));
       }
       return;
     }
     if (event.type !== 'MOVE') return;
-    const move = event.move || event.latestAlgLeaf?.toString();
-    if (!move || !/^[URFDLB](2|')?$/.test(move)) return;
-    if (typeof event.serial === 'number') {
-      if (s.serials.includes(event.serial)) return;
-      s.serials.push(event.serial); if (s.serials.length > 32) s.serials.shift();
-      s.lastSerial = event.serial;
+    const rawMove = event.move || event.latestAlgLeaf?.toString();
+    const move = typeof rawMove === 'string' ? rawMove.trim().replace(/2'$/, '2') : '';
+    if (!/^[URFDLBMES](2|')?$/.test(move)) return;
+    const processMove = (item) => {
+      if (item.serial !== null) {
+        s.serials.push(item.serial); if (s.serials.length > 32) s.serials.shift();
+        s.lastSerial = item.serial;
+      }
+      applyMove(item.move, Math.max(item.at, s.lastMoveAt));
+      setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, scrambleProgress: describeScramble(s.tracker) }));
+      clearTimeout(s.faceletsTimer);
+      s.faceletsTimer = setTimeout(() => { s.connection?.send('REQUEST_FACELETS').catch(console.error); }, 100);
+    };
+    const serial = typeof event.serial === 'number' ? event.serial : null;
+    const item = { move, serial, at: performance.now() };
+    if (serial === null) { processMove(item); return; }
+    if (s.serials.includes(serial) || s.pendingMoves?.some(pending => pending.serial === serial)) return;
+    const modulus = serial > 255 || s.lastSerial > 255 ? 65536 : 256;
+    const distance = s.lastSerial === null ? 1 : (serial - s.lastSerial + modulus) % modulus;
+    if (distance === 0 || distance > modulus / 2) return;
+    if (distance > 1) {
+      (s.pendingMoves ||= []).push(item);
+      if (!s.pendingTimer) s.pendingTimer = setTimeout(() => {
+        s.pendingTimer = null;
+        const pending = s.pendingMoves.splice(0).sort((a, b) => ((a.serial - s.lastSerial + modulus) % modulus) - ((b.serial - s.lastSerial + modulus) % modulus));
+        pending.forEach(processMove);
+        setView(v => ({ ...v, message: 'A cube move may have been missed. Check the cube state and reset if needed.' }));
+      }, 120);
+      return;
     }
-    const now = performance.now();
-    s.lastMoveAt = now;
-    s.facelets = applyFaceletMove(s.facelets, move);
-    if (s.phase === 'scrambling') {
-      s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
-      if (s.facelets === s.target || describeScramble(s.tracker).complete) s.phase = 'armed';
-    } else if (s.phase === 'armed') { s.phase = 'running'; s.start = now; s.moves = [{ m: move, t: 0 }]; }
-    else if (s.phase === 'running') {
-      s.moves.push({ m: move, t: Math.round(now - s.start) });
-      if (s.facelets === SOLVED_FACELETS && computeMoveCount(s.moves) >= 3) finish(now);
+    processMove(item);
+    while (s.pendingMoves?.length) {
+      const next = s.pendingMoves.findIndex(pending => (pending.serial - s.lastSerial + modulus) % modulus === 1);
+      if (next < 0) break;
+      processMove(s.pendingMoves.splice(next, 1)[0]);
     }
-    setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, scrambleProgress: describeScramble(s.tracker) }));
-    clearTimeout(s.faceletsTimer);
-    s.faceletsTimer = setTimeout(() => { s.connection?.send('REQUEST_FACELETS').catch(console.error); }, 100);
-  }, [finish]);
+    if (!s.pendingMoves?.length) { clearTimeout(s.pendingTimer); s.pendingTimer = null; }
+  }, [applyMove]);
   const connect = useCallback(async () => {
     if (current.current.connection) return;
     setView(v => ({ ...v, status: 'connecting', message: '' }));
     try { current.current.connection = await connectGan(handleEvent); setView(v => ({ ...v, status: 'connected' })); }
     catch (error) { setView(v => ({ ...v, status: 'disconnected', message: error.message })); }
   }, [handleEvent]);
-  const disconnect = useCallback(() => { clearTimeout(current.current.faceletsTimer); current.current.connection?.close(); current.current.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); }, []);
+  const disconnect = useCallback(() => { const s = current.current; clearTimeout(s.faceletsTimer); clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.connection?.close(); s.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); }, []);
   const reset = useCallback(async () => {
     const s = current.current;
-    s.facelets = SOLVED_FACELETS; s.phase = 'scrambling'; s.moves = []; s.serials = []; s.lastSerial = null; s.tracker = createScrambleTracker(s.scramble);
+    clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = [];
+    s.facelets = SOLVED_FACELETS; s.phase = 'scrambling'; s.moves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.tracker = createScrambleTracker(s.scramble);
     setView(v => ({ ...v, facelets: SOLVED_FACELETS, phase: 'scrambling', scrambleProgress: describeScramble(s.tracker), elapsed: 0, message: '' }));
     try { await s.connection?.send('REQUEST_RESET'); await s.connection?.send('REQUEST_FACELETS'); }
     catch (error) { setView(v => ({ ...v, message: error.message })); }
   }, []);
   useEffect(() => {
     if (!current.current.initialized) { current.current.initialized = true; nextScramble(); }
-    return () => { clearTimeout(current.current.faceletsTimer); current.current.connection?.close(); current.current.connection = null; };
+    return () => { clearTimeout(current.current.faceletsTimer); clearTimeout(current.current.pendingTimer); current.current.connection?.close(); current.current.connection = null; };
   }, [nextScramble]);
   useEffect(() => {
     if (view.phase !== 'running') return;

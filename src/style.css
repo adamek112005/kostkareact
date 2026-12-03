@@ -13,6 +13,7 @@
 :root[data-theme='blue'] { --page-bg: #dbeafe; --surface: #eff6ff; --text: #172554; --subtle: #31558e; --border: #93c5fd; --accent: #1d4ed8; }
 :root[data-theme='purple'] { --page-bg: #ede9fe; --surface: #f5f3ff; --text: #2e1065; --subtle: #6d4ba2; --border: #c4b5fd; --accent: #7c3aed; }
 :root[data-theme='green'] { --page-bg: #dcfce7; --surface: #f0fdf4; --text: #052e16; --subtle: #397256; --border: #86efac; --accent: #15803d; }
+:root[data-theme='custom'] { --page-bg: color-mix(in srgb, var(--custom-color) 12%, white); --surface: color-mix(in srgb, var(--custom-color) 4%, white); --text: #101827; --subtle: #374151; --border: color-mix(in srgb, var(--custom-color) 35%, #64748b); --accent: color-mix(in srgb, var(--custom-color) 40%, #000); }
 
 body {
   margin: 0;
@@ -25,7 +26,12 @@ main {
 }
 
 * { box-sizing: border-box; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.connection-controls, .battery { display: flex; align-items: center; gap: .5rem; }
+.settings-button { font-size: 1.4rem; line-height: 1; }
+.settings-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 1rem; background: #0009; }
+.settings-window { width: min(100%, 400px); padding: 1.25rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); color: var(--text); }
+.settings-window input[type='color'] { width: 3rem; height: 2rem; padding: 0; border: 1px solid var(--border); border-radius: .25rem; background: var(--surface); }
 header span { color: var(--subtle); font-size: .85rem; }
 h1 { font-size: 1.5rem; } h2 { font-size: 1rem; }
 button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: var(--text); padding: .6rem .9rem; }
@@ -35,7 +41,8 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .solves { list-style: none; padding: 0; margin: 0; }
 .solves li { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; padding: .6rem; border-top: 1px solid #e2e8f0; font-size: .85rem; }
 .solves li { display: block; padding: 0; }
-.solve-button { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; width: 100%; padding: .6rem; text-align: left; border: 0; }
+.solve-button { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; width: 100%; padding: .6rem; text-align: left; border: 0; background: transparent; }
+.load-more { margin-top: .75rem; }
 .breakdown-scroll { overflow-x: auto; }
 .breakdown { border-collapse: collapse; white-space: nowrap; font-size: .8rem; }
 .breakdown th, .breakdown td { padding: .5rem; text-align: center; border-bottom: 1px solid #e2e8f0; }
@@ -66,6 +73,7 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .face-R { transform: rotateY(90deg) translateZ(60px); } .face-L { transform: rotateY(-90deg) translateZ(60px); }
 .face-U { transform: rotateX(90deg) translateZ(60px); } .face-D { transform: rotateX(-90deg) translateZ(60px); }
 .primary-action { width: 100%; background: var(--accent); color: #fff; font-weight: 700; }
+:root[data-theme='dark'] .primary-action { color: #090d16; }
 .stats-overlay { position: fixed; inset: 0; z-index: 100; background: var(--page-bg); overflow-y: auto; }
 .stats-window { max-width: 720px; margin: auto; padding: 1rem 1.5rem 3rem; }
 .theme-setting { display: flex; align-items: center; gap: .75rem; margin-top: 1rem; }
@@ -75,3 +83,4 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .scramble-done { opacity: .4; text-decoration: line-through; }
 .scramble-current { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: .25rem; }
 .scramble-partial { color: #ca8a04; }
+@media (max-width: 500px) { main { margin: 1rem auto; padding: 0 1rem; } .timer-display { font-size: 3rem; } .solve-button { grid-template-columns: .7fr 1fr 1fr 1fr; gap: .25rem; font-size: .75rem; } }

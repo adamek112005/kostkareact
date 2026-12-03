@@ -1,9 +1,9 @@
 import { F2L_CASES } from './algorithms.js';
 const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
     const FACE_PERMS = (() => {
-      const faces = ['U', 'R', 'F', 'D', 'L', 'B'];
+      const faces = ['U', 'R', 'F', 'D', 'L', 'B', 'M', 'E', 'S'];
       const stickers = [];
-      for (const f of faces) {
+      for (const f of faces.slice(0, 6)) {
         for (let k = 0; k < 9; k++) {
           const r = Math.floor(k / 3);
           const c = k % 3;
@@ -27,7 +27,10 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
         R: ([x, y, z]) => [x, z, -y],
         L: ([x, y, z]) => [x, -z, y],
         F: ([x, y, z]) => [y, -x, z],
-        B: ([x, y, z]) => [-y, x, z]
+        B: ([x, y, z]) => [-y, x, z],
+        M: ([x, y, z]) => [x, -z, y],
+        E: ([x, y, z]) => [z, y, -x],
+        S: ([x, y, z]) => [y, -x, z]
       };
       const inLayer = {
         U: ([x, y, z]) => y === 1,
@@ -35,7 +38,10 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
         R: ([x, y, z]) => x === 1,
         L: ([x, y, z]) => x === -1,
         F: ([x, y, z]) => z === 1,
-        B: ([x, y, z]) => z === -1
+        B: ([x, y, z]) => z === -1,
+        M: ([x, y, z]) => x === 0,
+        E: ([x, y, z]) => y === 0,
+        S: ([x, y, z]) => z === 0
       };
 
       const perms = {};
@@ -62,10 +68,10 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
 
     function applyFaceletMove(facelets, moveStr) {
       if (!moveStr || typeof moveStr !== 'string') return facelets;
-      const m = moveStr.trim().match(/^([URFDLB])(2|')?$/i);
+      const m = moveStr.trim().match(/^([URFDLBMES])(2'?|')?$/i);
       if (!m) return facelets;
       const f = m[1].toUpperCase();
-      const q = m[2] === '2' ? 2 : (m[2] === "'" ? 3 : 1);
+      const q = m[2]?.startsWith('2') ? 2 : (m[2] === "'" ? 3 : 1);
       const perm = FACE_PERMS[f][q];
       const next = new Array(54);
       for (let i = 0; i < 54; i++) {
@@ -237,7 +243,7 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
     }
 
     function analyzeSteps(solve) {
-      const isFace = m => /^[URFDLB]/.test(m);
+      const isFace = m => /^[URFDLBMES](?:2|')?$/.test(m);
       let f = SOLVED_FACELETS;
       for (const t of (solve.scramble || '').trim().split(/\s+/)) if (isFace(t)) f = applyFaceletMove(f, t);
       const mv = (solve.moves || []).filter(x => isFace(x.m));
@@ -364,10 +370,12 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
 const QUARTER_TURNS = ['U', "U'", 'R', "R'", 'F', "F'", 'D', "D'", 'L', "L'", 'B', "B'"];
 export function inferMissingMoves(startFacelets, targetFacelets, count) {
   if (count < 1 || count > 4) return null;
+  // Longer searches stay limited to quarter turns to avoid blocking the UI.
+  const candidates = count <= 2 ? ['U', 'R', 'F', 'D', 'L', 'B', 'M', 'E', 'S'].flatMap(face => [face, `${face}'`, `${face}2`]) : QUARTER_TURNS;
   const path = [];
   function search(facelets, depth) {
     if (depth === count) return facelets === targetFacelets ? [...path] : null;
-    for (const move of QUARTER_TURNS) {
+    for (const move of candidates) {
       const previous = path[path.length - 1];
       if (previous && previous[0] === move[0] && previous !== move) continue;
       if (path.length > 1 && path.at(-1) === move && path.at(-2) === move) continue;
