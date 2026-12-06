@@ -31,7 +31,7 @@ export default function App() {
     try { return localStorage.getItem('gan_react_theme') || 'dark'; } catch { return 'dark'; }
   });
   const [cubeTexture, setCubeTexture] = useState(() => {
-    try { return ['classic', 'glossy', 'carbon'].includes(localStorage.getItem('gan_cube_texture')) ? localStorage.getItem('gan_cube_texture') : 'classic'; } catch { return 'classic'; }
+    try { return ['cartoon', 'classic', 'glossy', 'carbon'].includes(localStorage.getItem('gan_cube_texture')) ? localStorage.getItem('gan_cube_texture') : 'cartoon'; } catch { return 'cartoon'; }
   });
   const [customColor, setCustomColor] = useState(() => {
     try { return localStorage.getItem('gan_react_custom_color') || '#2563eb'; } catch { return '#2563eb'; }
@@ -128,7 +128,7 @@ export default function App() {
           </>}
         </div>
       </div>}
-      {showSettings && <Modal title="Settings" onClose={closeSettings}><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">3D texture <select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label><label className="theme-setting">Page color <select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label><label className="theme-setting">Custom color <input type="color" value={customColor} onChange={event => { setCustomColor(event.target.value); setTheme('custom'); }} /></label></Modal>}
+      {showSettings && <Modal title="Settings" onClose={closeSettings}><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">3D texture <select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="cartoon">Cartoon</option><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label><label className="theme-setting">Page color <select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label><label className="theme-setting">Custom color <input type="color" value={customColor} onChange={event => { setCustomColor(event.target.value); setTheme('custom'); }} /></label></Modal>}
     </main>
   );
 }

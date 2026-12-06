@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { analyzeSteps } from '../domain/cubeEngine.js';
 import { formatSolveTime } from '../domain/statistics.js';
 import Notice from './Notice.jsx';
+import { combineLastLayerSteps } from '../domain/stepStats.js';
 
 function decodeMoves(moves) {
   if (Array.isArray(moves)) return moves.map(item => typeof item === 'string' ? { m: item, t: 0 } : item);
@@ -13,7 +14,7 @@ function decodeMoves(moves) {
 
 function Breakdown({ solve }) {
   const result = useMemo(() => {
-    try { return analyzeSteps({ ...solve, moves: decodeMoves(solve.moves) }); }
+    try { return combineLastLayerSteps(analyzeSteps({ ...solve, moves: decodeMoves(solve.moves) })); }
     catch { return null; }
   }, [solve]);
   if (!result) return <p>No CFOP breakdown is available for this solve.</p>;

@@ -1,4 +1,5 @@
 import { analyzeSteps, applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
+import { combineLastLayerSteps } from './stepStats.js';
 
 const movePattern = /^[URFDLBMES](?:2|')?$/;
 
@@ -37,6 +38,9 @@ export function getSolveStages(solve) {
     }
     const total = stages.reduce((sum, value) => sum + value, 0);
     if (stages.some(value => !Number.isFinite(value) || value < 0) || total <= 0 || Math.abs(total - moves.at(-1).t) > 1) return null;
-    return { crossColor: result.crossColor, stages, pairs: pairs.length === 4 ? pairs : null };
+    const combined = combineLastLayerSteps(result);
+    const stageDetails = combined.steps.filter(step => ['cross', 'oll', 'pll'].includes(step.kind));
+    const pairDetails = combined.steps.filter(step => step.kind === 'slot');
+    return { crossColor: result.crossColor, stages, pairs: pairs.length === 4 ? pairs : null, stageDetails, pairDetails: pairDetails.length === 4 ? pairDetails : null };
   } catch { return null; }
 }

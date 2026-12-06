@@ -15,7 +15,7 @@ function position(face, index) {
   return [1 - col, 1 - row, -1];
 }
 
-export default function Cube3D({ facelets, subscribeMoves, texture = 'classic' }) {
+export default function Cube3D({ facelets, subscribeMoves, texture = 'cartoon' }) {
   const [rotation, setRotation] = useState({ x: -25, y: -35 });
   const [display, setDisplay] = useState({ facelets, turn: null, angle: 0 });
   const latest = useRef(facelets);
@@ -89,10 +89,12 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'classic' }
     groups[moving ? 1 : 0].push(<span key={`${face}${index}`} className="cube3d-sticker" style={{ backgroundColor: colors[display.facelets[faceIndex * 9 + index]] || '#334155', transform: `translate3d(${x * 40}px, ${-y * 40}px, ${z * 40}px) ${orientations[face]} translateZ(20px)` }} />);
   }
   const turn = display.turn;
+  const greenFace = [...faces].find((face, index) => display.facelets[index * 9 + 4] === 'F');
   return <div className={`cube3d-stage texture-${texture}`} onPointerDown={drag} role="img" aria-label="Cube state in three dimensions; drag to rotate">
     <div className="cube3d" style={{ transform: `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}>
       <div className="cube3d-layer">{groups[0]}</div>
       <div key={turn?.id ?? 'idle'} ref={movingLayer} className="cube3d-layer">{groups[1]}</div>
+      {texture === 'cartoon' && greenFace && <svg className="cube3d-face-art" viewBox="0 0 120 120" aria-hidden="true" style={{ transform: `${orientations[greenFace]} translateZ(61px)` }}><ellipse cx="39" cy="47" rx="8" ry="13" fill="#111827"/><ellipse cx="81" cy="47" rx="8" ry="13" fill="#111827"/><circle cx="41" cy="43" r="3" fill="white"/><circle cx="83" cy="43" r="3" fill="white"/><path d="M37 74 Q60 98 83 74" fill="none" stroke="#111827" strokeWidth="6" strokeLinecap="round"/><circle cx="26" cy="68" r="6" fill="#fb7185" fillOpacity=".8"/><circle cx="94" cy="68" r="6" fill="#fb7185" fillOpacity=".8"/></svg>}
     </div>
   </div>;
 }

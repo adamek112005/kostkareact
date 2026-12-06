@@ -78,6 +78,8 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .cube3d-sticker { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border: 2px solid #111827; border-radius: 4px; backface-visibility: hidden; }
 .texture-glossy .cube3d-sticker { background-image: linear-gradient(135deg, #ffffff55 0%, #ffffff12 45%, #00000018 100%); }
 .texture-carbon .cube3d-sticker { background-image: repeating-linear-gradient(45deg, #00000035 0 2px, transparent 2px 5px, #ffffff18 5px 7px, transparent 7px 10px); }
+.texture-cartoon .cube3d-sticker { border: 3px solid #111827; border-radius: 8px; background-image: linear-gradient(135deg, #ffffff30, transparent 55%, #00000015); }
+.cube3d-face-art { position: absolute; inset: 0; width: 120px; height: 120px; pointer-events: none; backface-visibility: hidden; }
 .cube3d-face { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); background: #111827; border: 2px solid #111827; backface-visibility: hidden; }
 .cube3d-face span { border: 2px solid #111827; border-radius: 4px; }
 .face-F { transform: translateZ(60px); } .face-B { transform: rotateY(180deg) translateZ(60px); }
@@ -103,6 +105,11 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .stage-chart-button:focus-visible, .stage-slice-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .stage-slice-button { cursor: pointer; }
 .stage-slice-label { fill: #101827; stroke: #fff; stroke-width: 1.4px; stroke-linejoin: round; paint-order: stroke; font-weight: 700; pointer-events: none; }
+.stage-detail-panel { width: min(100%, 240px); min-width: 190px; }
+.stage-detail-panel dl { margin: 0; }
+.stage-detail-panel dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-bottom: 1px solid var(--border); }
+.stage-detail-panel dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stage-select-buttons { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: 1rem; }
 .stage-chart-legend { list-style: none; margin: 0; padding: 0; min-width: 185px; }
 .stage-chart-legend li { display: grid; grid-template-columns: 1rem 1fr auto; align-items: center; gap: .5rem; padding: .3rem 0; font-size: .85rem; }
 .stage-chart-legend strong { margin-left: .5rem; font-variant-numeric: tabular-nums; }
