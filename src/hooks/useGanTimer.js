@@ -87,7 +87,7 @@ export function useGanTimer(onSolve) {
           });
           s.serials = s.serials.slice(-32);
           s.lastSerial = event.serial;
-          setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, scrambleProgress: describeScramble(s.tracker), message: '' }));
+          setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, lastMoveAt: s.lastMoveAt, scrambleProgress: describeScramble(s.tracker), message: '' }));
         } else if (performance.now() - s.lastMoveAt > 300) setView(v => ({ ...v, message: 'Cube state does not match the app. Solve the cube and press Reset.' }));
       }
       return;
@@ -102,7 +102,7 @@ export function useGanTimer(onSolve) {
         s.lastSerial = item.serial;
       }
       applyMove(item.move, Math.max(item.at, s.lastMoveAt));
-      setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, scrambleProgress: describeScramble(s.tracker) }));
+      setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, lastMoveAt: s.lastMoveAt, scrambleProgress: describeScramble(s.tracker) }));
       clearTimeout(s.faceletsTimer);
       s.faceletsTimer = setTimeout(() => { s.connection?.send('REQUEST_FACELETS').catch(console.error); }, 100);
     };
