@@ -24,16 +24,19 @@ export function getSolveStages(solve) {
     const required = result?.steps.filter(step => ['cross', 'slot', 'oll', 'pll'].includes(step.kind));
     if (!required || required.length !== 7 || required.some(step => !step.done)) return null;
     const stages = [0, 0, 0, 0];
+    const pairs = [];
     const stageIndex = { cross: 0, slot: 1, oll: 2, pll: 3, auf: 3 };
     let previous = 0;
     for (const step of result.steps) {
       if (!step.done) continue;
       if (!Number.isFinite(step.cum) || step.cum < previous) return null;
-      stages[stageIndex[step.kind]] += step.cum - previous;
+      const duration = step.cum - previous;
+      stages[stageIndex[step.kind]] += duration;
+      if (step.kind === 'slot') pairs.push(duration);
       previous = step.cum;
     }
     const total = stages.reduce((sum, value) => sum + value, 0);
     if (stages.some(value => !Number.isFinite(value) || value < 0) || total <= 0 || Math.abs(total - moves.at(-1).t) > 1) return null;
-    return { crossColor: result.crossColor, stages };
+    return { crossColor: result.crossColor, stages, pairs: pairs.length === 4 ? pairs : null };
   } catch { return null; }
 }

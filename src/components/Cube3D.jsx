@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const colors = { U: '#f8fafc', R: '#ef4444', F: '#22c55e', D: '#facc15', L: '#f97316', B: '#3b82f6' };
 const faces = 'URFDLB';
@@ -19,36 +19,50 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'classic' }
   const [rotation, setRotation] = useState({ x: -25, y: -35 });
   const [display, setDisplay] = useState({ facelets, turn: null, angle: 0 });
   const latest = useRef(facelets);
-  const animation = useRef({ queue: [], busy: false, timer: null, frame: null });
+  const animation = useRef({ queue: [], busy: false, frame: null, active: false, sequence: 0 });
+  const movingLayer = useRef(null);
   latest.current = facelets;
 
   useEffect(() => {
     const state = animation.current;
-    let active = true;
+    state.active = true;
     function playNext() {
-      if (!active) return;
+      if (!state.active) return;
       const event = state.queue.shift();
       if (!event) { state.busy = false; setDisplay({ facelets: latest.current, turn: null, angle: 0 }); return; }
       state.busy = true;
       const [axis, layer, direction] = turns[event.move[0]];
       const amount = event.move.endsWith('2') ? 2 : event.move.endsWith("'") ? -1 : 1;
-      const duration = Math.max(40, 140 - state.queue.length * 12);
-      const turn = { axis, layer, duration };
-      setDisplay({ facelets: event.before, turn, angle: 0 });
-      state.frame = requestAnimationFrame(() => { state.frame = requestAnimationFrame(() => {
-        if (active) setDisplay({ facelets: event.before, turn, angle: direction * amount * 90 });
-      }); });
-      state.timer = setTimeout(() => { setDisplay({ facelets: event.after, turn: null, angle: 0 }); playNext(); }, duration + 35);
+      const duration = Math.max(25, 140 - state.queue.length * 12);
+      const turn = { axis, layer, duration, angle: direction * amount * 90, after: event.after, id: ++state.sequence };
+      setDisplay({ facelets: event.before, turn });
     }
+    state.playNext = playNext;
     const unsubscribe = subscribeMoves(event => {
       if (!turns[event.move[0]]) return;
       state.queue.push(event);
-      // Avoid a long backlog after bursts while retaining the final cube state.
-      if (state.queue.length > 30) state.queue.splice(0, state.queue.length - 30);
       if (!state.busy) playNext();
     });
-    return () => { active = false; unsubscribe(); clearTimeout(state.timer); cancelAnimationFrame(state.frame); state.queue = []; state.busy = false; };
+    return () => { state.active = false; unsubscribe(); state.current?.cancel(); cancelAnimationFrame(state.frame); state.queue = []; state.busy = false; };
   }, [subscribeMoves]);
+
+  useLayoutEffect(() => {
+    const turn = display.turn;
+    const state = animation.current;
+    if (!turn || !movingLayer.current || !state.active) return;
+    const tween = movingLayer.current.animate(
+      [{ transform: `rotate${turn.axis}(0deg)` }, { transform: `rotate${turn.axis}(${turn.angle}deg)` }],
+      { duration: turn.duration, easing: 'linear', fill: 'forwards' },
+    );
+    state.current = tween;
+    tween.onfinish = () => {
+      if (!state.active || state.current !== tween) return;
+      state.current = null;
+      setDisplay({ facelets: turn.after, turn: null });
+      state.frame = requestAnimationFrame(() => { if (state.active) state.playNext(); });
+    };
+    return () => { tween.onfinish = null; tween.cancel(); if (state.current === tween) state.current = null; };
+  }, [display.turn]);
 
   useEffect(() => { if (!animation.current.busy) setDisplay({ facelets, turn: null, angle: 0 }); }, [facelets]);
   function drag(event) {
@@ -60,6 +74,14 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'classic' }
     target.addEventListener('pointermove', move); target.addEventListener('pointerup', end); target.addEventListener('pointercancel', end);
   }
   const groups = [[], []];
+  // Solid cubies hide the empty interior while a layer is turning.
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+    const turn = display.turn;
+    const moving = turn && ({ X: x, Y: y, Z: z })[turn.axis] === turn.layer;
+    groups[moving ? 1 : 0].push(<div key={`cubie-${x}-${y}-${z}`} className="cube3d-cubie" style={{ transform: `translate3d(${x * 40}px, ${-y * 40}px, ${z * 40}px)` }}>
+      {[...faces].map(face => <span key={face} style={{ transform: `${orientations[face]} translateZ(19px)` }} />)}
+    </div>);
+  }
   for (const [faceIndex, face] of [...faces].entries()) for (let index = 0; index < 9; index++) {
     const [x, y, z] = position(face, index);
     const turn = display.turn;
@@ -70,7 +92,7 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'classic' }
   return <div className={`cube3d-stage texture-${texture}`} onPointerDown={drag} role="img" aria-label="Cube state in three dimensions; drag to rotate">
     <div className="cube3d" style={{ transform: `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}>
       <div className="cube3d-layer">{groups[0]}</div>
-      <div className="cube3d-layer" style={turn ? { transform: `rotate${turn.axis}(${display.angle}deg)`, transition: `transform ${turn.duration}ms linear` } : undefined}>{groups[1]}</div>
+      <div key={turn?.id ?? 'idle'} ref={movingLayer} className="cube3d-layer">{groups[1]}</div>
     </div>
   </div>;
 }
