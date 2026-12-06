@@ -14,7 +14,7 @@ function decodeMoves(moves) {
 
 function Breakdown({ solve }) {
   const result = useMemo(() => {
-    try { return combineLastLayerSteps(analyzeSteps({ ...solve, moves: decodeMoves(solve.moves) })); }
+    try { const moves = decodeMoves(solve.moves); return solve.manual || !moves.length ? null : combineLastLayerSteps(analyzeSteps({ ...solve, moves })); }
     catch { return null; }
   }, [solve]);
   if (!result) return <p>No CFOP breakdown is available for this solve.</p>;
@@ -37,7 +37,7 @@ export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReus
   const [error, setError] = useState('');
   function perform(action) { try { action(); } catch { setError('Could not save the change.'); } }
   return <section className="card" aria-label="Solve details">
-    <div className="section-heading"><h2>{formatSolveTime(solve)} ({solve.count} moves, {solve.tps} TPS)</h2><button onClick={onClose}>Close</button></div>
+    <div className="section-heading"><h2>{formatSolveTime(solve)} {solve.manual ? '(Manual)' : `(${solve.count} moves, ${solve.tps} TPS)`}</h2><button onClick={onClose}>Close</button></div>
     <p>Scramble: <code>{solve.scramble || '—'}</code> {solve.scramble && <button onClick={onReuseScramble} title="Reuse this scramble">↩</button>}</p>
     <Breakdown solve={solve} />
     {error && <Notice role="alert" key={error}>{error}</Notice>}
@@ -45,7 +45,7 @@ export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReus
       <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
       <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>
       <button onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}>{confirmDelete ? 'Confirm delete' : 'Delete'}</button>
-      <button onClick={() => navigator.clipboard?.writeText(decodeMoves(solve.moves).map(move => move.m).join(' '))}>Copy moves</button>
+      {!solve.manual && <button onClick={() => navigator.clipboard?.writeText(decodeMoves(solve.moves).map(move => move.m).join(' '))}>Copy moves</button>}
     </div>
   </section>;
 }

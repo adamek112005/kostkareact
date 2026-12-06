@@ -9,6 +9,7 @@ import Notice from './components/Notice.jsx';
 import { scrambleState } from './domain/scramble.js';
 import { SOLVED_FACELETS } from './domain/cubeEngine.js';
 import SolveStageChart from './components/SolveStageChart.jsx';
+import { useManualTimerInput } from './hooks/useManualTimerInput.js';
 
 const Statistics = lazy(() => import('./components/Statistics.jsx'));
 const Algorithms = lazy(() => import('./components/Algorithms.jsx'));
@@ -48,6 +49,7 @@ export function AppView({ timer, solvesState }) {
   const [message, setMessage] = useState('');
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
+  const holding = useManualTimerInput(timer, showSettings || showStatistics || showSolves || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
 
@@ -103,7 +105,7 @@ export function AppView({ timer, solvesState }) {
     <main className={`app${running ? ' is-solving' : ''}`}>
       <header className="app-header"><div className="connection-controls"><button onClick={timer.status === 'connected' ? timer.disconnect : timer.connect} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Disconnect' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button className="settings-button" aria-label="Settings" onClick={() => setShowSettings(true)}>⚙</button></header>
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
-      <section className="timer-panel">
+      <section className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button onClick={timer.previousScramble} aria-label="Previous scramble">←</button><button onClick={timer.reset}>Reset</button><button onClick={timer.nextScramble} aria-label="Next scramble">→</button></div>
         <div className={`scramble solve-hidden ${timer.scrambleProgress?.wrong ? 'scramble-wrong' : ''}`}>
           {timer.phase === 'armed' ? 'Scramble OK' : timer.scrambleProgress?.tokens?.length ? <>
@@ -111,12 +113,14 @@ export function AppView({ timer, solvesState }) {
             {timer.scrambleProgress.tokens.map(({ token, status }, index) => <span className={`scramble-${status}`} key={index}>{token} </span>)}
           </> : timer.scramble || 'Generating…'}
         </div>
-        {cubeView === 'Off' && <div aria-label={running ? 'Cube state' : 'Scramble target'}><Cube2D facelets={running ? timer.facelets : scrambleFacelets} /></div>}
+        {cubeView === 'Off' && <div aria-label={running && !timer.manual ? 'Cube state' : 'Scramble target'}><Cube2D facelets={running && !timer.manual ? timer.facelets : scrambleFacelets} /></div>}
         {cubeView === '2D' && <Cube2D facelets={timer.facelets} />}
         {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
         <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : (timer.elapsed / 1000).toFixed(2)}</div>
         {timer.status === 'connected' && !running && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : timer.phase === 'armed' ? 'Ready — start solving' : 'Ready'}</p>}
-        {running && showDnf && <button onClick={timer.markDnf}>DNF</button>}
+        {timer.status === 'disconnected' && !running && <p className="manual-hint">{timer.generating || !timer.scramble ? 'Generating scramble…' : holding ? 'Keep holding…' : 'Hold for 1 second to start'}</p>}
+        {holding && <div className="manual-progress" aria-label="Hold to start"><span /></div>}
+        {running && (timer.status === 'disconnected' || showDnf) && <button onClick={timer.markDnf}>DNF</button>}
       </section>
       {error && <Notice role="alert" key={error}>{error}</Notice>}
       <SolveStageChart solve={solves[0]} />
@@ -125,11 +129,11 @@ export function AppView({ timer, solvesState }) {
         {solves.length === 0 ? <p>No solves yet.</p> : (
           <ul className="solves">{solves.slice(0, 5).map((solve, index) => (
             <li key={`${solve.id ?? 'solve'}-${index}`}><button className="solve-button" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span>
-              <strong>{formatSolveTime(solve)}</strong><span>{solve.count ?? 0} moves</span><span>{solve.tps ?? 0} TPS</span></button></li>
+              <strong>{formatSolveTime(solve)}</strong><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></button></li>
           ))}</ul>
         )}
       </section>
-      {showSolves && !selectedSolve && <Modal title="All solves" onClose={closeSolves}><button onClick={reload}>Refresh</button>{solves.length ? <ul className="solves">{solves.map((solve, index) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="solve-button" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{solve.count ?? 0} moves</span><span>{solve.tps ?? 0} TPS</span></button></li>)}</ul> : <p>No solves yet.</p>}</Modal>}
+      {showSolves && !selectedSolve && <Modal title="All solves" onClose={closeSolves}><button onClick={reload}>Refresh</button>{solves.length ? <ul className="solves">{solves.map((solve, index) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="solve-button" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></button></li>)}</ul> : <p>No solves yet.</p>}</Modal>}
       {selectedSolve && <Modal title="Solve analysis" onClose={closeSolveDetail}><Suspense fallback={<p>Loading solve…</p>}><SolveDetail solve={selectedSolve} onClose={closeSolveDetail} onUpdate={change => update(selectedId, change)} onDelete={() => { remove(selectedId); setSelectedId(null); }} onReuseScramble={() => { timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); }} /></Suspense></Modal>}
       <button className="primary-action" onClick={openStatistics}>Statistics</button>
       {showStatistics && <div className="stats-overlay" role="dialog" aria-modal="true" aria-label="Statistics">

@@ -6,6 +6,8 @@ import { advanceScrambleTracker, createScrambleTracker, describeScramble, genera
 export function useGanTimer(onSolve) {
   const [view, setView] = useState({ status: 'disconnected', battery: null, facelets: SOLVED_FACELETS, phase: 'idle', elapsed: 0, scramble: '', message: '' });
   const current = useRef({ connection: null, facelets: SOLVED_FACELETS, phase: 'idle', moves: [], scramble: '', target: null, start: 0, serials: [], lastSerial: null, lastMoveAt: 0, history: [], index: -1 });
+  const statusRef = useRef(view.status);
+  statusRef.current = view.status;
   const onSolveRef = useRef(onSolve);
   const moveListeners = useRef(new Set());
   onSolveRef.current = onSolve;
@@ -13,12 +15,13 @@ export function useGanTimer(onSolve) {
 
   const chooseScramble = useCallback(scramble => {
     const s = current.current;
-    s.scramble = scramble; s.target = scrambleState(scramble); s.tracker = createScrambleTracker(scramble); s.phase = 'scrambling'; s.moves = [];
-    setView(v => ({ ...v, scramble, scrambleProgress: describeScramble(s.tracker), phase: 'scrambling', message: '' }));
+    s.scramble = scramble; s.target = scrambleState(scramble); s.tracker = createScrambleTracker(scramble); s.phase = 'scrambling'; s.moves = []; s.generating = false;
+    setView(v => ({ ...v, scramble, scrambleProgress: describeScramble(s.tracker), phase: 'scrambling', generating: false, message: '' }));
   }, []);
   const nextScramble = useCallback(async () => {
     const s = current.current;
     if (s.index + 1 < s.history.length) { s.index++; chooseScramble(s.history[s.index]); return; }
+    s.generating = true; setView(v => ({ ...v, generating: true }));
     const scramble = await generateScramble();
     s.history.push(scramble); s.index = s.history.length - 1; chooseScramble(scramble);
   }, [chooseScramble]);
@@ -40,11 +43,19 @@ export function useGanTimer(onSolve) {
     const moves = s.moves.map(({ m, t }) => ({ m, t }));
     const count = computeMoveCount(moves);
     const solve = { id: Date.now(), time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf };
-    try { solve.cases = extractSolveCases(solve); onSolveRef.current(solve); }
-    catch (error) { s.phase = 'idle'; setView(v => ({ ...v, phase: 'idle', elapsed: ms, message: `Could not save solve: ${error.message}` })); return; }
-    s.phase = 'idle'; setView(v => ({ ...v, phase: 'idle', elapsed: ms }));
+    if (s.manual) solve.manual = true;
+    try { if (!s.manual) solve.cases = extractSolveCases(solve); onSolveRef.current(solve); }
+    catch (error) { s.phase = 'idle'; s.manual = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, message: `Could not save solve: ${error.message}` })); return; }
+    s.phase = 'idle'; s.manual = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false }));
     nextScramble();
   }, [nextScramble]);
+  const startManual = useCallback(() => {
+    const s = current.current;
+    if (statusRef.current !== 'disconnected' || s.phase === 'running' || s.generating || !s.scramble) return;
+    s.manual = true; s.start = performance.now(); s.moves = []; s.phase = 'running';
+    setView(v => ({ ...v, phase: 'running', elapsed: 0, manual: true, message: '' }));
+  }, []);
+  const stopManual = useCallback(() => { if (current.current.manual) finish(performance.now()); }, [finish]);
   const applyMove = useCallback((move, now) => {
     const s = current.current;
     s.lastMoveAt = now;
@@ -157,5 +168,5 @@ export function useGanTimer(onSolve) {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [view.phase]);
-  return { ...view, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, markDnf: () => finish(performance.now(), true) };
+  return { ...view, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, startManual, stopManual, markDnf: () => finish(performance.now(), true) };
 }

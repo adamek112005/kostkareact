@@ -47,7 +47,8 @@ export function importSolves(text, existingIds = []) {
     while (ids.has(id)) id++;
     ids.add(id);
     solves.push({ id: id++, time, ms: Math.round(time * 1000), count,
-      tps: Number(value('TPS')) || (time ? count / time : 0), scramble: value('Scramble'), moves, dnf, plus2 });
+      tps: Number(value('TPS')) || (time ? count / time : 0), scramble: value('Scramble'), moves, dnf, plus2,
+      ...(value('Mode').trim().toLowerCase() === 'manual' ? { manual: true } : {}) });
   }
   if (!solves.length) throw new Error('No valid solves were found in this CSV file.');
   return solves;
@@ -55,10 +56,10 @@ export function importSolves(text, existingIds = []) {
 
 export function exportSolves(solves) {
   const quote = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Number', 'Time', 'Penalty', 'Moves', 'TPS', 'Scramble', 'Solution']];
+  const rows = [['Number', 'Time', 'Penalty', 'Moves', 'TPS', 'Scramble', 'Solution', 'Mode']];
   solves.forEach((s, i) => {
     const moves = Array.isArray(s.moves) ? s.moves.map(m => typeof m === 'string' ? m : m.m).join(' ') : String(s.moves || '').split(/\s+/).map(m => m.split('@')[0]).join(' ');
-    rows.push([solves.length - i, s.dnf ? 'DNF' : effectiveTime(s).toFixed(2), s.dnf ? 'DNF' : s.plus2 ? '+2' : '', s.count, s.tps, s.scramble, moves]);
+    rows.push([solves.length - i, s.dnf ? 'DNF' : effectiveTime(s).toFixed(2), s.dnf ? 'DNF' : s.plus2 ? '+2' : '', s.count, s.tps, s.scramble, moves, s.manual ? 'Manual' : '']);
   });
   return rows.map(row => row.map(quote).join(',')).join('\r\n');
 }

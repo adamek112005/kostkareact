@@ -11,18 +11,38 @@ const seconds = value => `${(value / 1000).toFixed(2)}s`;
 function Pie({ values, names, fills, patterns, id, onSelect, large = false }) {
   const total = values.reduce((sum, value) => sum + value, 0);
   let start = -Math.PI / 2;
+  const point = a => [60 + 56 * Math.cos(a), 60 + 56 * Math.sin(a)];
+  const wedge = (from, to) => {
+    if (to - from >= Math.PI * 2 - 1e-8) return 'M 60 4 A 56 56 0 1 1 59.999 4 Z';
+    const [x1, y1] = point(from), [x2, y2] = point(to);
+    return `M 60 60 L ${x1} ${y1} A 56 56 0 ${to - from > Math.PI ? 1 : 0} 1 ${x2} ${y2} Z`;
+  };
   return <svg className={`stage-chart-graphic${large ? ' stage-chart-graphic-large' : ''}`} viewBox="0 0 120 120" role="img" aria-label={names.map((name, index) => `${name} ${seconds(values[index])}, ${total ? (values[index] / total * 100).toFixed(1) : '0.0'}%`).join(', ')}>
-    <defs>{patterns.map((colors, index) => <pattern key={index} id={`${id}-${index}`} width={colors.length * 5} height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">{colors.map((color, n) => <rect key={n} x={n * 5} width="5" height="20" fill={color}/>)}</pattern>)}</defs>
     {values.map((value, index) => {
       const angle = total ? value / total * Math.PI * 2 : 0;
       const from = start; start += angle;
       if (!value) return null;
-      const point = a => [60 + 56 * Math.cos(a), 60 + 56 * Math.sin(a)];
-      const [x1, y1] = point(from), [x2, y2] = point(start);
-      const d = angle >= Math.PI * 2 - 1e-8 ? 'M 60 4 A 56 56 0 1 1 59.999 4 Z' : `M 60 60 L ${x1} ${y1} A 56 56 0 ${angle > Math.PI ? 1 : 0} 1 ${x2} ${y2} Z`;
+      const d = wedge(from, start);
       const middle = from + angle / 2, radius = angle < .6 ? 42 : 34;
+      const colors = fills[index].startsWith('pattern:') ? patterns[Number(fills[index].slice(8))] : null;
       return <g key={names[index]} onClick={onSelect ? () => onSelect(index) : undefined} onKeyDown={onSelect ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(index); } } : undefined} role={onSelect ? 'button' : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Show ${names[index]} statistics` : undefined} className={onSelect ? 'stage-slice-button' : undefined}>
-        <path d={d} fill={fills[index].startsWith('pattern:') ? `url(#${id}-${fills[index].slice(8)})` : fills[index]} stroke="var(--page-bg)" strokeWidth=".5"><title>{names[index]}: {seconds(value)}</title></path>
+        {colors ? <>
+          {colors.map((color, n) => <path key={`color-${n}`} d={wedge(from + angle * n / colors.length, from + angle * (n + 1) / colors.length)} fill={color} />)}
+          {colors.slice(1).map((color, n) => {
+            const boundary = from + angle * (n + 1) / colors.length;
+            const width = angle / colors.length * .06;
+            const [x1, y1] = point(boundary - width), [x2, y2] = point(boundary + width);
+            const blendId = `${id}-${index}-blend-${n}`;
+            return <g key={blendId}><defs><linearGradient id={blendId} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}><stop offset="0%" stopColor={colors[n]}/><stop offset="100%" stopColor={color}/></linearGradient></defs><path d={wedge(boundary - width, boundary + width)} fill={`url(#${blendId})`} /></g>;
+          })}
+          {angle >= Math.PI * 2 - 1e-8 && (() => {
+            const width = angle / colors.length * .06;
+            const [x1, y1] = point(from - width), [x2, y2] = point(from + width);
+            const blendId = `${id}-${index}-blend-wrap`;
+            return <g><defs><linearGradient id={blendId} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}><stop offset="0%" stopColor={colors.at(-1)}/><stop offset="100%" stopColor={colors[0]}/></linearGradient></defs><path d={wedge(from - width, from + width)} fill={`url(#${blendId})`} /></g>;
+          })()}
+          <path d={d} fill="transparent" stroke="var(--page-bg)" strokeWidth=".5"><title>{names[index]}: {seconds(value)}</title></path>
+        </> : <path d={d} fill={fills[index]} stroke="var(--page-bg)" strokeWidth=".5"><title>{names[index]}: {seconds(value)}</title></path>}
         <text x={60 + radius * Math.cos(middle)} y={60 + radius * Math.sin(middle)} textAnchor="middle" dominantBaseline="central" className="stage-slice-label" fontSize={angle < .3 ? 4 : angle < .6 ? 5 : 6}>{seconds(value)}</text>
       </g>;
     })}

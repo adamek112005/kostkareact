@@ -5,7 +5,7 @@ export default function Cube2D({ facelets }) {
   return <svg viewBox="0 0 12 9" className="cube-net" role="img" aria-label="Cube state in two dimensions">
     {layout.flatMap(([face, x, y]) => Array.from({ length: 9 }, (_, i) => {
       const index = 'URFDLB'.indexOf(face) * 9 + i;
-      return <rect key={index} x={x * 3 + i % 3 + .04} y={y * 3 + Math.floor(i / 3) + .04} width=".92" height=".92" rx=".12" fill={colors[facelets[index]] || '#334155'} />;
+      return <rect key={index} x={x * 3 + i % 3 + .04} y={y * 3 + Math.floor(i / 3) + .04} width=".92" height=".92" rx=".12" fill={colors[facelets[index]] || '#334155'} stroke="#111827" strokeWidth=".07" />;
     }))}
   </svg>;
 }
