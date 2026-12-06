@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 export function useManualTimerInput(timer, modalOpen) {
   const [holding, setHolding] = useState(false);
+  const [ready, setReady] = useState(false);
   const latest = useRef({ timer, modalOpen });
   latest.current = { timer, modalOpen };
 
@@ -12,6 +13,7 @@ export function useManualTimerInput(timer, modalOpen) {
       clearTimeout(gesture.timeout);
       gesture = null;
       setHolding(false);
+      setReady(false);
     }
     function down(event) {
       const { timer: current, modalOpen: blocked } = latest.current;
@@ -20,19 +22,24 @@ export function useManualTimerInput(timer, modalOpen) {
       if (current.phase === 'running') { if (current.manual) current.stopManual(); return; }
       if (blocked || current.generating || !current.scramble || event.target.closest('.cube3d-stage')) return;
       cancel();
-      const start = { id: event.pointerId, x: event.clientX, y: event.clientY, timeout: null };
+      const start = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), ready: false, timeout: null };
       gesture = start;
       setHolding(true);
       start.timeout = setTimeout(() => {
         if (gesture !== start) return;
-        setHolding(false);
-        latest.current.timer.startManual();
-      }, 2000);
+        start.ready = true;
+        setReady(true);
+      }, 700);
     }
     function move(event) {
       if (gesture && gesture.id === event.pointerId && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 15) cancel();
     }
-    function end(event) { if (gesture && gesture.id === event.pointerId) cancel(); }
+    function end(event) {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const start = event.type === 'pointerup' && (gesture.ready || performance.now() - gesture.at >= 700);
+      cancel();
+      if (start) latest.current.timer.startManual();
+    }
     function context(event) { if (gesture) event.preventDefault(); }
     document.addEventListener('pointerdown', down);
     document.addEventListener('pointermove', move);
@@ -42,5 +49,5 @@ export function useManualTimerInput(timer, modalOpen) {
     window.addEventListener('blur', cancel);
     return () => { cancel(); document.removeEventListener('pointerdown', down); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end); document.removeEventListener('contextmenu', context); window.removeEventListener('blur', cancel); };
   }, []);
-  return holding;
+  return { holding, ready };
 }

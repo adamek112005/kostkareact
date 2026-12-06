@@ -41,7 +41,7 @@ export function AppView({ timer, solvesState }) {
   });
   const [hideTime, setHideTime] = useState(() => { try { return localStorage.getItem('cube_hide_time') === 'true'; } catch { return false; } });
   const [showDnf, setShowDnf] = useState(false);
-  const [interacted, setInteracted] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
   const [customColor, setCustomColor] = useState(() => {
     try { return localStorage.getItem('gan_react_custom_color') || '#2563eb'; } catch { return '#2563eb'; }
   });
@@ -50,16 +50,10 @@ export function AppView({ timer, solvesState }) {
   const [message, setMessage] = useState('');
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
-  const holding = useManualTimerInput(timer, showSettings || showStatistics || showSolves || !!selectedSolve);
+  const { holding, ready } = useManualTimerInput(timer, showSettings || showStatistics || showSolves || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
-  useEffect(() => {
-    const hide = () => setInteracted(true);
-    document.addEventListener('pointerdown', hide, { once: true });
-    document.addEventListener('keydown', hide, { once: true });
-    return () => { document.removeEventListener('pointerdown', hide); document.removeEventListener('keydown', hide); };
-  }, []);
-  useEffect(() => { if (timer.status !== 'disconnected' || running) setInteracted(true); }, [timer.status, running]);
+  useEffect(() => { if (running) setHasStarted(true); }, [running]);
 
   async function handleImport(event) {
     const file = event.target.files?.[0];
@@ -126,13 +120,13 @@ export function AppView({ timer, solvesState }) {
         {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
         <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : (timer.elapsed / 1000).toFixed(2)}</div>
         {timer.status === 'connected' && !running && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : timer.phase === 'armed' ? 'Ready — start solving' : 'Ready'}</p>}
-        {timer.status === 'disconnected' && !running && !interacted && <p className="manual-hint">Connect cube or hold to start</p>}
-        {timer.status === 'disconnected' && !running && holding && <p className="manual-hint">Keep holding…</p>}
-        {holding && <div className="manual-progress" aria-label="Hold to start"><span /></div>}
+        {!hasStarted && !running && <p className="manual-hint">Connect cube or hold to start</p>}
+        {timer.status === 'disconnected' && !running && holding && <p className="manual-hint">{ready ? 'Release to start' : 'Keep holding…'}</p>}
+        {holding && <div className={`manual-progress${ready ? ' is-ready' : ''}`} aria-label="Hold to start"><span /></div>}
         {running && (timer.status === 'disconnected' || showDnf) && <button onClick={timer.markDnf}>DNF</button>}
       </section>
       {error && <Notice role="alert" key={error}>{error}</Notice>}
-      <SolveStageChart solve={solves[0]} />
+      {timer.status === 'connected' && <SolveStageChart solve={solves[0]} />}
       <section className="recent-solves">
         <div className="section-heading"><h2>Recent solves</h2><button onClick={() => setShowSolves(true)}>Show more</button></div>
         {solves.length === 0 ? <p>No solves yet.</p> : (
@@ -143,7 +137,7 @@ export function AppView({ timer, solvesState }) {
         )}
       </section>
       {showSolves && !selectedSolve && <Modal title="All solves" onClose={closeSolves}><button onClick={reload}>Refresh</button>{solves.length ? <ul className="solves">{solves.map((solve, index) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="solve-button" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></button></li>)}</ul> : <p>No solves yet.</p>}</Modal>}
-      {selectedSolve && <Modal title="Solve analysis" onClose={closeSolveDetail}><Suspense fallback={<p>Loading solve…</p>}><SolveDetail solve={selectedSolve} onClose={closeSolveDetail} onUpdate={change => update(selectedId, change)} onDelete={() => { remove(selectedId); setSelectedId(null); }} onReuseScramble={() => { timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); }} /></Suspense></Modal>}
+      {selectedSolve && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail solve={selectedSolve} onClose={closeSolveDetail} onUpdate={change => update(selectedId, change)} onDelete={() => { remove(selectedId); setSelectedId(null); }} onReuseScramble={() => { timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); }} /></Suspense></Modal>}
       <button className="primary-action" onClick={openStatistics}>Statistics</button>
       {showStatistics && <div className="stats-overlay" role="dialog" aria-modal="true" aria-label="Statistics">
         <div className="stats-window">
