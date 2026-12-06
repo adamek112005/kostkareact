@@ -72,7 +72,7 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .manual-timer { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .manual-hint { color: var(--subtle); }
 .manual-progress { width: min(220px, 70%); height: 7px; margin: .75rem auto; border-radius: 8px; overflow: hidden; background: var(--border); }
-.manual-progress span { display: block; width: 100%; height: 100%; background: var(--accent); transform-origin: left; animation: manual-hold 1s linear forwards; }
+.manual-progress span { display: block; width: 100%; height: 100%; background: var(--accent); transform-origin: left; animation: manual-hold 2s linear forwards; }
 @keyframes manual-hold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .cube-net { display: block; width: min(100%, 300px); height: 185px; margin: auto; }
 .cube3d-stage { height: 185px; display: grid; place-items: center; perspective: 700px; touch-action: none; cursor: grab; }
@@ -109,14 +109,17 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .stage-chart-graphic { width: 160px; height: 160px; flex: 0 0 160px; }
 .stage-chart-graphic-large { width: min(65vw, 270px); height: auto; flex: 0 1 270px; }
 .stage-chart-button { padding: 0; border: 0; background: transparent; line-height: 0; border-radius: 50%; }
-.stage-chart-button:focus-visible, .stage-slice-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.stage-slice-button { cursor: pointer; }
+.stage-chart-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.stage-slice-button:focus-visible { outline: none; }
+.stage-slice-selected .stage-slice-border, .stage-slice-button:focus-visible .stage-slice-border { stroke: #fff; stroke-width: 2.5px; }
+.stage-slice-button { cursor: pointer; outline: none; }
 .stage-slice-label { fill: #101827; stroke: #fff; stroke-width: 1.4px; stroke-linejoin: round; paint-order: stroke; font-weight: 700; pointer-events: none; }
 .stage-detail-panel { width: min(100%, 240px); min-width: 190px; }
 .stage-detail-panel dl { margin: 0; }
 .stage-detail-panel dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-bottom: 1px solid var(--border); }
 .stage-detail-panel dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stage-select-buttons { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: 1rem; }
+.f2l-summary { padding-left: 1.2rem; font-size: .85rem; }
 .stage-chart-legend { list-style: none; margin: 0; padding: 0; min-width: 185px; }
 .stage-chart-legend li { display: grid; grid-template-columns: 1rem 1fr auto; align-items: center; gap: .5rem; padding: .3rem 0; font-size: .85rem; }
 .stage-chart-legend strong { margin-left: .5rem; font-variant-numeric: tabular-nums; }

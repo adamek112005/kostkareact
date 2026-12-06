@@ -5,7 +5,7 @@ const movePattern = /^[URFDLBMES](?:2|')?$/;
 
 // Imported files without timestamps cannot provide reliable stage durations.
 export function getSolveStages(solve) {
-  if (!solve || solve.dnf || typeof solve.scramble !== 'string' || !solve.scramble.trim()) return null;
+  if (!solve || typeof solve.scramble !== 'string' || !solve.scramble.trim()) return null;
   const rawMoves = Array.isArray(solve.moves) ? solve.moves : String(solve.moves || '').trim().split(/\s+/).filter(Boolean);
   const moves = rawMoves.map(item => {
     if (typeof item === 'string') {

@@ -5,7 +5,13 @@ export default function Modal({ title, onClose, children }) {
   useEffect(() => {
     const previous = document.activeElement;
     dialog.current?.focus();
-    const onKey = event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } };
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      const dialogs = document.querySelectorAll('.modal-window[role="dialog"]');
+      if (dialogs[dialogs.length - 1] !== dialog.current) return;
+      event.stopPropagation();
+      onClose();
+    };
     window.addEventListener('keydown', onKey, true);
     return () => { window.removeEventListener('keydown', onKey, true); previous?.focus?.(); };
   }, [onClose]);

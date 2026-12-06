@@ -34,13 +34,14 @@ export function AppView({ timer, solvesState }) {
   const closeSettings = useCallback(() => setShowSettings(false), []);
   const closeAlgorithms = useCallback(() => setShowAlgorithms(false), []);
   const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('gan_react_theme') || 'dark'; } catch { return 'dark'; }
+    try { return localStorage.getItem('cube_dark_default_v1') === '1' ? localStorage.getItem('gan_react_theme') || 'dark' : 'dark'; } catch { return 'dark'; }
   });
   const [cubeTexture, setCubeTexture] = useState(() => {
     try { const saved = localStorage.getItem('gan_cube_texture'); return saved === 'cartoon' ? 'cubert' : ['cubert', 'classic', 'glossy', 'carbon'].includes(saved) ? saved : 'cubert'; } catch { return 'cubert'; }
   });
   const [hideTime, setHideTime] = useState(() => { try { return localStorage.getItem('cube_hide_time') === 'true'; } catch { return false; } });
   const [showDnf, setShowDnf] = useState(false);
+  const [interacted, setInteracted] = useState(false);
   const [customColor, setCustomColor] = useState(() => {
     try { return localStorage.getItem('gan_react_custom_color') || '#2563eb'; } catch { return '#2563eb'; }
   });
@@ -52,6 +53,13 @@ export function AppView({ timer, solvesState }) {
   const holding = useManualTimerInput(timer, showSettings || showStatistics || showSolves || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
+  useEffect(() => {
+    const hide = () => setInteracted(true);
+    document.addEventListener('pointerdown', hide, { once: true });
+    document.addEventListener('keydown', hide, { once: true });
+    return () => { document.removeEventListener('pointerdown', hide); document.removeEventListener('keydown', hide); };
+  }, []);
+  useEffect(() => { if (timer.status !== 'disconnected' || running) setInteracted(true); }, [timer.status, running]);
 
   async function handleImport(event) {
     const file = event.target.files?.[0];
@@ -76,7 +84,7 @@ export function AppView({ timer, solvesState }) {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.setProperty('--custom-color', customColor);
-    try { localStorage.setItem('gan_react_theme', theme); localStorage.setItem('gan_react_custom_color', customColor); } catch { /* Keep the choice for this session. */ }
+    try { localStorage.setItem('gan_react_theme', theme); localStorage.setItem('cube_dark_default_v1', '1'); localStorage.setItem('gan_react_custom_color', customColor); } catch { /* Keep the choice for this session. */ }
   }, [theme, customColor]);
   useEffect(() => { try { localStorage.setItem('gan_cube_texture', cubeTexture); } catch { /* Keep the choice for this session. */ } }, [cubeTexture]);
   useEffect(() => { try { localStorage.setItem('cube_hide_time', String(hideTime)); } catch { /* Keep the choice for this session. */ } }, [hideTime]);
@@ -118,7 +126,8 @@ export function AppView({ timer, solvesState }) {
         {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
         <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : (timer.elapsed / 1000).toFixed(2)}</div>
         {timer.status === 'connected' && !running && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : timer.phase === 'armed' ? 'Ready — start solving' : 'Ready'}</p>}
-        {timer.status === 'disconnected' && !running && <p className="manual-hint">{timer.generating || !timer.scramble ? 'Generating scramble…' : holding ? 'Keep holding…' : 'Hold for 1 second to start'}</p>}
+        {timer.status === 'disconnected' && !running && !interacted && <p className="manual-hint">Connect cube or hold to start</p>}
+        {timer.status === 'disconnected' && !running && holding && <p className="manual-hint">Keep holding…</p>}
         {holding && <div className="manual-progress" aria-label="Hold to start"><span /></div>}
         {running && (timer.status === 'disconnected' || showDnf) && <button onClick={timer.markDnf}>DNF</button>}
       </section>

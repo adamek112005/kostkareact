@@ -28,12 +28,15 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert' })
     state.active = true;
     function playNext() {
       if (!state.active) return;
+      // When input is faster than the display, snap past older visual frames only.
+      // Each queued event carries its own full cube state; the timer never skips moves.
+      if (state.queue.length > 4) state.queue.splice(0, state.queue.length - 4);
       const event = state.queue.shift();
       if (!event) { state.busy = false; setDisplay({ facelets: latest.current, turn: null, angle: 0 }); return; }
       state.busy = true;
       const [axis, layer, direction] = turns[event.move[0]];
       const amount = event.move.endsWith('2') ? 2 : event.move.endsWith("'") ? -1 : 1;
-      const duration = Math.max(25, 140 - state.queue.length * 12);
+      const duration = Math.max(16, 55 - state.queue.length * 10);
       const turn = { axis, layer, duration, angle: direction * amount * 90, after: event.after, id: ++state.sequence };
       setDisplay({ facelets: event.before, turn });
     }

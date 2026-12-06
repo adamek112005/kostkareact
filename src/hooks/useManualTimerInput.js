@@ -27,7 +27,7 @@ export function useManualTimerInput(timer, modalOpen) {
         if (gesture !== start) return;
         setHolding(false);
         latest.current.timer.startManual();
-      }, 1000);
+      }, 2000);
     }
     function move(event) {
       if (gesture && gesture.id === event.pointerId && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 15) cancel();
