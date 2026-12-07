@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export default function Modal({ title, onClose, children, showHeader = true, className = '' }) {
+export default function Modal({ title, onClose, children, showHeader = true, className = '', backdropClassName = '' }) {
   const dialog = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -15,5 +15,5 @@ export default function Modal({ title, onClose, children, showHeader = true, cla
     window.addEventListener('keydown', onKey, true);
     return () => { window.removeEventListener('keydown', onKey, true); previous?.focus?.(); };
   }, [onClose]);
-  return <div className="modal-backdrop" onClick={onClose}><section className={`modal-window ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={dialog} onClick={event => event.stopPropagation()}>{showHeader && <div className="section-heading"><h2>{title}</h2><button aria-label={`Close ${title}`} onClick={onClose}>✕</button></div>}{children}</section></div>;
+  return <div className={`modal-backdrop ${backdropClassName}`} onClick={onClose}><section className={`modal-window ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={dialog} onClick={event => event.stopPropagation()}>{showHeader && <div className="section-heading"><h2>{title}</h2><button aria-label={`Close ${title}`} onClick={onClose}>✕</button></div>}{children}</section></div>;
 }

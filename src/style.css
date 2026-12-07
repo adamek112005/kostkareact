@@ -30,6 +30,15 @@ main {
 * { box-sizing: border-box; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .connection-controls, .battery { display: flex; align-items: center; gap: .5rem; }
+.cube-picker-note { color: var(--subtle); font-size: .9rem; }
+.cube-picker-error { color: #ef4444; }
+.cube-picker-list { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .65rem; }
+.cube-picker-list li { padding: .8rem; border: 1px solid var(--border); border-radius: .7rem; }
+.cube-picker-info { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem; }
+.cube-picker-info span { color: var(--subtle); font-family: monospace; }
+.cube-picker-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; }
+.cube-picker-actions button { padding: .5rem .7rem; }
+.cube-picker-new { margin-top: .5rem; }
 .settings-button { font-size: 1.4rem; line-height: 1; }
 .settings-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 1rem; background: #0009; }
 .settings-window { width: min(100%, 400px); padding: 1.25rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); color: var(--text); }
@@ -108,6 +117,13 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .texture-carbon .cube3d-sticker { background-image: repeating-linear-gradient(45deg, #00000035 0 2px, transparent 2px 5px, #ffffff18 5px 7px, transparent 7px 10px); }
 .texture-cubert .cube3d-sticker { border: 3px solid #111827; border-radius: 8px; background-image: linear-gradient(135deg, #ffffff30, transparent 55%, #00000015); }
 .app.is-solving > :not(.timer-panel), .app.is-solving .solve-hidden { display: none !important; }
+.app.is-solving > .modal-backdrop.inactivity-backdrop { display: grid !important; }
+.inactivity-backdrop { z-index: 300; }
+.inactivity-window { width: min(100%, 340px); text-align: center; padding: 1.5rem; }
+.inactivity-cubert { display: block; width: 120px; height: auto; margin: 0 auto .75rem; }
+.inactivity-window h2 { font-size: 1.25rem; }
+.inactivity-window p { color: var(--subtle); }
+.inactivity-yes { min-width: 100px; background: var(--accent); color: var(--page-bg); font-weight: 700; }
 .app.is-solving { min-height: 100dvh; margin-top: 0; margin-bottom: 0; padding-bottom: 0; display: grid; align-content: center; }
 .cube3d-face-art { position: absolute; inset: 0; width: 120px; height: 120px; pointer-events: none; backface-visibility: hidden; }
 .cube3d-face { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); background: #111827; border: 2px solid #111827; backface-visibility: hidden; }

@@ -142,10 +142,10 @@ export function useGanTimer(onSolve) {
     }
     if (!s.pendingMoves?.length) { clearTimeout(s.pendingTimer); s.pendingTimer = null; }
   }, [applyMove]);
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (options = {}) => {
     if (current.current.connection) return;
     setView(v => ({ ...v, status: 'connecting', message: '' }));
-    try { current.current.connection = await connectGan(handleEvent); setView(v => ({ ...v, status: 'connected' })); }
+    try { current.current.connection = await connectGan(handleEvent, options); setView(v => ({ ...v, status: 'connected', deviceName: current.current.connection?.deviceName || '' })); }
     catch (error) { setView(v => ({ ...v, status: 'disconnected', message: error.message })); }
   }, [handleEvent]);
   const disconnect = useCallback(() => { const s = current.current; clearTimeout(s.faceletsTimer); clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.connection?.close(); s.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); }, []);
