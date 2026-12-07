@@ -86,9 +86,9 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .timer-tps { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: .15rem; color: var(--subtle); font-size: .7rem; }
 .timer-tps strong { color: var(--text); font-size: 1rem; font-variant-numeric: tabular-nums; }
 .timer-fluency-wrap { position: relative; grid-column: 3; grid-row: 1; justify-self: center; }
-.timer-fluency { display: block; width: 3.5rem; height: 4.7rem; padding: 0; border: 0; background: transparent; }
+.timer-fluency { display: block; width: 2.5rem; height: 3.7rem; padding: 0; border: 0; background: transparent; }
 .timer-fluency svg { width: 100%; height: 100%; }
-.timer-fluency-value { font: 700 12px system-ui, sans-serif; fill: var(--text); paint-order: stroke; stroke: var(--page-bg); stroke-width: 3px; stroke-linejoin: round; }
+.timer-fluency-value { font: 700 11px system-ui, sans-serif; fill: var(--text); paint-order: stroke; stroke: var(--page-bg); stroke-width: 3px; stroke-linejoin: round; }
 .timer-fluency:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .timer-fluency-label { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); color: var(--subtle); font-size: .7rem; white-space: nowrap; }
 .manual-timer { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -124,6 +124,7 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .scramble-bubble { position: relative; width: min(100%, 520px); margin: .75rem auto 1.1rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
 .scramble-bubble::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 15px; height: 15px; background: var(--surface); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); transform: translateX(-50%) rotate(45deg); }
 .scramble-undo { color: #ef4444; }
+.scramble-sequence.is-hidden { position: absolute; visibility: hidden; pointer-events: none; }
 .scramble-token { display: inline-block; vertical-align: top; white-space: nowrap; padding-right: .55ch; }
 .scramble-done { overflow: hidden; animation: scramble-fall .38s ease-in forwards; }
 .scramble-ready { display: block; color: var(--accent); }

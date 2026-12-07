@@ -10,6 +10,7 @@ import { scrambleState } from './domain/scramble.js';
 import { SOLVED_FACELETS } from './domain/cubeEngine.js';
 import SolveStageChart from './components/SolveStageChart.jsx';
 import TimerMetrics from './components/TimerMetrics.jsx';
+import ScrambleDisplay from './components/ScrambleDisplay.jsx';
 import { useManualTimerInput } from './hooks/useManualTimerInput.js';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock.js';
 
@@ -53,6 +54,7 @@ export function AppView({ timer, solvesState }) {
   const [message, setMessage] = useState('');
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
+  const showTimerMetrics = !running && timer.status === 'connected' && timer.lastSolve && !timer.lastSolve.manual;
   const { holding, ready } = useManualTimerInput(timer, showSettings || showStatistics || showSolves || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
@@ -112,20 +114,15 @@ export function AppView({ timer, solvesState }) {
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
       <section className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button onClick={timer.previousScramble} aria-label="Previous scramble">←</button><button onClick={timer.reset}>Reset</button><button onClick={timer.nextScramble} aria-label="Next scramble">→</button></div>
-        <div className={`scramble solve-hidden${cubeView === '3D' && cubeTexture === 'cubert' ? ' scramble-bubble' : ''}`}>
-          {timer.scrambleProgress?.wrong ? <span className="scramble-undo" role="status">Go back: {timer.scrambleProgress.undo.join(' ')}</span> : <>
-            {timer.scrambleProgress?.tokens?.length ? <span key={timer.scramble}>{timer.scrambleProgress.tokens.map(({ token, status }, index) => <span className={`scramble-token scramble-${status}`} key={index}>{token}</span>)}</span> : timer.scramble || 'Generating…'}
-            {timer.phase === 'armed' && <span className="scramble-ready">Scramble OK</span>}
-          </>}
-        </div>
+        <ScrambleDisplay key={timer.scramble} scramble={timer.scramble} progress={timer.scrambleProgress} phase={timer.phase} bubble={cubeView === '3D' && cubeTexture === 'cubert'} />
         {cubeView === 'Off' && <div aria-label={running && !timer.manual ? 'Cube state' : 'Scramble target'}><Cube2D facelets={running && !timer.manual ? timer.facelets : scrambleFacelets} /></div>}
         {cubeView === '2D' && <Cube2D facelets={timer.facelets} />}
         {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
-        <div className={`timer-result${!running && timer.lastSolve ? ' has-metrics' : ''}`}>
+        <div className={`timer-result${showTimerMetrics ? ' has-metrics' : ''}`}>
           <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : (timer.elapsed / 1000).toFixed(2)}</div>
-          {!running && timer.lastSolve && <TimerMetrics solve={timer.lastSolve} />}
+          {showTimerMetrics && <TimerMetrics solve={timer.lastSolve} />}
         </div>
-        {timer.status === 'connected' && !running && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : timer.phase === 'armed' ? 'Ready — start solving' : 'Ready'}</p>}
+        {timer.status === 'connected' && !running && timer.phase !== 'armed' && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : 'Ready'}</p>}
         {!hasStarted && !running && <p className="manual-hint">Connect cube or hold to start</p>}
         {timer.status === 'disconnected' && !running && holding && <p className="manual-hint">{ready ? 'Release to start' : 'Keep holding…'}</p>}
         {holding && <div className={`manual-progress${ready ? ' is-ready' : ''}`} aria-label="Hold to start"><span /></div>}

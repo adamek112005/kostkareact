@@ -41,3 +41,9 @@ test('undo reverses extra moves in the correct order including middle layers', (
   assert.equal(corrected.wrong, false);
   assert.equal(corrected.tokens[0].status, 'done');
 });
+
+test('completed scramble moves stay completed after a wrong move is undone', () => {
+  const corrected = follow('R U F L', ['R', 'U', 'B', "B'"]).progress;
+  assert.equal(corrected.wrong, false);
+  assert.deepEqual(corrected.tokens.map(token => token.status), ['done', 'done', 'current', 'pending']);
+});

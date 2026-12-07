@@ -17,11 +17,11 @@ export default function TimerMetrics({ solve }) {
     <div className="timer-fluency-wrap">
       <button className="timer-fluency" onClick={showFluency} aria-label={fluency === null ? 'Fluency unavailable' : `Fluency ${fluency}%`}>
         <svg viewBox="0 0 52 76" aria-hidden="true">
-          <defs><clipPath id={clipId}><path d="M18 10h16v13l7 11v27a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12V34l7-11z" /></clipPath></defs>
-          <path d="M18 10h16v13l7 11v27a12 12 0 0 1-12 12h-6a12 12 0 0 1-12-12V34l7-11z" fill="var(--surface)" stroke="var(--subtle)" strokeWidth="2.5" />
-          {fluency !== null && <rect x="10" y={73 - 63 * fluency / 100} width="32" height="63" fill="var(--accent)" clipPath={`url(#${clipId})`} />}
-          <path d="M17 7h18" fill="none" stroke="var(--subtle)" strokeWidth="3" strokeLinecap="round" />
-          <text x="26" y="52" textAnchor="middle" className="timer-fluency-value">{fluency === null ? '—' : `${fluency}%`}</text>
+          <defs><clipPath id={clipId}><path d="M15 10h22v50a11 11 0 0 1-22 0z" /></clipPath></defs>
+          <path d="M15 10h22v50a11 11 0 0 1-22 0z" fill="var(--surface)" stroke="var(--subtle)" strokeWidth="2.5" />
+          {fluency !== null && <rect x="14" y={71 - 61 * fluency / 100} width="24" height="61" fill="var(--accent)" clipPath={`url(#${clipId})`} />}
+          <path d="M13 8h26" fill="none" stroke="var(--subtle)" strokeWidth="3" strokeLinecap="round" />
+          <text x="26" y="48" textAnchor="middle" className="timer-fluency-value">{fluency === null ? '—' : `${fluency}%`}</text>
         </svg>
       </button>
       {showLabel && <span className="timer-fluency-label" role="status">Fluency</span>}
