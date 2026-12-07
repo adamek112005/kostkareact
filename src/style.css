@@ -177,6 +177,7 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .phase-total-stats div { display: flex; flex-direction: column; min-width: 62px; gap: .18rem; }
 .phase-total-stats span, .phase-metrics dt { color: var(--subtle); font-size: .7rem; }
 .phase-total-stats strong { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.phase-time-note { color: var(--subtle); font-size: .8rem; margin: 0 0 .75rem; }
 .phase-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; max-width: 440px; margin: .25rem auto 1rem; }
 .phase-tile { min-height: 82px; padding: .55rem; display: flex; flex-direction: column; justify-content: space-between; text-align: left; border: 1px solid color-mix(in srgb, var(--phase-color) 45%, var(--border)); border-top: 4px solid var(--phase-color); background: var(--surface); }
 .phase-tile-0 { grid-column: 2 / span 2; grid-row: 1; }

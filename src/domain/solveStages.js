@@ -1,5 +1,6 @@
 import { analyzeSteps, applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 import { combineLastLayerSteps } from './stepStats.js';
+import { normalizeAnalysisTimes } from './solveAnalysis.js';
 
 const movePattern = /^[URFDLBMES](?:2|')?$/;
 
@@ -21,7 +22,7 @@ export function getSolveStages(solve) {
     const scrambled = scramble.reduce(applyFaceletMove, SOLVED_FACELETS);
     const final = moves.reduce((state, move) => applyFaceletMove(state, move.m), scrambled);
     if (final !== SOLVED_FACELETS) return null;
-    const result = analyzeSteps({ ...solve, moves });
+    const result = normalizeAnalysisTimes(analyzeSteps({ ...solve, moves }), solve, moves);
     const required = result?.steps.filter(step => ['cross', 'slot', 'oll', 'pll'].includes(step.kind));
     if (!required || required.length !== 7 || required.some(step => !step.done)) return null;
     const stages = [0, 0, 0, 0];
@@ -37,7 +38,7 @@ export function getSolveStages(solve) {
       previous = step.cum;
     }
     const total = stages.reduce((sum, value) => sum + value, 0);
-    if (stages.some(value => !Number.isFinite(value) || value < 0) || total <= 0 || Math.abs(total - moves.at(-1).t) > 1) return null;
+    if (stages.some(value => !Number.isFinite(value) || value < 0) || total <= 0 || Math.abs(total - result.total.time) > 1) return null;
     const combined = combineLastLayerSteps(result);
     const stageDetails = combined.steps.filter(step => ['cross', 'oll', 'pll'].includes(step.kind));
     const pairDetails = combined.steps.filter(step => step.kind === 'slot');

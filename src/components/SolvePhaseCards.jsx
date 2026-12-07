@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { analyzeSteps } from '../domain/cubeEngine.js';
-import { combineLastLayerSteps } from '../domain/stepStats.js';
+import { analyzeTimedSolve } from '../domain/solveAnalysis.js';
+import { preparePhaseBreakdown } from '../domain/phaseBreakdown.js';
 
 const colors = { white: '#f8fafc', yellow: '#facc15', red: '#ef4444', orange: '#f97316', green: '#22c55e', blue: '#3b82f6' };
 const faceColors = { U: colors.white, D: colors.yellow, R: colors.red, L: colors.orange, F: colors.green, B: colors.blue };
@@ -8,17 +8,8 @@ const number = (value, suffix = '') => Number.isFinite(value) ? `${value.toFixed
 const time = value => number(value / 1000, 's');
 
 export function getPhaseAnalysis(solve) {
-  if (!solve || solve.manual || !solve.scramble) return null;
-  const raw = Array.isArray(solve.moves) ? solve.moves : String(solve.moves || '').trim().split(/\s+/).filter(Boolean);
-  const moves = raw.map(item => {
-    if (typeof item === 'string') {
-      const match = item.match(/^([^@]+)@(\d+(?:\.\d+)?)$/);
-      return match ? { m: match[1], t: Number(match[2]) } : null;
-    }
-    return item && typeof item.m === 'string' && Number.isFinite(item.t) ? item : null;
-  });
-  if (!moves.length || moves.some((move, index) => !move || move.t < 0 || (index > 0 && move.t < moves[index - 1].t)) || !moves.some(move => move.t > 0)) return null;
-  try { return combineLastLayerSteps(analyzeSteps({ ...solve, moves })); } catch { return null; }
+  const analyzed = analyzeTimedSolve(solve);
+  return analyzed ? preparePhaseBreakdown(analyzed.rawResult, solve, analyzed.moves) : null;
 }
 
 function colorFor(step, analysis, index) {
@@ -46,10 +37,13 @@ export function PhaseCards({ analysis }) {
   const steps = analysis.steps.filter(step => step.kind !== 'auf');
   const current = steps[selected] || steps[0];
   const total = analysis.total || {};
-  const totalStats = [['Time', time(total.time)], ['Recognition', time(total.rec)], ['Execution', time(total.exe)], ['Sum', time(total.time)], ['Turns', Number.isFinite(total.turns) ? String(total.turns) : '—'], ['TPS', number(total.tps)]];
+  const displayTime = analysis.displayTime || time(total.time);
+  const totalStats = [['Time', displayTime], ['Recognition', time(total.rec)], ['Execution', time(total.exe)], ['Turns', Number.isFinite(total.turns) ? String(total.turns) : '—'], ['TPS', number(total.tps)], ['Fluency', Number.isFinite(analysis.fluency) ? `${analysis.fluency}%` : '—']];
   return <section className="phase-overview" aria-label="Solve stage statistics">
-    <div className="phase-heading"><div><span className="phase-eyebrow">SOLVE BREAKDOWN</span><h3>Explore your solve</h3></div><span className="phase-total-time">{time(total.time)}</span></div>
+    <div className="phase-heading"><div><span className="phase-eyebrow">SOLVE BREAKDOWN</span><h3>Explore your solve</h3></div><span className="phase-total-time">{displayTime}</span></div>
     <div className="phase-total-stats" aria-label="Total statistics">{totalStats.map(([name, value]) => <div key={name}><span>{name}</span><strong>{value}</strong></div>)}</div>
+    {Number.isFinite(analysis.timeDifference) && Math.abs(analysis.timeDifference) >= 10 && <p className="phase-time-note">Timed stages: {time(total.time)}; the saved solve time differs from the recorded stage times.</p>}
+    {analysis.plus2 && <p className="phase-time-note">The displayed solve time includes the +2 penalty; stage times do not.</p>}
     <div className="phase-grid" aria-label="Choose a stage">{steps.map((step, index) => {
       const color = colorFor(step, analysis, index);
       const name = step.kind === 'slot' ? `Pair ${index}` : step.label;

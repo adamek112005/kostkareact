@@ -1,11 +1,16 @@
 import { memo, useMemo } from 'react';
 import { effectiveTime, summarizeSolves } from '../domain/statistics.js';
+import { calculateSolveMetrics } from '../domain/solveMetrics.js';
 function Statistics({ solves }) {
   const stats = useMemo(() => summarizeSolves(solves), [solves]);
+  const averageFluency = useMemo(() => {
+    const values = solves.filter(solve => !solve.dnf).map(solve => calculateSolveMetrics(solve).fluency).filter(Number.isFinite);
+    return values.length ? `${(values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1)}%` : '—';
+  }, [solves]);
   const entries = [['Solves', stats.count], ['Best', stats.best], ['Worst', stats.worst], ['Mean', stats.mean],
     ['Median', stats.median], ['Std. dev.', stats.deviation], ['ao5', stats.ao5], ['ao12', stats.ao12],
     ['ao50', stats.ao50], ['ao100', stats.ao100], ['Best ao5', stats.bestAo5],
-    ['Best ao12', stats.bestAo12], ['Average TPS', stats.tps], ['Average moves', stats.moves]];
+    ['Best ao12', stats.bestAo12], ['Average TPS', stats.tps], ['Average moves', stats.moves], ['Average Fluency', averageFluency]];
   const chart = useMemo(() => {
     const values = solves.filter(solve => !solve.dnf).slice(0, 50).reverse().map(effectiveTime);
     if (values.length < 2) return '';
