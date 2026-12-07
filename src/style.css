@@ -123,6 +123,33 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .stage-detail-panel dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stage-select-buttons { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: 1rem; }
 .f2l-summary { padding-left: 1.2rem; font-size: .85rem; }
+.phase-overview { margin: 1.5rem 0; padding: 1.2rem; border: 1px solid var(--border); border-radius: 1rem; background: color-mix(in srgb, var(--surface) 88%, var(--accent)); }
+.phase-heading, .phase-detail-header { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.phase-heading h3, .phase-detail-header h4 { margin: .25rem 0; font-size: 1.1rem; }
+.phase-eyebrow { color: var(--subtle); font-size: .65rem; font-weight: 800; letter-spacing: .12em; }
+.phase-total-time { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.phase-total-stats { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; padding: 1rem 0; }
+.phase-total-stats div { display: flex; flex-direction: column; min-width: 62px; gap: .18rem; }
+.phase-total-stats span, .phase-metrics dt { color: var(--subtle); font-size: .7rem; }
+.phase-total-stats strong { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.phase-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; max-width: 440px; margin: .25rem auto 1rem; }
+.phase-tile { min-height: 82px; padding: .55rem; display: flex; flex-direction: column; justify-content: space-between; text-align: left; border: 1px solid color-mix(in srgb, var(--phase-color) 45%, var(--border)); border-top: 4px solid var(--phase-color); background: var(--surface); }
+.phase-tile-0 { grid-column: 2 / span 2; grid-row: 1; }
+.phase-tile-1, .phase-tile-2, .phase-tile-3, .phase-tile-4 { grid-row: 2; }
+.phase-tile-5 { grid-column: 1 / span 2; grid-row: 3; }
+.phase-tile-6 { grid-column: 3 / span 2; grid-row: 3; }
+.phase-tile-5 { grid-column: 1 / span 2; }
+.phase-tile-6 { grid-column: 3 / span 2; }
+.phase-tile.is-selected { outline: 2px solid var(--phase-color); outline-offset: 1px; }
+.phase-tile strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.phase-tile-label { font-size: .72rem; font-weight: 750; }
+.phase-tile small { color: var(--subtle); font-size: .62rem; }
+.phase-detail { border-left: 4px solid var(--phase-color); border-radius: .65rem; padding: .85rem 1rem; background: var(--surface); }
+.phase-skip { color: var(--subtle); font-size: .75rem; font-weight: 700; }
+.phase-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem .5rem; margin: .9rem 0 0; }
+.phase-metrics dd { margin: .2rem 0 0; font-size: .95rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.phase-unavailable { color: var(--subtle); font-size: .85rem; }
+@media (max-width: 400px) { .phase-overview { padding: .8rem; } .phase-grid { gap: .35rem; } .phase-tile { min-height: 72px; padding: .4rem; } .phase-tile strong { font-size: .85rem; } }
 .stage-chart-legend { list-style: none; margin: 0; padding: 0; min-width: 185px; }
 .stage-chart-legend li { display: grid; grid-template-columns: 1rem 1fr auto; align-items: center; gap: .5rem; padding: .3rem 0; font-size: .85rem; }
 .stage-chart-legend strong { margin-left: .5rem; font-variant-numeric: tabular-nums; }

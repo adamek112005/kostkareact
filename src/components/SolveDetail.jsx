@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatSolveTime } from '../domain/statistics.js';
 import Notice from './Notice.jsx';
 import SolveStageChart from './SolveStageChart.jsx';
+import SolvePhaseCards from './SolvePhaseCards.jsx';
 
 function decodeMoves(moves) {
   if (Array.isArray(moves)) return moves.map(item => typeof item === 'string' ? { m: item, t: 0 } : item);
@@ -11,20 +12,31 @@ function decodeMoves(moves) {
   });
 }
 
-export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReuseScramble }) {
+export function SolveDetailHeader({ solve, onClose, onReuseScramble }) {
+  return <>
+    <div className="section-heading"><h2>{formatSolveTime(solve)} {solve.manual ? '(Manual)' : `(${solve.count} moves, ${solve.tps} TPS)`}</h2><button aria-label="Close solve analysis" onClick={onClose}>✕</button></div>
+    <p>Scramble: <code>{solve.scramble || '—'}</code> {solve.scramble && <button onClick={onReuseScramble} title="Repeat this scramble" aria-label="Repeat this scramble">↩</button>}</p>
+  </>;
+}
+
+export function SolveDetailActions({ solve, onUpdate, onDelete, onError }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  function perform(action) { try { action(); } catch { onError?.('Could not save the change.'); } }
+  return <div className="csv-actions">
+    <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
+    <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>
+    <button onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}>{confirmDelete ? 'Confirm delete' : 'Delete'}</button>
+    {!solve.manual && <button onClick={() => navigator.clipboard?.writeText(decodeMoves(solve.moves).map(move => move.m).join(' '))}>Copy moves</button>}
+  </div>;
+}
+
+export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReuseScramble }) {
   const [error, setError] = useState('');
-  function perform(action) { try { action(); } catch { setError('Could not save the change.'); } }
   return <section className="card" aria-label="Solve details">
-    <div className="section-heading"><h2>{formatSolveTime(solve)} {solve.manual ? '(Manual)' : `(${solve.count} moves, ${solve.tps} TPS)`}</h2><button onClick={onClose}>Close</button></div>
-    <p>Scramble: <code>{solve.scramble || '—'}</code> {solve.scramble && <button onClick={onReuseScramble} title="Reuse this scramble">↩</button>}</p>
+    <SolveDetailHeader solve={solve} onClose={onClose} onReuseScramble={onReuseScramble} />
+    <SolveDetailActions solve={solve} onUpdate={onUpdate} onDelete={onDelete} onError={setError} />
     <SolveStageChart solve={solve} showUnavailable />
+    <SolvePhaseCards solve={solve} />
     {error && <Notice role="alert" key={error}>{error}</Notice>}
-    <div className="csv-actions">
-      <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
-      <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>
-      <button onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}>{confirmDelete ? 'Confirm delete' : 'Delete'}</button>
-      {!solve.manual && <button onClick={() => navigator.clipboard?.writeText(decodeMoves(solve.moves).map(move => move.m).join(' '))}>Copy moves</button>}
-    </div>
   </section>;
 }
