@@ -46,7 +46,7 @@ export function useGanTimer(onSolve) {
     if (s.manual) solve.manual = true;
     try { if (!s.manual) solve.cases = extractSolveCases(solve); onSolveRef.current(solve); }
     catch (error) { s.phase = 'idle'; s.manual = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, message: `Could not save solve: ${error.message}` })); return; }
-    s.phase = 'idle'; s.manual = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false }));
+    s.phase = 'idle'; s.manual = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, lastSolve: solve }));
     nextScramble();
   }, [nextScramble]);
   const startManual = useCallback(() => {
@@ -153,7 +153,7 @@ export function useGanTimer(onSolve) {
     const s = current.current;
     clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = [];
     s.facelets = SOLVED_FACELETS; s.phase = 'scrambling'; s.moves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.tracker = createScrambleTracker(s.scramble);
-    setView(v => ({ ...v, facelets: SOLVED_FACELETS, phase: 'scrambling', scrambleProgress: describeScramble(s.tracker), elapsed: 0, message: '' }));
+    setView(v => ({ ...v, facelets: SOLVED_FACELETS, phase: 'scrambling', scrambleProgress: describeScramble(s.tracker), elapsed: 0, lastSolve: null, message: '' }));
     try { await s.connection?.send('REQUEST_RESET'); await s.connection?.send('REQUEST_FACELETS'); }
     catch (error) { setView(v => ({ ...v, message: error.message })); }
   }, []);

@@ -9,7 +9,9 @@ import Notice from './components/Notice.jsx';
 import { scrambleState } from './domain/scramble.js';
 import { SOLVED_FACELETS } from './domain/cubeEngine.js';
 import SolveStageChart from './components/SolveStageChart.jsx';
+import TimerMetrics from './components/TimerMetrics.jsx';
 import { useManualTimerInput } from './hooks/useManualTimerInput.js';
+import { useScreenWakeLock } from './hooks/useScreenWakeLock.js';
 
 const Statistics = lazy(() => import('./components/Statistics.jsx'));
 const Algorithms = lazy(() => import('./components/Algorithms.jsx'));
@@ -17,6 +19,7 @@ const SolveDetail = lazy(() => import('./components/SolveDetail.jsx'));
 const Cube3D = lazy(() => import('./components/Cube3D.jsx'));
 
 export default function App() {
+  useScreenWakeLock();
   const solvesState = useSolves();
   const timer = useGanTimer(solvesState.add);
   return <AppView timer={timer} solvesState={solvesState} />;
@@ -109,16 +112,19 @@ export function AppView({ timer, solvesState }) {
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
       <section className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button onClick={timer.previousScramble} aria-label="Previous scramble">←</button><button onClick={timer.reset}>Reset</button><button onClick={timer.nextScramble} aria-label="Next scramble">→</button></div>
-        <div className={`scramble solve-hidden ${timer.scrambleProgress?.wrong ? 'scramble-wrong' : ''}`}>
-          {timer.phase === 'armed' ? 'Scramble OK' : timer.scrambleProgress?.tokens?.length ? <>
-            {timer.scrambleProgress.undo.length > 0 && <div className="scramble-undo">Undo: {timer.scrambleProgress.undo.join(' ')}</div>}
-            {timer.scrambleProgress.tokens.map(({ token, status }, index) => <span className={`scramble-${status}`} key={index}>{token} </span>)}
-          </> : timer.scramble || 'Generating…'}
+        <div className={`scramble solve-hidden${cubeView === '3D' && cubeTexture === 'cubert' ? ' scramble-bubble' : ''}`}>
+          {timer.scrambleProgress?.wrong ? <span className="scramble-undo" role="status">Go back: {timer.scrambleProgress.undo.join(' ')}</span> : <>
+            {timer.scrambleProgress?.tokens?.length ? <span key={timer.scramble}>{timer.scrambleProgress.tokens.map(({ token, status }, index) => <span className={`scramble-token scramble-${status}`} key={index}>{token}</span>)}</span> : timer.scramble || 'Generating…'}
+            {timer.phase === 'armed' && <span className="scramble-ready">Scramble OK</span>}
+          </>}
         </div>
         {cubeView === 'Off' && <div aria-label={running && !timer.manual ? 'Cube state' : 'Scramble target'}><Cube2D facelets={running && !timer.manual ? timer.facelets : scrambleFacelets} /></div>}
         {cubeView === '2D' && <Cube2D facelets={timer.facelets} />}
         {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
-        <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : (timer.elapsed / 1000).toFixed(2)}</div>
+        <div className={`timer-result${!running && timer.lastSolve ? ' has-metrics' : ''}`}>
+          <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : (timer.elapsed / 1000).toFixed(2)}</div>
+          {!running && timer.lastSolve && <TimerMetrics solve={timer.lastSolve} />}
+        </div>
         {timer.status === 'connected' && !running && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : timer.phase === 'armed' ? 'Ready — start solving' : 'Ready'}</p>}
         {!hasStarted && !running && <p className="manual-hint">Connect cube or hold to start</p>}
         {timer.status === 'disconnected' && !running && holding && <p className="manual-hint">{ready ? 'Release to start' : 'Keep holding…'}</p>}
@@ -130,9 +136,12 @@ export function AppView({ timer, solvesState }) {
       <section className="recent-solves">
         <div className="section-heading"><h2>Recent solves</h2><button onClick={() => setShowSolves(true)}>Show more</button></div>
         {solves.length === 0 ? <p>No solves yet.</p> : (
-          <ul className="solves">{solves.slice(0, 5).map((solve, index) => (
-            <li key={`${solve.id ?? 'solve'}-${index}`}><button className="solve-button" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span>
-              <strong>{formatSolveTime(solve)}</strong><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></button></li>
+          <ul className="recent-solves-grid">{solves.slice(0, 5).map((solve, index) => (
+            <li key={`${solve.id ?? 'solve'}-${index}`}><button className="recent-solve-card" onClick={() => setSelectedId(solve.id)}>
+              <span className="recent-solve-top">#{solves.length - index}</span>
+              <strong className="recent-solve-time">{formatSolveTime(solve)}</strong>
+              <span className="recent-solve-meta"><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></span>
+            </button></li>
           ))}</ul>
         )}
       </section>

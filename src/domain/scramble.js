@@ -5,7 +5,7 @@ export function scrambleState(scramble) {
   return scramble.trim().split(/\s+/).filter(Boolean).reduce(applyFaceletMove, SOLVED_FACELETS);
 }
 
-const AXES = [['U', 'D'], ['R', 'L'], ['F', 'B']];
+const AXES = [['U', 'D', 'E'], ['R', 'L', 'M'], ['F', 'B', 'S']];
 const parse = token => ({ face: token[0], turns: token.endsWith('2') ? 2 : token.endsWith("'") ? 3 : 1 });
 const groupFor = axis => ({ axis, turns: Object.fromEntries(AXES[axis].map(face => [face, 0])) });
 const sameGroup = (a, b) => a && b && a.axis === b.axis && AXES[a.axis].every(face => a.turns[face] === b.turns[face]);
@@ -52,15 +52,17 @@ export function describeScramble(tracker) {
   while (matched < performed.length && matched < groups.length && sameGroup(performed[matched], groups[matched])) matched++;
   const rest = performed.slice(matched);
   const partial = rest.length === 1 && matched < groups.length && rest[0].axis === groups[matched].axis &&
-    AXES[rest[0].axis].every(face => rest[0].turns[face] === 0 || groups[matched].turns[face] > 0);
+    AXES[rest[0].axis].every(face => {
+      const actual = rest[0].turns[face], expected = groups[matched].turns[face];
+      return actual === 0 || actual === expected || (expected === 2 && (actual === 1 || actual === 3));
+    });
   const wrong = rest.length > 0 && !partial;
   const undo = [];
   if (wrong) for (let i = rest.length - 1; i >= 0; i--) {
     const group = rest[i];
-    const next = i === 0 && matched < groups.length && group.axis === groups[matched].axis ? groups[matched] : null;
     for (const face of AXES[group.axis]) {
       const turns = group.turns[face];
-      if (!turns || (next && next.turns[face] > 0)) continue;
+      if (!turns) continue;
       undo.push(face + (turns === 1 ? "'" : turns === 2 ? '2' : ''));
     }
   }
