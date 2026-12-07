@@ -138,7 +138,7 @@ export function AppView({ timer, solvesState }) {
           {showTimerMetrics && <TimerMetrics solve={timer.lastSolve} />}
         </div>
         {timer.status === 'connected' && !running && timer.phase !== 'armed' && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : 'Ready'}</p>}
-        {!hasStarted && !running && <p className="manual-hint">Connect cube or hold to start</p>}
+        {!hasStarted && !running && timer.status !== 'connected' && <p className="manual-hint">Connect cube or hold to start</p>}
         {timer.status === 'disconnected' && !running && holding && <p className="manual-hint">{ready ? 'Release to start' : 'Keep holding…'}</p>}
         {holding && <div className={`manual-progress${ready ? ' is-ready' : ''}`} aria-label="Hold to start"><span /></div>}
         {running && (timer.status === 'disconnected' || showDnf) && <button onClick={timer.markDnf}>DNF</button>}

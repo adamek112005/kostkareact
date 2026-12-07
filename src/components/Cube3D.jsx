@@ -15,7 +15,7 @@ function position(face, index) {
   return [1 - col, 1 - row, -1];
 }
 
-export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert' }) {
+export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', mood = 'happy', interactive = true }) {
   const [rotation, setRotation] = useState({ x: -25, y: -35 });
   const [display, setDisplay] = useState({ facelets, turn: null, angle: 0 });
   const latest = useRef(facelets);
@@ -93,11 +93,11 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert' })
   }
   const turn = display.turn;
   const greenFace = [...faces].find((face, index) => display.facelets[index * 9 + 4] === 'F');
-  return <div className={`cube3d-stage texture-${texture}`} onPointerDown={drag} role="img" aria-label="Cube state in three dimensions; drag to rotate">
+  return <div className={`cube3d-stage texture-${texture}`} onPointerDown={interactive ? drag : undefined} role="img" aria-label={interactive ? 'Cube state in three dimensions; drag to rotate' : 'Sad Cubert'}>
     <div className="cube3d" style={{ transform: `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}>
       <div className="cube3d-layer">{groups[0]}</div>
       <div key={turn?.id ?? 'idle'} ref={movingLayer} className="cube3d-layer">{groups[1]}</div>
-      {texture === 'cubert' && greenFace && <svg className={`cube3d-face-art${turn ? ' is-speaking' : ''}`} viewBox="0 0 120 120" aria-hidden="true" style={{ transform: `${orientations[greenFace]} translateZ(61px)` }}><ellipse cx="39" cy="47" rx="8" ry="13" fill="#111827"/><ellipse cx="81" cy="47" rx="8" ry="13" fill="#111827"/><circle cx="41" cy="43" r="3" fill="white"/><circle cx="83" cy="43" r="3" fill="white"/><path className="cubert-smile" d="M37 74 Q60 98 83 74" fill="none" stroke="#111827" strokeWidth="6" strokeLinecap="round"/><ellipse className="cubert-mouth" cx="60" cy="79" rx="17" ry="10" fill="#111827"/><circle cx="26" cy="68" r="6" fill="#fb7185" fillOpacity=".8"/><circle cx="94" cy="68" r="6" fill="#fb7185" fillOpacity=".8"/></svg>}
+      {texture === 'cubert' && greenFace && <svg className={`cube3d-face-art${turn ? ' is-speaking' : ''}`} viewBox="0 0 120 120" aria-hidden="true" style={{ transform: `${orientations[greenFace]} translateZ(61px)` }}><ellipse cx="39" cy="47" rx="8" ry="13" fill="#111827"/><ellipse cx="81" cy="47" rx="8" ry="13" fill="#111827"/><circle cx="41" cy="43" r="3" fill="white"/><circle cx="83" cy="43" r="3" fill="white"/><path className="cubert-smile" d={mood === 'sad' ? 'M37 90 Q60 66 83 90' : 'M37 74 Q60 98 83 74'} fill="none" stroke="#111827" strokeWidth="6" strokeLinecap="round"/><ellipse className="cubert-mouth" cx="60" cy="79" rx="17" ry="10" fill="#111827"/><circle cx="26" cy="68" r="6" fill="#fb7185" fillOpacity=".8"/><circle cx="94" cy="68" r="6" fill="#fb7185" fillOpacity=".8"/></svg>}
     </div>
   </div>;
 }

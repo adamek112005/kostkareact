@@ -120,7 +120,8 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .app.is-solving > .modal-backdrop.inactivity-backdrop { display: grid !important; }
 .inactivity-backdrop { z-index: 300; }
 .inactivity-window { width: min(100%, 340px); text-align: center; padding: 1.5rem; }
-.inactivity-cubert { display: block; width: 120px; height: auto; margin: 0 auto .75rem; }
+.inactivity-cubert { margin: 0 auto .75rem; }
+.inactivity-cubert .cube3d-stage, .inactivity-cubert-loading { height: 155px; cursor: default; }
 .inactivity-window h2 { font-size: 1.25rem; }
 .inactivity-window p { color: var(--subtle); }
 .inactivity-yes { min-width: 100px; background: var(--accent); color: var(--page-bg); font-weight: 700; }
