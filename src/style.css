@@ -135,6 +135,22 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .cube3d-face-art.is-speaking .cubert-mouth { opacity: 1; animation: cubert-talk .13s ease-in-out infinite alternate; }
 @keyframes cubert-talk { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
 .scramble-partial { color: #ca8a04; }
+.solve-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 94px)); justify-content: center; gap: .6rem; margin: 1.5rem auto; }
+.solve-overview.has-chart { grid-template-columns: minmax(64px, 94px) minmax(0, 160px) minmax(64px, 94px); align-items: center; gap: clamp(.4rem, 3vw, 1.35rem); }
+.solve-overview-side { display: grid; gap: .5rem; }
+.solve-overview-tile { min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; padding: .45rem .2rem; border-radius: .65rem; font-variant-numeric: tabular-nums; }
+.solve-overview-tile span { color: var(--subtle); font-size: .75rem; }
+.solve-overview-tile strong { font-size: 1rem; }
+.solve-overview-tile:hover { border-color: var(--accent); }
+.solve-overview-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.solve-overview .stage-chart { margin: 0; min-width: 0; }
+.solve-overview .stage-chart-graphic { width: min(100%, 160px); height: auto; flex: 0 1 160px; }
+.summary-solves { list-style: none; padding: 0; margin: .75rem 0 0; }
+.summary-solves li + li { border-top: 1px solid var(--border); }
+.summary-solve { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; align-items: center; width: 100%; padding: .75rem .4rem; border: 0; background: transparent; text-align: left; font-variant-numeric: tabular-nums; }
+.summary-solve span { color: var(--subtle); font-size: .85rem; }
+.summary-solve span:last-child { text-align: right; }
+.summary-explanation { color: var(--subtle); font-size: .85rem; }
 .stage-chart { margin: 1.5rem 0; }
 .stage-chart > p, .stage-chart-note { color: var(--subtle); font-size: .85rem; }
 .stage-chart-content { display: flex; align-items: center; justify-content: center; gap: 1.5rem; flex-wrap: wrap; }

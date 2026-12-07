@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSolves } from './hooks/useSolves.js';
 import { formatSolveTime } from './domain/statistics.js';
+import { getSummarySelections } from './domain/summarySelections.js';
+import { getSolveStages } from './domain/solveStages.js';
 import { exportSolves, importSolves } from './domain/csv.js';
 import { useGanTimer } from './hooks/useGanTimer.js';
 import Cube2D from './components/Cube2D.jsx';
@@ -33,6 +35,8 @@ export function AppView({ timer, solvesState }) {
   const [showAlgorithms, setShowAlgorithms] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showSolves, setShowSolves] = useState(false);
+  const [summaryKind, setSummaryKind] = useState(null);
+  const closeSummary = useCallback(() => setSummaryKind(null), []);
   const closeSolves = useCallback(() => setShowSolves(false), []);
   const closeSolveDetail = useCallback(() => setSelectedId(null), []);
   const closeSettings = useCallback(() => setShowSettings(false), []);
@@ -51,11 +55,13 @@ export function AppView({ timer, solvesState }) {
   });
   const [selectedId, setSelectedId] = useState(null);
   const selectedSolve = solves.find(solve => solve.id === selectedId);
+  const summaries = useMemo(() => getSummarySelections(solves), [solves]);
+  const stageChart = useMemo(() => timer.status === 'connected' ? getSolveStages(solves[0]) : null, [timer.status, solves]);
   const [message, setMessage] = useState('');
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
   const showTimerMetrics = !running && timer.status === 'connected' && timer.lastSolve && !timer.lastSolve.manual;
-  const { holding, ready } = useManualTimerInput(timer, showSettings || showStatistics || showSolves || !!selectedSolve);
+  const { holding, ready } = useManualTimerInput(timer, showSettings || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
   useEffect(() => { if (running) setHasStarted(true); }, [running]);
@@ -129,7 +135,11 @@ export function AppView({ timer, solvesState }) {
         {running && (timer.status === 'disconnected' || showDnf) && <button onClick={timer.markDnf}>DNF</button>}
       </section>
       {error && <Notice role="alert" key={error}>{error}</Notice>}
-      {timer.status === 'connected' && <SolveStageChart solve={solves[0]} onOpen={() => setSelectedId(solves[0]?.id)} />}
+      <section className={`solve-overview${stageChart ? ' has-chart' : ''}`} aria-label="Solve summary">
+        <div className="solve-overview-side">{['Best', 'ao5'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
+        {stageChart && <SolveStageChart solve={solves[0]} chartData={stageChart} onOpen={() => setSelectedId(solves[0]?.id)} />}
+        <div className="solve-overview-side">{['ao12', 'ao50'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
+      </section>
       <section className="recent-solves">
         <div className="section-heading"><h2>Recent solves</h2><button onClick={() => setShowSolves(true)}>Show more</button></div>
         {solves.length === 0 ? <p>No solves yet.</p> : (
@@ -143,7 +153,12 @@ export function AppView({ timer, solvesState }) {
         )}
       </section>
       {showSolves && !selectedSolve && <Modal title="All solves" onClose={closeSolves}><button onClick={reload}>Refresh</button>{solves.length ? <ul className="solves">{solves.map((solve, index) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="solve-button" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></button></li>)}</ul> : <p>No solves yet.</p>}</Modal>}
-      {selectedSolve && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail solve={selectedSolve} onClose={closeSolveDetail} onUpdate={change => update(selectedId, change)} onDelete={() => { remove(selectedId); setSelectedId(null); }} onReuseScramble={() => { timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); }} /></Suspense></Modal>}
+      {summaryKind && !selectedSolve && <Modal title={`${summaryKind} · ${summaries[summaryKind].value}`} onClose={closeSummary}>
+        {summaries[summaryKind].needed > 0 && <p>Need {summaries[summaryKind].needed} more {summaries[summaryKind].needed === 1 ? 'solve' : 'solves'} to calculate {summaryKind}.</p>}
+        {summaries[summaryKind].items.length ? <ul className="summary-solves">{summaries[summaryKind].items.map(({ solve, index, excluded }) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="summary-solve" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{excluded ? 'Excluded' : summaryKind === 'Best' ? 'Best' : summaries[summaryKind].needed ? 'Pending' : 'Included'}</span></button></li>)}</ul> : <p>No valid solves yet.</p>}
+        {summaryKind !== 'Best' && !summaries[summaryKind].needed && <p className="summary-explanation">Fastest and slowest results are excluded from the average.</p>}
+      </Modal>}
+      {selectedSolve && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail solve={selectedSolve} onClose={closeSolveDetail} onUpdate={change => update(selectedId, change)} onDelete={() => { remove(selectedId); setSelectedId(null); }} onReuseScramble={() => { timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); setSummaryKind(null); }} /></Suspense></Modal>}
       <button className="primary-action" onClick={openStatistics}>Statistics</button>
       {showStatistics && <div className="stats-overlay" role="dialog" aria-modal="true" aria-label="Statistics">
         <div className="stats-window">

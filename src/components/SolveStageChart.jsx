@@ -61,8 +61,8 @@ function StepPanel({ title, duration, total, step }) {
   return <div className="stage-detail-panel"><h3>{title}</h3>{step.chip && <p>{step.chip}</p>}<dl>{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></div>;
 }
 
-export default function SolveStageChart({ solve, showUnavailable = false, onOpen }) {
-  const chart = useMemo(() => getSolveStages(solve), [solve]);
+export default function SolveStageChart({ solve, showUnavailable = false, onOpen, chartData }) {
+  const chart = useMemo(() => chartData ?? getSolveStages(solve), [solve, chartData]);
   const id = `stage-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [open, setOpen] = useState(false), [view, setView] = useState('stages'), [selected, setSelected] = useState(null);
   const close = useCallback(() => { setOpen(false); setView('stages'); setSelected(null); }, []);
