@@ -56,7 +56,7 @@ function StepPanel({ title, duration, total, step }) {
   return <div className="stage-detail-panel"><h3>{title}</h3>{step.chip && <p>{step.chip}</p>}<dl>{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></div>;
 }
 
-export default function SolveStageChart({ solve, showUnavailable = false }) {
+export default function SolveStageChart({ solve, showUnavailable = false, onOpen }) {
   const chart = useMemo(() => getSolveStages(solve), [solve]);
   const id = `stage-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [open, setOpen] = useState(false), [view, setView] = useState('stages'), [selected, setSelected] = useState(null);
@@ -79,7 +79,7 @@ export default function SolveStageChart({ solve, showUnavailable = false }) {
     turns: pairDetails.reduce((sum, step) => sum + (step.turns || 0), 0),
     cum: pairDetails.at(-1)?.cum,
   } : null;
-  return <section className="stage-chart" aria-label="Solve stages"><div className="stage-chart-content"><button className="stage-chart-button" onClick={() => setOpen(true)} aria-label="Open solve stage details"><Pie values={stages} names={labels} fills={stageFills} patterns={[sides]} id={`${id}-small`} /></button></div>
+  return <section className="stage-chart" aria-label="Solve stages"><div className="stage-chart-content"><button className="stage-chart-button" onClick={onOpen || (() => setOpen(true))} aria-label="Open solve breakdown"><Pie values={stages} names={labels} fills={stageFills} patterns={[sides]} id={`${id}-small`} /></button></div>
     {open && <Modal title="Solve stage details" onClose={close}><div className="stage-chart-content">
       {view === 'stages' ? <Pie values={stages} names={labels} fills={stageFills} patterns={[sides]} id={`${id}-stages`} large onSelect={selectStage} selectedIndex={selected} /> : pairs && stages[1] > 0 ? <Pie values={pairs} names={pairNames} fills={pairFills} patterns={patterns} id={`${id}-pairs`} large onSelect={setSelected} selectedIndex={selected} /> : <p>Individual F2L pair times are not available for this solve.</p>}
       {view === 'stages' ? selected === null ? <div className="stage-detail-panel"><h3>Choose a stage</h3><p>Select a slice to see its statistics.</p></div> : <StepPanel title={labels[selected]} duration={stages[selected]} total={total} step={stageStep} /> : selected === null ? <div><StepPanel title="F2L" duration={stages[1]} total={total} step={f2lSummary} />{pairs && <ul className="f2l-summary">{pairs.map((value, index) => <li key={index}>{pairNames[index]}: {seconds(value)}</li>)}</ul>}</div> : <StepPanel title={pairNames[selected]} duration={pairs?.[selected] ?? 0} total={stages[1]} step={pairDetails?.[selected]} />}

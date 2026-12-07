@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { formatSolveTime } from '../domain/statistics.js';
 import Notice from './Notice.jsx';
-import SolveStageChart from './SolveStageChart.jsx';
 import SolvePhaseCards from './SolvePhaseCards.jsx';
 
 function decodeMoves(moves) {
@@ -35,7 +34,6 @@ export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReus
   return <section className="card" aria-label="Solve details">
     <SolveDetailHeader solve={solve} onClose={onClose} onReuseScramble={onReuseScramble} />
     <SolveDetailActions solve={solve} onUpdate={onUpdate} onDelete={onDelete} onError={setError} />
-    <SolveStageChart solve={solve} showUnavailable />
     <SolvePhaseCards solve={solve} />
     {error && <Notice role="alert" key={error}>{error}</Notice>}
   </section>;

@@ -126,7 +126,7 @@ export function AppView({ timer, solvesState }) {
         {running && (timer.status === 'disconnected' || showDnf) && <button onClick={timer.markDnf}>DNF</button>}
       </section>
       {error && <Notice role="alert" key={error}>{error}</Notice>}
-      {timer.status === 'connected' && <SolveStageChart solve={solves[0]} />}
+      {timer.status === 'connected' && <SolveStageChart solve={solves[0]} onOpen={() => setSelectedId(solves[0]?.id)} />}
       <section className="recent-solves">
         <div className="section-heading"><h2>Recent solves</h2><button onClick={() => setShowSolves(true)}>Show more</button></div>
         {solves.length === 0 ? <p>No solves yet.</p> : (
