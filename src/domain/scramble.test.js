@@ -47,3 +47,20 @@ test('completed scramble moves stay completed after a wrong move is undone', () 
   assert.equal(corrected.wrong, false);
   assert.deepEqual(corrected.tokens.map(token => token.status), ['done', 'done', 'current', 'pending']);
 });
+
+test('undo preserves correct moves on the same axis as an extra move', () => {
+  const wrong = follow("U' R", ["U'", "D'"]);
+  assert.equal(wrong.progress.wrong, true);
+  assert.deepEqual(wrong.progress.undo, ['D']);
+  const corrected = follow("U' R", ["U'", "D'", 'D']).progress;
+  assert.equal(corrected.wrong, false);
+  assert.deepEqual(corrected.tokens.map(token => token.status), ['done', 'current']);
+});
+
+test('undo preserves a partially completed double move on the same axis', () => {
+  const wrong = follow('U2 R', ['U', "D'"]);
+  assert.deepEqual(wrong.progress.undo, ['D']);
+  const corrected = follow('U2 R', ['U', "D'", 'D']).progress;
+  assert.equal(corrected.wrong, false);
+  assert.equal(corrected.tokens[0].status, 'partial');
+});

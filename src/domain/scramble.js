@@ -60,9 +60,14 @@ export function describeScramble(tracker) {
   const undo = [];
   if (wrong) for (let i = rest.length - 1; i >= 0; i--) {
     const group = rest[i];
+    const expected = i === 0 && matched < groups.length && group.axis === groups[matched].axis ? groups[matched] : null;
     for (const face of AXES[group.axis]) {
       const turns = group.turns[face];
       if (!turns) continue;
+      // Opposite faces commute: retain any correct move (or half of a 180°
+      // move) already made on this axis while undoing the extra faces.
+      const target = expected?.turns[face] ?? 0;
+      if (turns === target || (target === 2 && (turns === 1 || turns === 3))) continue;
       undo.push(face + (turns === 1 ? "'" : turns === 2 ? '2' : ''));
     }
   }

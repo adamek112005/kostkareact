@@ -2,7 +2,12 @@ import { useCallback, useId, useMemo, useState } from 'react';
 import { getSolveStages } from '../domain/solveStages.js';
 import Modal from './Modal.jsx';
 
-const palette = { white: '#f8fafc', yellow: '#facc15', red: '#ef4444', orange: '#f97316', green: '#16c450', blue: '#2563eb' };
+const palette = { white: '#fff8df', yellow: '#ffe247', red: '#ff4159', orange: '#ff9e35', green: '#58e54a', blue: '#35a8ff' };
+const lastLayerShades = {
+  white: ['#fffdf4', '#d2c8ad'], yellow: ['#fff04a', '#ffb51c'],
+  red: ['#ff7685', '#d72742'], orange: ['#ffbc72', '#dc741c'],
+  green: ['#89f17d', '#30b72d'], blue: ['#73c5ff', '#1780d2'],
+};
 const facePalette = { U: palette.white, D: palette.yellow, R: palette.red, L: palette.orange, F: palette.green, B: palette.blue };
 const opposite = { white: 'yellow', yellow: 'white', red: 'orange', orange: 'red', green: 'blue', blue: 'green' };
 const labels = ['Cross', 'F2L', 'OLL', 'PLL'];
@@ -64,9 +69,9 @@ export default function SolveStageChart({ solve, showUnavailable = false, onOpen
   if (!chart) return showUnavailable ? <p>Stage data is not available for this solve.</p> : null;
   const { crossColor, stages, pairs, stageDetails, pairDetails } = chart;
   const total = stages.reduce((sum, value) => sum + value, 0);
-  const last = palette[opposite[crossColor]] || palette.yellow;
-  const sides = Object.keys(palette).filter(color => color !== crossColor && color !== opposite[crossColor]).map(color => palette[color]);
-  const stageFills = [palette[crossColor] || palette.white, 'pattern:0', `color-mix(in srgb, ${last} 80%, white)`, `color-mix(in srgb, ${last} 78%, black)`];
+  const shades = lastLayerShades[opposite[crossColor]] || lastLayerShades.yellow;
+  const sides = ['red', 'blue', 'green', 'orange', 'white', 'yellow'].filter(color => color !== crossColor && color !== opposite[crossColor]).map(color => palette[color]);
+  const stageFills = [palette[crossColor] || palette.white, 'pattern:0', ...shades];
   const pairNames = ['F2L 1', 'F2L 2', 'F2L 3', 'F2L 4'];
   const pairPatterns = pairNames.map((_, index) => (pairDetails?.[index]?.colors || []).map(color => facePalette[color]).filter(Boolean));
   const pairFills = pairNames.map((_, index) => pairPatterns[index].length >= 2 ? `pattern:${index}` : sides[index]);
