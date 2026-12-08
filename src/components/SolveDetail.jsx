@@ -35,6 +35,7 @@ export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReus
     <SolveDetailHeader solve={solve} onClose={onClose} onReuseScramble={onReuseScramble} />
     <SolveDetailActions solve={solve} onUpdate={onUpdate} onDelete={onDelete} onError={setError} />
     {(solve.manual || !(Array.isArray(solve.moves) ? solve.moves.length : String(solve.moves || '').trim())) && <p className="data-unavailable">Move data unavailable for this solve.</p>}
+    {solve.timingApproximate && <p className="data-unavailable">Some recovered moves have approximate timing; stage statistics may be less precise.</p>}
     <SolvePhaseCards solve={solve} />
     {error && <Notice role="alert" key={error}>{error}</Notice>}
   </section>;
