@@ -3,11 +3,7 @@ import { getSolveStages } from '../domain/solveStages.js';
 import Modal from './Modal.jsx';
 
 const palette = { white: '#fff8df', yellow: '#ffe247', red: '#ff4159', orange: '#ff9e35', green: '#58e54a', blue: '#35a8ff' };
-const lastLayerShades = {
-  white: ['#fffdf4', '#d2c8ad'], yellow: ['#fff04a', '#ffb51c'],
-  red: ['#ff7685', '#d72742'], orange: ['#ffbc72', '#dc741c'],
-  green: ['#89f17d', '#30b72d'], blue: ['#73c5ff', '#1780d2'],
-};
+const stageColors = ['#ffffff', '#884dff', '#fff04a', '#ff4159'];
 const facePalette = { U: palette.white, D: palette.yellow, R: palette.red, L: palette.orange, F: palette.green, B: palette.blue };
 const opposite = { white: 'yellow', yellow: 'white', red: 'orange', orange: 'red', green: 'blue', blue: 'green' };
 const labels = ['Cross', 'F2L', 'OLL', 'PLL'];
@@ -69,9 +65,8 @@ export default function SolveStageChart({ solve, showUnavailable = false, onOpen
   if (!chart) return showUnavailable ? <p>Stage data is not available for this solve.</p> : null;
   const { crossColor, stages, pairs, stageDetails, pairDetails } = chart;
   const total = stages.reduce((sum, value) => sum + value, 0);
-  const shades = lastLayerShades[opposite[crossColor]] || lastLayerShades.yellow;
   const sides = ['red', 'blue', 'green', 'orange', 'white', 'yellow'].filter(color => color !== crossColor && color !== opposite[crossColor]).map(color => palette[color]);
-  const stageFills = [palette[crossColor] || palette.white, 'pattern:0', ...shades];
+  const stageFills = stageColors;
   const pairNames = ['F2L 1', 'F2L 2', 'F2L 3', 'F2L 4'];
   const pairPatterns = pairNames.map((_, index) => (pairDetails?.[index]?.colors || []).map(color => facePalette[color]).filter(Boolean));
   const pairFills = pairNames.map((_, index) => pairPatterns[index].length >= 2 ? `pattern:${index}` : sides[index]);

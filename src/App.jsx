@@ -36,9 +36,12 @@ export function AppView({ timer, solvesState }) {
   const [cubeView, setCubeView] = useState('Off');
   const [showStatistics, setShowStatistics] = useState(false);
   const [showAlgorithms, setShowAlgorithms] = useState(false);
+  const [algorithmInitialSet, setAlgorithmInitialSet] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showCubePicker, setShowCubePicker] = useState(false);
   const closeCubePicker = useCallback(() => setShowCubePicker(false), []);
+  const [showDisconnect, setShowDisconnect] = useState(false);
+  const closeDisconnect = useCallback(() => setShowDisconnect(false), []);
   const [showSolves, setShowSolves] = useState(false);
   const [summaryKind, setSummaryKind] = useState(null);
   const closeSummary = useCallback(() => setSummaryKind(null), []);
@@ -70,9 +73,10 @@ export function AppView({ timer, solvesState }) {
     timer.disconnect();
   });
   const showTimerMetrics = !running && timer.status === 'connected' && timer.lastSolve && !timer.lastSolve.manual;
-  const { holding, ready } = useManualTimerInput(timer, inactivity.seconds !== null || showCubePicker || showSettings || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
+  const { holding, ready } = useManualTimerInput(timer, inactivity.seconds !== null || showCubePicker || showDisconnect || showSettings || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
+  useEffect(() => { if (timer.status !== 'connected') setShowDisconnect(false); }, [timer.status]);
   useEffect(() => { if (running) setHasStarted(true); }, [running]);
 
   async function handleImport(event) {
@@ -125,7 +129,7 @@ export function AppView({ timer, solvesState }) {
   }
   return (
     <main className={`app${running ? ' is-solving' : ''}`}>
-      <header className="app-header"><div className="connection-controls"><button onClick={timer.status === 'connected' ? timer.disconnect : () => setShowCubePicker(true)} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Disconnect' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button className="settings-button" aria-label="Settings" onClick={() => setShowSettings(true)}>⚙</button></header>
+      <header className="app-header"><div className="connection-controls"><button onClick={() => timer.status === 'connected' ? setShowDisconnect(true) : setShowCubePicker(true)} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button className="settings-button" aria-label="Settings" onClick={() => setShowSettings(true)}>⚙</button></header>
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
       <section className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button onClick={timer.previousScramble} aria-label="Previous scramble">←</button><button onClick={timer.reset}>Reset</button><button onClick={timer.nextScramble} aria-label="Next scramble">→</button></div>
@@ -145,6 +149,7 @@ export function AppView({ timer, solvesState }) {
       </section>
       {error && <Notice role="alert" key={error}>{error}</Notice>}
       {showCubePicker && <CubePicker onClose={closeCubePicker} onConnect={id => { setShowCubePicker(false); timer.connect(id ? { expectedDeviceId: id } : {}); }} />}
+      {showDisconnect && timer.status === 'connected' && <Modal title="Disconnect cube?" onClose={closeDisconnect} className="disconnect-window"><p>Do you want to disconnect the cube?</p><div className="disconnect-actions"><button onClick={closeDisconnect}>Cancel</button><button className="disconnect-confirm" onClick={() => { closeDisconnect(); timer.disconnect(); }}>Disconnect</button></div></Modal>}
       <section className={`solve-overview${stageChart ? ' has-chart' : ''}`} aria-label="Solve summary">
         <div className="solve-overview-side">{['Best', 'ao5'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
         {stageChart && <SolveStageChart solve={solves[0]} chartData={stageChart} onOpen={() => setSelectedId(solves[0]?.id)} />}
@@ -174,9 +179,9 @@ export function AppView({ timer, solvesState }) {
         <div className="stats-window">
           <div className="section-heading"><h2>Statistics</h2><button onClick={() => history.back()} aria-label="Close statistics">✕</button></div>
           {message && <Notice key={message}>{message}</Notice>}
-          {showAlgorithms ? <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} /></Suspense> : <>
-            <Suspense fallback={<p>Loading statistics…</p>}><Statistics solves={solves} /></Suspense>
-            <button onClick={() => { history.pushState({ screen: 'statistics', algorithms: {} }, ''); setShowAlgorithms(true); }}>Algorithms</button>
+          {showAlgorithms ? <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} /></Suspense> : <>
+            <Suspense fallback={<p>Loading statistics…</p>}><Statistics solves={solves} onOpenSet={name => { history.pushState({ screen: 'statistics', algorithms: {} }, ''); history.pushState({ screen: 'statistics', algorithms: { set: name } }, ''); setAlgorithmInitialSet(name); setShowAlgorithms(true); }} /></Suspense>
+            <button onClick={() => { history.pushState({ screen: 'statistics', algorithms: {} }, ''); setAlgorithmInitialSet(null); setShowAlgorithms(true); }}>All algorithms</button>
             <div className="csv-actions"><label className="file-button">Import CSV<input type="file" accept=".csv,text/csv" onChange={handleImport} /></label><button onClick={handleExport} disabled={!solves.length}>Export CSV</button></div>
           </>}
         </div>

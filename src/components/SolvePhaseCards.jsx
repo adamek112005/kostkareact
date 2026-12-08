@@ -15,7 +15,7 @@ export function getPhaseAnalysis(solve) {
 function colorFor(step, analysis, index) {
   if (step.kind === 'cross') return colors[analysis.crossColor] || '#f8fafc';
   if (step.kind === 'slot') return faceColors[step.colors?.[0]] || ['#ef4444', '#22c55e', '#3b82f6', '#f97316'][index - 1];
-  return step.kind === 'oll' ? '#fde047' : '#ca8a04';
+  return step.kind === 'oll' ? '#fde047' : '#ff4159';
 }
 
 function StepMetrics({ step }) {

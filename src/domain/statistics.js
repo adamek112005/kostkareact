@@ -33,7 +33,7 @@ export function summarizeSolves(solves) {
     deviation: formatTime(times.length ? Math.sqrt(times.reduce((sum, time) => sum + (time - mean) ** 2, 0) / times.length) : NaN),
     tps: withMoveData.length ? formatTime(withMoveData.reduce((sum, solve) => sum + (Number(solve.tps) || 0), 0) / withMoveData.length) : '—',
     moves: withMoveData.length ? (withMoveData.reduce((sum, solve) => sum + (Number(solve.count) || 0), 0) / withMoveData.length).toFixed(1) : '—',
-    bestAo5: bestAverage(5), bestAo12: bestAverage(12),
+    bestAo5: bestAverage(5), bestAo12: bestAverage(12), bestAo50: bestAverage(50), bestAo100: bestAverage(100),
     ao5: trimmedMean(solves, 5), ao12: trimmedMean(solves, 12),
     ao50: trimmedMean(solves, 50), ao100: trimmedMean(solves, 100) };
 }
