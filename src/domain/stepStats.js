@@ -6,7 +6,7 @@ export function combineLastLayerSteps(result) {
     if (step.kind !== 'pll' || !auf || !step.done) return step;
     const time = (step.time ?? 0) + (auf.time ?? 0);
     const turns = (step.turns ?? 0) + (auf.turns ?? 0);
-    return { ...step, time, turns, rec: (step.rec ?? 0) + (auf.rec ?? 0), exe: (step.exe ?? 0) + (auf.exe ?? 0), cum: auf.cum ?? step.cum, tps: time > 0 ? turns / (time / 1000) : 0, skipped: Boolean(step.skipped && !turns) };
+    return { ...step, moveEnd: auf.moveEnd ?? step.moveEnd, time, turns, rec: (step.rec ?? 0) + (auf.rec ?? 0), exe: (step.exe ?? 0) + (auf.exe ?? 0), cum: auf.cum ?? step.cum, tps: time > 0 ? turns / (time / 1000) : 0, skipped: Boolean(step.skipped && !turns) };
   });
   return { ...result, steps };
 }

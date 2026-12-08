@@ -49,7 +49,7 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
       return;
     }
     const ms = Math.max(0, Math.round(now - s.start));
-    const moves = s.moves.map(({ m, t }) => ({ m, t }));
+    const moves = s.moves.map(({ m, t, approximate }) => ({ m, t, ...(approximate ? { approximate: true } : {}) }));
     const count = computeMoveCount(moves);
     const solve = { id: Date.now(), time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf };
     if (s.manual) solve.manual = true;
@@ -76,16 +76,16 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
     setView(v => ({ ...v, phase: 'running', elapsed: 0, manual: true, message: '' }));
   }, []);
   const stopManual = useCallback(() => { if (current.current.manual) finish(performance.now()); }, [finish]);
-  const applyMove = useCallback((move, now) => {
+  const applyMove = useCallback((move, now, approximate = false) => {
     const s = current.current;
     if (!observeCubeMove(s, move, now, moveListeners.current)) return;
     if (s.phase === 'scrambling') {
       s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
       if (s.facelets === s.target || describeScramble(s.tracker).complete) s.phase = 'armed';
     } else if (s.phase === 'armed') {
-      s.phase = 'running'; s.start = now; s.moves = [{ m: move, t: 0 }];
+      s.phase = 'running'; s.start = now; s.moves = [{ m: move, t: 0, ...(approximate ? { approximate: true } : {}) }];
     } else if (s.phase === 'running') {
-      s.moves.push({ m: move, t: Math.max(0, Math.round(now - s.start)) });
+      s.moves.push({ m: move, t: Math.max(0, Math.round(now - s.start)), ...(approximate ? { approximate: true } : {}) });
       const solved = Array.from({ length: 6 }, (_, index) => s.facelets.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]));
       if (solved && computeMoveCount(s.moves) >= 3) finish(now);
     }
@@ -150,7 +150,7 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
         s.serials.push(item.serial); if (s.serials.length > 32) s.serials.shift();
         s.lastSerial = item.serial;
       }
-      applyMove(item.move, timing.at);
+      applyMove(item.move, timing.at, item.recovered);
       setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, lastMoveAt: s.lastMoveAt, scrambleProgress: describeScramble(s.tracker), ...(recoveredDuringSolve ? { message: 'A move was recovered by the cube, but its timing may be inaccurate.' } : {}) }));
       clearTimeout(s.faceletsTimer);
       s.faceletsTimer = setTimeout(() => { s.connection?.send('REQUEST_FACELETS').catch(console.error); }, 100);

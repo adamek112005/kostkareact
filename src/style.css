@@ -269,3 +269,23 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .stats-detail-group h4 { font-size: .85rem; }
 .stats-detail-group .stats { margin: .8rem 0 0; }
 @media (max-width: 500px) { .stats-window { padding-left: 1rem; padding-right: 1rem; } .stats-graph { height: 155px; } .stats-glance { padding: .65rem .45rem; } .stats-glance strong { font-size: .9rem; } .stats-glance small { font-size: .68rem; } }
+.reconstruction-window { width: min(100%, 620px); }
+.reconstruction-action { background: var(--accent); border-color: var(--accent); color: var(--page-bg); font-weight: 700; }
+.reconstruction-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.reconstruction-intro { color: var(--subtle); font-size: .85rem; overflow-wrap: anywhere; }
+.reconstruction-intro code { color: var(--text); }
+.reconstruction-warning { color: var(--subtle); font-size: .8rem; border-left: 3px solid #e6a23c; padding-left: .65rem; }
+.reconstruction-controls, .reconstruction-settings { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .45rem; }
+.reconstruction-controls button { min-width: 2.7rem; font-size: 1rem; }
+.reconstruction-position { text-align: center; font-size: .8rem; color: var(--subtle); margin: .5rem 0; }
+.reconstruction-settings label { display: flex; align-items: center; gap: .4rem; font-size: .8rem; }
+.reconstruction-settings select { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; padding: .5rem; }
+.reconstruction-caption { color: var(--subtle); font-size: .75rem; text-align: center; }
+.reconstruction-stages { display: grid; gap: .45rem; }
+.reconstruction-stage { display: grid; grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr); align-items: start; gap: .35rem; padding: .4rem; border: 1px solid var(--border); border-radius: .6rem; }
+.reconstruction-stage-name { text-align: left; font-weight: 700; padding: .5rem; border: 0; }
+.reconstruction-moves { display: flex; flex-wrap: wrap; gap: .2rem; }
+.reconstruction-moves button { font: 700 .9rem monospace; padding: .45rem .4rem; border-color: transparent; }
+.reconstruction-moves button.is-current { background: var(--accent); color: var(--page-bg); border-color: var(--accent); }
+.reconstruction-skip { color: var(--subtle); font-size: .8rem; padding: .5rem; }
+@media (max-width: 400px) { .reconstruction-window { padding: .8rem; } .reconstruction-stage { grid-template-columns: 4.9rem minmax(0, 1fr); } .reconstruction-controls { gap: .25rem; } .reconstruction-controls button { min-width: 2.4rem; padding: .55rem; } }

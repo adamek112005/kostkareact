@@ -15,12 +15,14 @@ function position(face, index) {
   return [1 - col, 1 - row, -1];
 }
 
-export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', mood = 'happy', interactive = true }) {
-  const [rotation, setRotation] = useState({ x: -25, y: -35 });
+export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', mood = 'happy', interactive = true, replay = false, replayDuration = 220, onTurnComplete, initialRotation, onViewRotationChange }) {
+  const [rotation, setRotation] = useState(() => initialRotation || { x: -25, y: -35 });
   const [display, setDisplay] = useState({ facelets, turn: null, angle: 0 });
   const latest = useRef(facelets);
   const animation = useRef({ queue: [], busy: false, frame: null, active: false, sequence: 0 });
   const movingLayer = useRef(null);
+  const replaySettings = useRef({ replay, replayDuration, onTurnComplete });
+  replaySettings.current = { replay, replayDuration, onTurnComplete };
   latest.current = facelets;
 
   useEffect(() => {
@@ -30,13 +32,13 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
       if (!state.active) return;
       // When input is faster than the display, snap past older visual frames only.
       // Each queued event carries its own full cube state; the timer never skips moves.
-      if (state.queue.length > 4) state.queue.splice(0, state.queue.length - 4);
+      if (!replaySettings.current.replay && state.queue.length > 4) state.queue.splice(0, state.queue.length - 4);
       const event = state.queue.shift();
       if (!event) { state.busy = false; setDisplay({ facelets: latest.current, turn: null, angle: 0 }); return; }
       state.busy = true;
       const [axis, layer, direction] = turns[event.move[0]];
       const amount = event.move.endsWith('2') ? 2 : event.move.endsWith("'") ? -1 : 1;
-      const duration = Math.max(16, 55 - state.queue.length * 10);
+      const duration = replaySettings.current.replay ? replaySettings.current.replayDuration : Math.max(16, 55 - state.queue.length * 10);
       const turn = { axis, layer, duration, angle: direction * amount * 90, after: event.after, id: ++state.sequence };
       setDisplay({ facelets: event.before, turn });
     }
@@ -62,6 +64,7 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
       if (!state.active || state.current !== tween) return;
       state.current = null;
       setDisplay({ facelets: turn.after, turn: null });
+      if (replaySettings.current.replay) replaySettings.current.onTurnComplete?.();
       state.frame = requestAnimationFrame(() => { if (state.active) state.playNext(); });
     };
     return () => { tween.onfinish = null; tween.cancel(); if (state.current === tween) state.current = null; };
@@ -72,7 +75,7 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
     const start = { x: event.clientX, y: event.clientY, rotation };
-    function move(e) { setRotation({ x: start.rotation.x - (e.clientY - start.y) * .5, y: start.rotation.y + (e.clientX - start.x) * .5 }); }
+    function move(e) { const next = { x: start.rotation.x - (e.clientY - start.y) * .5, y: start.rotation.y + (e.clientX - start.x) * .5 }; setRotation(next); onViewRotationChange?.(next); }
     function end() { target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', end); target.removeEventListener('pointercancel', end); }
     target.addEventListener('pointermove', move); target.addEventListener('pointerup', end); target.addEventListener('pointercancel', end);
   }

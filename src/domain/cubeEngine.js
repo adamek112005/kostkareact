@@ -324,6 +324,8 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
           step.label = 'AUF';
         }
         if (!step.done) { steps.push(step); return; }
+        step.moveStart = prev;
+        step.moveEnd = end;
         const seg = mv.slice(prev, end);
         if (!seg.length) {
           step.skipped = true;
