@@ -34,6 +34,7 @@ export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReus
   return <section className="card" aria-label="Solve details">
     <SolveDetailHeader solve={solve} onClose={onClose} onReuseScramble={onReuseScramble} />
     <SolveDetailActions solve={solve} onUpdate={onUpdate} onDelete={onDelete} onError={setError} />
+    {(solve.manual || !(Array.isArray(solve.moves) ? solve.moves.length : String(solve.moves || '').trim())) && <p className="data-unavailable">Move data unavailable for this solve.</p>}
     <SolvePhaseCards solve={solve} />
     {error && <Notice role="alert" key={error}>{error}</Notice>}
   </section>;

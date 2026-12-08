@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { exportBackup, parseBackup, planBackupImport } from './backup.js';
+
+const original = { id: 1, time: 12.34, ms: 12340, scramble: "R U'", moves: [{ m: 'R', t: 0 }, { m: "U'", t: 930 }], dnf: false, plus2: true, cases: { o: [22, 400, 6] } };
+test('backup preserves timed moves and all solve fields', () => {
+  assert.deepEqual(parseBackup(exportBackup([original])), [original]);
+});
+test('duplicate detection uses solve data, handles repeated file entries and ID collisions', () => {
+  const different = { ...original, id: 1, scramble: 'F2', moves: [] };
+  const plan = planBackupImport([{ ...original, id: 2 }, different, { ...different, id: 3 }], [original]);
+  assert.equal(plan.duplicates, 2);
+  assert.equal(plan.imported.length, 1);
+  assert.notEqual(plan.imported[0].id, 1);
+  assert.equal(planBackupImport([original], [original], false).imported.length, 1);
+});
+test('invalid backup is rejected before import', () => {
+  assert.throws(() => parseBackup('{'));
+  assert.throws(() => parseBackup(JSON.stringify({ format: 'smart-cube-timer-backup', version: 1, solves: [{time: 3, moves: [{m: 'R', t: -1}]}] })));
+  assert.throws(() => parseBackup(JSON.stringify({ format: 'smart-cube-timer-backup', version: 2, solves: [] })));
+});

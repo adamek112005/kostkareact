@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { readSolves, writeSolves } from '../services/solveStorage.js';
+import { planBackupImport } from '../domain/backup.js';
 function load() {
   try { return { solves: readSolves(), error: null }; }
   catch { return { solves: [], error: 'Could not read the saved solve history.' }; }
@@ -12,6 +13,14 @@ export function useSolves() {
     const solves = [...existing, ...imported];
     writeSolves(solves);
     setSnapshot({ solves, error: null });
+  }, []);
+  const importBackup = useCallback((incoming, skipDuplicates) => {
+    const existing = readSolves();
+    const result = planBackupImport(incoming, existing, skipDuplicates);
+    const solves = [...existing, ...result.imported];
+    writeSolves(solves);
+    setSnapshot({ solves, error: null });
+    return result;
   }, []);
   const add = useCallback(solve => {
     const solves = [solve, ...readSolves()];
@@ -33,5 +42,5 @@ export function useSolves() {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, [reload]);
-  return { ...snapshot, reload, append, add, update, remove };
+  return { ...snapshot, reload, append, importBackup, add, update, remove };
 }

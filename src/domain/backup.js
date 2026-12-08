@@ -1,0 +1,48 @@
+const FORMAT = 'smart-cube-timer-backup';
+const VERSION = 1;
+
+export function exportBackup(solves) {
+  return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), solves }, null, 2);
+}
+
+export function parseBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('The JSON file is not valid.'); }
+  if (!data || data.format !== FORMAT || data.version !== VERSION || !Array.isArray(data.solves)) throw new Error('Unsupported backup format or version.');
+  for (const solve of data.solves) {
+    const nonnegative = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value)) && Number(value) >= 0;
+    if (!solve || typeof solve !== 'object' || Array.isArray(solve) || !nonnegative(solve.time) || (solve.moves != null && typeof solve.moves !== 'string' && !Array.isArray(solve.moves))) throw new Error('The backup contains an invalid solve. Nothing was imported.');
+    if ((solve.ms != null && !nonnegative(solve.ms)) || (solve.scramble != null && typeof solve.scramble !== 'string') || ['dnf', 'plus2', 'manual'].some(key => solve[key] != null && ![true, false, 0, 1].includes(solve[key])) || ['count', 'tps'].some(key => solve[key] != null && !nonnegative(solve[key]))) throw new Error('The backup contains invalid solve details. Nothing was imported.');
+    if (solve.cases != null && (typeof solve.cases !== 'object' || Array.isArray(solve.cases) || ['o', 'p', 'f'].some(key => solve.cases[key] != null && !Array.isArray(solve.cases[key])))) throw new Error('The backup contains invalid case data. Nothing was imported.');
+    if (Array.isArray(solve.moves) && solve.moves.some(move => typeof move !== 'string' && (!move || typeof move !== 'object' || typeof move.m !== 'string' || (move.t != null && (!Number.isFinite(move.t) || move.t < 0))))) throw new Error('The backup contains invalid move data. Nothing was imported.');
+  }
+  return data.solves;
+}
+
+// IDs and derived statistics are excluded: only solve data identifies a possible duplicate.
+export function solveFingerprint(solve) {
+  const moves = Array.isArray(solve.moves) ? solve.moves.map(move => typeof move === 'string' ? move : [move.m, move.t ?? null]) : String(solve.moves || '').trim().replace(/\s+/g, ' ');
+  return JSON.stringify([Number(solve.ms) || Math.round(Number(solve.time) * 1000), String(solve.scramble || '').trim().replace(/\s+/g, ' '), moves, Boolean(solve.dnf), Boolean(solve.plus2), Boolean(solve.manual)]);
+}
+
+export function planBackupImport(incoming, existing, skipDuplicates = true) {
+  const seen = new Set(existing.map(solveFingerprint));
+  const ids = new Set(existing.map(solve => String(solve.id)));
+  let nextId = Date.now(), duplicates = 0;
+  const imported = [];
+  for (const solve of incoming) {
+    const fingerprint = solveFingerprint(solve);
+    const duplicate = seen.has(fingerprint);
+    if (duplicate) duplicates++;
+    seen.add(fingerprint);
+    if (duplicate && skipDuplicates) continue;
+    let id = solve.id;
+    if ((typeof id !== 'string' && typeof id !== 'number') || String(id).trim() === '' || ids.has(String(id))) {
+      while (ids.has(String(nextId))) nextId++;
+      id = nextId++;
+    }
+    ids.add(String(id));
+    imported.push({ ...solve, id });
+  }
+  return { imported, duplicates, total: incoming.length };
+}

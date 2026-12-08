@@ -4,6 +4,7 @@ import { formatSolveTime } from './domain/statistics.js';
 import { getSummarySelections } from './domain/summarySelections.js';
 import { getSolveStages } from './domain/solveStages.js';
 import { exportSolves, importSolves } from './domain/csv.js';
+import { exportBackup, parseBackup, planBackupImport } from './domain/backup.js';
 import { useGanTimer } from './hooks/useGanTimer.js';
 import Cube2D from './components/Cube2D.jsx';
 import Modal from './components/Modal.jsx';
@@ -22,6 +23,7 @@ import { useCubeInactivity } from './hooks/useCubeInactivity.js';
 const Statistics = lazy(() => import('./components/Statistics.jsx'));
 const Algorithms = lazy(() => import('./components/Algorithms.jsx'));
 const SolveDetail = lazy(() => import('./components/SolveDetail.jsx'));
+const SolveList = lazy(() => import('./components/SolveList.jsx'));
 const Cube3D = lazy(() => import('./components/Cube3D.jsx'));
 
 export default function App() {
@@ -32,17 +34,23 @@ export default function App() {
 }
 
 export function AppView({ timer, solvesState }) {
-  const { solves, error, reload, append, update, remove } = solvesState;
+  const { solves, error, reload, append, importBackup, update, remove } = solvesState;
   const [cubeView, setCubeView] = useState('Off');
   const [showStatistics, setShowStatistics] = useState(false);
   const [showAlgorithms, setShowAlgorithms] = useState(false);
   const [algorithmInitialSet, setAlgorithmInitialSet] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [backupPreview, setBackupPreview] = useState(null);
+  const [skipBackupDuplicates, setSkipBackupDuplicates] = useState(true);
   const [showCubePicker, setShowCubePicker] = useState(false);
   const closeCubePicker = useCallback(() => setShowCubePicker(false), []);
   const [showDisconnect, setShowDisconnect] = useState(false);
   const closeDisconnect = useCallback(() => setShowDisconnect(false), []);
   const [showSolves, setShowSolves] = useState(false);
+  const [solveSort, setSolveSort] = useState('index');
+  const [solveDirection, setSolveDirection] = useState('desc');
+  const [solvePage, setSolvePage] = useState(0);
+  const [includeDnf, setIncludeDnf] = useState(true);
   const [summaryKind, setSummaryKind] = useState(null);
   const closeSummary = useCallback(() => setSummaryKind(null), []);
   const closeSolves = useCallback(() => setShowSolves(false), []);
@@ -73,7 +81,7 @@ export function AppView({ timer, solvesState }) {
     timer.disconnect();
   });
   const showTimerMetrics = !running && timer.status === 'connected' && timer.lastSolve && !timer.lastSolve.manual;
-  const { holding, ready } = useManualTimerInput(timer, inactivity.seconds !== null || showCubePicker || showDisconnect || showSettings || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
+  const { holding, ready } = useManualTimerInput(timer, inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showCubePicker || showDisconnect || showSettings || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
   useEffect(() => { if (timer.status !== 'connected') setShowDisconnect(false); }, [timer.status]);
@@ -98,6 +106,25 @@ export function AppView({ timer, solvesState }) {
     link.download = `cube_solves_${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+  }
+  async function handleBackupFile(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try { setBackupPreview(parseBackup(await file.text())); setSkipBackupDuplicates(true); }
+    catch (err) { setMessage(err.message || 'Could not read the backup.'); }
+    finally { event.target.value = ''; }
+  }
+  function handleBackupExport() {
+    const url = URL.createObjectURL(new Blob([exportBackup(solves)], { type: 'application/json;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = `cube_backup_${new Date().toISOString().slice(0, 10)}.json`; link.click();
+    URL.revokeObjectURL(url);
+  }
+  function confirmBackupImport() {
+    try {
+      const result = importBackup(backupPreview, skipBackupDuplicates);
+      setBackupPreview(null);
+      setMessage(`Imported ${result.imported.length} solves. ${result.duplicates} possible duplicates detected${skipBackupDuplicates ? ' and skipped' : ''}.`);
+    } catch (err) { setMessage(err.message || 'Could not save the backup. Nothing was imported.'); setBackupPreview(null); }
   }
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -167,7 +194,7 @@ export function AppView({ timer, solvesState }) {
           ))}</ul>
         )}
       </section>
-      {showSolves && !selectedSolve && <Modal title="All solves" onClose={closeSolves}><button onClick={reload}>Refresh</button>{solves.length ? <ul className="solves">{solves.map((solve, index) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="solve-button" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></button></li>)}</ul> : <p>No solves yet.</p>}</Modal>}
+      {showSolves && !selectedSolve && <Modal title="All solves" onClose={closeSolves}><Suspense fallback={<p>Loading solves…</p>}><SolveList solves={solves} reload={reload} onSelect={setSelectedId} sortBy={solveSort} setSortBy={setSolveSort} direction={solveDirection} setDirection={setSolveDirection} page={solvePage} setPage={setSolvePage} includeDnf={includeDnf} setIncludeDnf={setIncludeDnf} /></Suspense></Modal>}
       {summaryKind && !selectedSolve && <Modal title={`${summaryKind} · ${summaries[summaryKind].value}`} onClose={closeSummary}>
         {summaries[summaryKind].needed > 0 && <p>Need {summaries[summaryKind].needed} more {summaries[summaryKind].needed === 1 ? 'solve' : 'solves'} to calculate {summaryKind}.</p>}
         {summaries[summaryKind].items.length ? <ul className="summary-solves">{summaries[summaryKind].items.map(({ solve, index, excluded }) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="summary-solve" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{excluded ? 'Excluded' : summaryKind === 'Best' ? 'Best' : summaries[summaryKind].needed ? 'Pending' : 'Included'}</span></button></li>)}</ul> : <p>No valid solves yet.</p>}
@@ -180,13 +207,14 @@ export function AppView({ timer, solvesState }) {
           <div className="section-heading"><h2>Statistics</h2><button onClick={() => history.back()} aria-label="Close statistics">✕</button></div>
           {message && <Notice key={message}>{message}</Notice>}
           {showAlgorithms ? <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} /></Suspense> : <>
-            <Suspense fallback={<p>Loading statistics…</p>}><Statistics solves={solves} onOpenSet={name => { history.pushState({ screen: 'statistics', algorithms: {} }, ''); history.pushState({ screen: 'statistics', algorithms: { set: name } }, ''); setAlgorithmInitialSet(name); setShowAlgorithms(true); }} /></Suspense>
-            <button onClick={() => { history.pushState({ screen: 'statistics', algorithms: {} }, ''); setAlgorithmInitialSet(null); setShowAlgorithms(true); }}>All algorithms</button>
-            <div className="csv-actions"><label className="file-button">Import CSV<input type="file" accept=".csv,text/csv" onChange={handleImport} /></label><button onClick={handleExport} disabled={!solves.length}>Export CSV</button></div>
+            <Suspense fallback={<p>Loading statistics…</p>}><Statistics solves={solves} onOpenSet={name => { history.pushState({ screen: 'statistics', algorithms: { set: name } }, ''); setAlgorithmInitialSet(name); setShowAlgorithms(true); }} /></Suspense>
+            <div className="csv-actions"><label className="file-button">Import CSV<input type="file" accept=".csv,text/csv" onChange={handleImport} /></label><button onClick={handleExport} disabled={!solves.length}>Export CSV</button><label className="file-button">Import backup<input type="file" accept=".json,application/json" onChange={handleBackupFile} /></label><button onClick={handleBackupExport} disabled={!solves.length}>Export backup</button></div>
           </>}
         </div>
       </div>}
       {showSettings && <Modal title="Settings" onClose={closeSettings}><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">3D texture <select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="cubert">Cubert</option><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label><label className="theme-setting"><input type="checkbox" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /> Hide time</label><label className="theme-setting">Page color <select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label><label className="theme-setting">Custom color <input type="color" value={customColor} onChange={event => { setCustomColor(event.target.value); setTheme('custom'); }} /></label></Modal>}
+      {backupPreview && <Modal title="Import backup" onClose={() => setBackupPreview(null)}><p>Results in backup: <strong>{backupPreview.length}</strong></p><p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p><p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p><label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label><div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div></Modal>}
+      {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} running={running} />}
     </main>
   );

@@ -1,10 +1,17 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { OLL_CASES, PLL_CASES, F2L_CASES, F2L_GROUPS } from '../domain/algorithms.js';
 import CaseImage from './CaseImage.jsx';
-import { extractSolveCases } from '../domain/cubeEngine.js';
+import { getCaseCache, loadCaseCache, cachedCases, caseSignature, analyzeCases, saveCaseEntries } from '../domain/caseCache.js';
 
 const sets = { OLL: OLL_CASES, PLL: PLL_CASES, F2L: F2L_CASES };
 
+function cachedSolves(solves, cache) {
+  return solves.flatMap(solve => {
+    if (solve.cases || solve.dnf) return [solve];
+    const cases = cachedCases(cache, solve);
+    return cases ? [{ ...solve, cases }] : [];
+  });
+}
 
 function computeStats(solves) {
   const maps = { OLL: new Map(), PLL: new Map(), F2L: new Map() };
@@ -28,27 +35,40 @@ function computeStats(solves) {
 function Algorithms({ solves, onClose, initialSet = null }) {
   const [set, setSet] = useState(initialSet);
   const [selected, setSelected] = useState(null);
-  const [analysed, setAnalysed] = useState([]);
+  const [analysed, setAnalysed] = useState(() => cachedSolves(solves, getCaseCache()));
   useEffect(() => {
     let active = true;
     let offset = 0;
     let timer;
-    const output = [];
-    setAnalysed([]);
+    const cache = getCaseCache();
+    let output = [];
+    let pending = [];
     function processBatch() {
-      const end = Math.min(offset + 20, solves.length);
+      const end = Math.min(offset + 20, pending.length);
+      const entries = [];
       for (; offset < end; offset++) {
-        const solve = solves[offset];
-        if (solve.cases || solve.dnf) { output.push(solve); continue; }
-        const moves = Array.isArray(solve.moves) ? solve.moves.map(m => typeof m === 'string' ? { m, t: 0 } : m) : String(solve.moves || '').split(/\s+/).filter(Boolean).map(token => { const [m, t] = token.split('@'); return { m, t: Number(t) || 0 }; });
-        try { output.push({ ...solve, cases: extractSolveCases({ ...solve, moves }) }); }
+        const solve = pending[offset];
+        try {
+          const cases = analyzeCases(solve);
+          const entry = { signature: caseSignature(solve), cases };
+          cache.set(String(solve.id), entry);
+          entries.push([String(solve.id), entry]);
+          output.push({ ...solve, cases });
+        }
         catch { output.push(solve); }
       }
       if (!active) return;
       setAnalysed(output.slice());
-      if (offset < solves.length) timer = setTimeout(processBatch, 0);
+      if (entries.length) void saveCaseEntries(entries);
+      if (offset < pending.length) timer = setTimeout(processBatch, 0);
     }
-    processBatch();
+    loadCaseCache().then(() => {
+      if (!active) return;
+      output = cachedSolves(solves, cache);
+      pending = solves.filter(solve => !solve.cases && !solve.dnf && !cachedCases(cache, solve));
+      setAnalysed(output);
+      if (pending.length) processBatch();
+    });
     return () => { active = false; clearTimeout(timer); };
   }, [solves]);
   const stats = useMemo(() => computeStats(analysed), [analysed]);
