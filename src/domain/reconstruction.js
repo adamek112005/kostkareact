@@ -1,14 +1,16 @@
 import { analyzeSteps, applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 import { combineLastLayerSteps } from './stepStats.js';
+import { normalizeFaceMove } from './faceMove.js';
+import { orientReconstruction } from './reconstructionOrientation.js';
 
-const tokenPattern = /^([URFDLBMES](?:2'?|')?)(?:@(\d+(?:\.\d+)?))?$/;
+const tokenPattern = /^([URFDLBMES](?:[123]'?|')?)(?:@(\d+(?:\.\d+)?))?$/i;
 function parseToken(item) {
   const text = typeof item === 'string' ? item.trim() : typeof item?.m === 'string' ? item.m.trim() : '';
   const match = text.match(tokenPattern);
   if (!match) return null;
   const rawTime = typeof item === 'string' ? match[2] : item.t;
   const time = rawTime != null && rawTime !== '' && Number.isFinite(Number(rawTime)) && Number(rawTime) >= 0 ? Number(rawTime) : null;
-  return { m: match[1].replace(/2'$/, '2'), t: time, approximate: Boolean(item?.approximate) };
+  return { m: normalizeFaceMove(match[1]), t: time, approximate: Boolean(item?.approximate) };
 }
 
 export function buildReconstruction(solve) {
@@ -29,7 +31,7 @@ export function buildReconstruction(solve) {
   }
   if (!moves.length) return { error: invalid ? 'The first recorded move is invalid; reconstruction is unavailable.' : 'Move data unavailable for this solve.', moves, stages: [], states };
   let calculated = null;
-  try { calculated = analyzeSteps({ ...solve, scramble, moves: moves.map(move => ({ m: move.m, t: move.t ?? 0 })) }); } catch { /* Show the valid moves without inferred stages. */ }
+  try { calculated = analyzeSteps({ ...solve, scramble: scrambleMoves.map(move => move.m).join(' '), moves: moves.map(move => ({ m: move.m, t: move.t ?? 0 })) }); } catch { /* Show the valid moves without inferred stages. */ }
   const analyzed = combineLastLayerSteps(calculated);
   const stages = [];
   let cursor = 0, pair = 0, invalidRanges = false;
@@ -38,7 +40,7 @@ export function buildReconstruction(solve) {
     if (!step.done) continue;
     const start = step.moveStart, end = step.moveEnd;
     if (!Number.isInteger(start) || !Number.isInteger(end) || start !== cursor || end < start || end > moves.length) { invalidRanges = true; break; }
-    stages.push({ label: step.kind === 'slot' ? `Pair ${pair}` : step.label, start, end });
+    stages.push({ label: step.kind === 'slot' ? `Pair ${pair}` : step.label, kind: step.kind, caseId: step.caseId, chip: step.chip, start, end });
     cursor = end;
   }
   if (invalidRanges) { stages.length = 0; cursor = 0; }
@@ -53,7 +55,9 @@ export function buildReconstruction(solve) {
   if (invalidRanges || !analyzed) warnings.push('The CFOP stages could not be determined reliably.');
   if (!hasTiming) warnings.push('Move timings are unavailable; playback uses even speed.');
   else if (partialTiming) warnings.push('Some move timings are unavailable or approximate; playback may be less precise.');
-  return { moves, stages, states, hasTiming, partialTiming, warnings };
+  const oriented = orientReconstruction(analyzed?.crossColor, moves, states);
+  if (!oriented) warnings.push('The cross orientation could not be determined reliably; the original orientation is shown.');
+  return { moves: oriented?.moves ?? moves, stages, states: oriented?.states ?? states, orientation: oriented?.rotations ?? [], crossColor: analyzed?.crossColor ?? null, hasTiming, partialTiming, warnings };
 }
 
 export function replayInterval(moves, index, mode, speed) {
@@ -61,6 +65,17 @@ export function replayInterval(moves, index, mode, speed) {
   const previous = moves[index - 1]?.t, next = moves[index]?.t;
   const timed = index > 0 && Number.isFinite(previous) && Number.isFinite(next) && next >= previous;
   return Math.max(16, (mode === 'original' && timed ? next - previous : even) / speed);
+}
+
+export function reconstructionTimeLabel(solve, moves, index) {
+  const rawTime = index === 0 ? 0 : moves[index - 1]?.t;
+  const previous = index > 1 ? moves[index - 2]?.t : 0;
+  const approximate = index > 0 && (solve.timingApproximate || moves[index - 1]?.approximate || (Number.isFinite(previous) && Number.isFinite(rawTime) && rawTime < previous));
+  const current = Number.isFinite(rawTime) ? `${approximate ? '~' : ''}${(rawTime / 1000).toFixed(2)}s` : '—';
+  const seconds = solve.time == null || solve.time === '' ? NaN : Number(solve.time);
+  const recorded = Number.isFinite(seconds) && seconds >= 0 ? seconds : Number.isFinite(solve.ms) && solve.ms >= 0 ? solve.ms / 1000 : NaN;
+  const total = Number.isFinite(recorded) ? `${(recorded + (!solve.dnf && solve.plus2 ? 2 : 0)).toFixed(2)}s${solve.dnf ? ' (DNF)' : solve.plus2 ? ' (+2)' : ''}` : '—';
+  return `${current} / ${total}`;
 }
 
 // Group pairs only within one stage; the underlying move positions stay unchanged.
@@ -75,4 +90,17 @@ export function groupStageMoves(moves, start, end) {
     index = next;
   }
   return groups;
+}
+
+export function createReplaySteps(moves, stages) {
+  return stages.flatMap(stage => groupStageMoves(moves, stage.start, stage.end));
+}
+
+export function replayStepInterval(moves, steps, index, mode, speed) {
+  const step = steps[index];
+  if (!step) return 16;
+  const previous = index > 0 ? moves[steps[index - 1].end - 1]?.t : moves[step.start]?.t;
+  const next = moves[step.end - 1]?.t;
+  const hasInterval = (index > 0 || step.end - step.start > 1) && Number.isFinite(previous) && Number.isFinite(next) && next >= previous;
+  return Math.max(16, (mode === 'original' && hasInterval ? next - previous : 400) / speed);
 }

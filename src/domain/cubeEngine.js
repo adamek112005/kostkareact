@@ -1,7 +1,8 @@
 import { F2L_CASES } from './algorithms.js';
+import { normalizeFaceMove } from './faceMove.js';
 const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
     const FACE_PERMS = (() => {
-      const faces = ['U', 'R', 'F', 'D', 'L', 'B', 'M', 'E', 'S'];
+      const faces = ['U', 'R', 'F', 'D', 'L', 'B', 'M', 'E', 'S', 'x', 'y', 'z'];
       const stickers = [];
       for (const f of faces.slice(0, 6)) {
         for (let k = 0; k < 9; k++) {
@@ -30,7 +31,10 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
         B: ([x, y, z]) => [-y, x, z],
         M: ([x, y, z]) => [x, -z, y],
         E: ([x, y, z]) => [z, y, -x],
-        S: ([x, y, z]) => [y, -x, z]
+        S: ([x, y, z]) => [y, -x, z],
+        x: ([x, y, z]) => [x, z, -y],
+        y: ([x, y, z]) => [-z, y, x],
+        z: ([x, y, z]) => [y, -x, z]
       };
       const inLayer = {
         U: ([x, y, z]) => y === 1,
@@ -41,7 +45,10 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
         B: ([x, y, z]) => z === -1,
         M: ([x, y, z]) => x === 0,
         E: ([x, y, z]) => y === 0,
-        S: ([x, y, z]) => z === 0
+        S: ([x, y, z]) => z === 0,
+        x: () => true,
+        y: () => true,
+        z: () => true
       };
 
       const perms = {};
@@ -68,15 +75,26 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
 
     function applyFaceletMove(facelets, moveStr) {
       if (!moveStr || typeof moveStr !== 'string') return facelets;
-      const m = moveStr.trim().match(/^([URFDLBMES])(2'?|')?$/i);
-      if (!m) return facelets;
-      const f = m[1].toUpperCase();
-      const q = m[2]?.startsWith('2') ? 2 : (m[2] === "'" ? 3 : 1);
+      const move = normalizeFaceMove(moveStr);
+      if (!move) return facelets;
+      const f = move[0];
+      const q = move.endsWith('2') ? 2 : (move.endsWith("'") ? 3 : 1);
       const perm = FACE_PERMS[f][q];
       const next = new Array(54);
       for (let i = 0; i < 54; i++) {
         next[perm[i]] = facelets[i];
       }
+      return next.join('');
+    }
+
+    // Whole-cube rotations are used to orient reconstruction without changing
+    // the interpretation of face and slice turns elsewhere in the app.
+    function applyCubeRotation(facelets, rotation) {
+      if (!/^[xyz](?:2|')?$/.test(rotation || '')) return facelets;
+      const q = rotation.endsWith('2') ? 2 : rotation.endsWith("'") ? 3 : 1;
+      const perm = FACE_PERMS[rotation[0]][q];
+      const next = new Array(54);
+      for (let i = 0; i < 54; i++) next[perm[i]] = facelets[i];
       return next.join('');
     }
 
@@ -390,4 +408,4 @@ export function inferMissingMoves(startFacelets, targetFacelets, count) {
   }
   return search(startFacelets, 0);
 }
-export { SOLVED_FACELETS, applyFaceletMove, analyzeSteps, extractSolveCases, computeMoveCount };
+export { SOLVED_FACELETS, applyFaceletMove, applyCubeRotation, analyzeSteps, extractSolveCases, computeMoveCount };
