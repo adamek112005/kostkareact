@@ -76,3 +76,42 @@ test('diagnostics distinguish a library disconnect request from an app close', a
     else delete globalThis.navigator;
   }
 });
+
+test('command failure and disconnect diagnostics include context without device identifiers', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });
+  const diagnostics = [];
+  const device = { id: 'secret-id', name: 'Private cube', gatt: { connected: true } };
+  let observer;
+  const connection = {
+    deviceMAC: 'AA:BB:CC:DD:EE:FF',
+    events$: { subscribe(value) { observer = value; return { unsubscribe() {} }; } },
+    async sendCubeCommand(command) {
+      if (command.type === 'REQUEST_RESET') throw new DOMException('secret-id Private cube AA:BB:CC:DD:EE:FF failure', 'NotSupportedError');
+    },
+    disconnect() {},
+  };
+  try {
+    const adapter = await connectGan(() => {}, {
+      onDiagnostic: (type, details) => diagnostics.push({ type, ...details }),
+      loadModule: async () => ({ connectGanCube: async provider => { await provider(device, false); return connection; } }),
+    });
+    await assert.rejects(adapter.send('REQUEST_RESET', { reason: 'reset' }), { name: 'NotSupportedError' });
+    const failure = diagnostics.find(item => item.type === 'command_failed');
+    assert.equal(failure.reason, 'reset');
+    assert.equal(failure.gattConnected, true);
+    assert.equal(failure.activeCommands, 1);
+    assert.equal(typeof failure.durationMs, 'number');
+    assert.equal(failure.message, '[redacted] [redacted] [redacted] failure');
+    device.gatt.connected = false;
+    observer.next({ type: 'DISCONNECT' });
+    assert.equal(diagnostics.find(item => item.type === 'gatt_disconnect_event').gattConnected, false);
+    adapter.close();
+    assert.ok(!JSON.stringify(diagnostics).includes(device.id));
+    assert.ok(!JSON.stringify(diagnostics).includes(device.name));
+    assert.ok(!JSON.stringify(diagnostics).includes(connection.deviceMAC));
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  }
+});

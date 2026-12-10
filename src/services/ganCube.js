@@ -11,37 +11,69 @@ export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () 
   let selectedDevice = null;
   const connection = await connectGanCube(createMacProvider({ expectedDeviceId, onDevice: device => { selectedDevice = device; } }));
   let closed = false;
+  let lastEventAt = null;
+  let nextCommandId = 0;
+  const activeCommands = new Map();
+  const now = () => globalThis.performance?.now?.() ?? Date.now();
+  const context = () => ({
+    gattConnected: typeof selectedDevice?.gatt?.connected === 'boolean' ? selectedDevice.gatt.connected : null,
+    visibility: globalThis.document?.visibilityState || 'unavailable',
+    activeCommands: activeCommands.size,
+    sinceLastEventMs: lastEventAt === null ? null : Math.max(0, Math.round(now() - lastEventAt)),
+  });
+  // Error text can contain device identifiers; never include MAC addresses or
+  // the Bluetooth device ID/name in the exported diagnostics.
+  const errorMessage = error => {
+    let message = typeof error?.message === 'string' ? error.message : '';
+    for (const identifier of [selectedDevice?.id, selectedDevice?.name, connection.deviceMAC]) {
+      if (typeof identifier === 'string' && identifier) message = message.split(identifier).join('[redacted]');
+    }
+    return message.replace(/\b(?:[\da-f]{2}[:-]){5}[\da-f]{2}\b/gi, '[redacted]').slice(0, 120);
+  };
   // The driver can call disconnect itself (for example after a stalled move
   // buffer). A GATT disconnect event does not call this method. Record the
   // distinction without guessing which internal condition triggered it.
   try {
     const originalDisconnect = connection.disconnect;
     connection.disconnect = function (...args) {
-      if (!closed) record('library_disconnect_requested');
+      if (!closed) record('library_disconnect_requested', context());
       return originalDisconnect.apply(this, args);
     };
   } catch { record('disconnect_source_unavailable'); }
   const subscription = connection.events$.subscribe({
-    next: onEvent,
-    error: error => record('transport_error', { error: error?.name || 'Error' }),
-    complete: () => record('transport_complete'),
+    next: event => {
+      if (event?.type === 'DISCONNECT') record('gatt_disconnect_event', context());
+      lastEventAt = now();
+      onEvent(event);
+    },
+    error: error => record('transport_error', { error: error?.name || 'Error', message: errorMessage(error), ...context() }),
+    complete: () => record('transport_complete', context()),
   });
-  const send = async type => {
+  const send = async (type, { reason = 'unspecified' } = {}) => {
     if (closed) return;
-    record('command', { command: type });
-    try { await connection.sendCubeCommand({ type }); }
-    catch (error) { record('command_failed', { command: type, error: error?.name || 'Error' }); throw error; }
+    const id = ++nextCommandId;
+    const started = now();
+    activeCommands.set(id, type);
+    record('command', { command: type, reason, commandId: id, ...context() });
+    try {
+      await connection.sendCubeCommand({ type });
+      record('command_completed', { command: type, reason, commandId: id, durationMs: Math.max(0, Math.round(now() - started)), ...context() });
+    }
+    catch (error) {
+      record('command_failed', { command: type, reason, commandId: id, durationMs: Math.max(0, Math.round(now() - started)), error: error?.name || 'Error', message: errorMessage(error), ...context() });
+      throw error;
+    } finally { activeCommands.delete(id); }
   };
-  try { await send('REQUEST_FACELETS'); await send('REQUEST_BATTERY'); }
+  try { await send('REQUEST_FACELETS', { reason: 'connect' }); await send('REQUEST_BATTERY', { reason: 'connect' }); }
   catch (error) { closed = true; subscription.unsubscribe(); connection.disconnect(); throw error; }
   if (selectedDevice) saveCube(selectedDevice, connection.deviceMAC);
-  const batteryTimer = setInterval(() => { send('REQUEST_BATTERY').catch(console.error); }, 60000);
+  const batteryTimer = setInterval(() => { send('REQUEST_BATTERY', { reason: 'periodic' }).catch(() => {}); }, 60000);
   return {
     send,
     deviceName: connection.deviceName,
     close(reason = 'unspecified') {
       if (closed) return;
-      record('transport_close', { reason });
+      record('transport_close', { reason, ...context() });
       closed = true;
       clearInterval(batteryTimer);
       subscription.unsubscribe();
