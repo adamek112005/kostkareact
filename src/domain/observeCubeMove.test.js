@@ -21,3 +21,12 @@ test('interrupted solves stay paused while moves remain visible; normal moves ca
   assert.equal(observeCubeMove(state, 'M', 40, []), true);
   assert.equal(state.facelets, SOLVED_FACELETS);
 });
+test('an animation listener failure does not discard the move or block other listeners', () => {
+  const state = { facelets: SOLVED_FACELETS, phase: 'running', needsReset: false };
+  const events = [], errors = [];
+  const listeners = [() => { throw new Error('render failed'); }, event => events.push(event)];
+  assert.equal(observeCubeMove(state, 'M2', 50, listeners, error => errors.push(error.message)), true);
+  assert.equal(state.facelets, applyFaceletMove(SOLVED_FACELETS, 'M2'));
+  assert.deepEqual(events.map(event => event.move), ['M2']);
+  assert.deepEqual(errors, ['render failed']);
+});

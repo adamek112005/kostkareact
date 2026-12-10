@@ -291,4 +291,6 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .reconstruction-moves button.is-current { background: var(--accent); color: var(--page-bg); border-color: var(--accent); }
 .reconstruction-moves button.reconstruction-orientation { border: 1px dashed var(--accent); }
 .reconstruction-skip { color: var(--subtle); font-size: .8rem; padding: .5rem; }
+.cube-diagnostics p { color: var(--subtle); font-size: .8rem; }
+.cube-diagnostics-log { max-height: min(45vh, 24rem); overflow: auto; padding: .7rem; border: 1px solid var(--border); border-radius: .5rem; color: var(--text); background: var(--surface); font-size: .72rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 400px) { .reconstruction-window { padding: .8rem; } .reconstruction-stage { grid-template-columns: 4.9rem minmax(0, 1fr); } .reconstruction-controls { gap: .25rem; } .reconstruction-controls button { min-width: 2.4rem; padding: .55rem; } }

@@ -16,6 +16,7 @@ import TimerMetrics from './components/TimerMetrics.jsx';
 import ScrambleDisplay from './components/ScrambleDisplay.jsx';
 import CubePicker from './components/CubePicker.jsx';
 import CubeInactivityDialog from './components/CubeInactivityDialog.jsx';
+import CubeDiagnostics from './components/CubeDiagnostics.jsx';
 import { useManualTimerInput } from './hooks/useManualTimerInput.js';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock.js';
 import { useCubeInactivity } from './hooks/useCubeInactivity.js';
@@ -40,6 +41,7 @@ export function AppView({ timer, solvesState }) {
   const [showAlgorithms, setShowAlgorithms] = useState(false);
   const [algorithmInitialSet, setAlgorithmInitialSet] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [backupPreview, setBackupPreview] = useState(null);
   const [skipBackupDuplicates, setSkipBackupDuplicates] = useState(true);
   const [showCubePicker, setShowCubePicker] = useState(false);
@@ -78,10 +80,10 @@ export function AppView({ timer, solvesState }) {
   const running = timer.phase === 'running';
   const inactivity = useCubeInactivity(timer.status === 'connected', timer.subscribeMoves, () => {
     if (timer.phase === 'running') timer.markDnf();
-    timer.disconnect();
+    timer.disconnect('inactivity');
   });
   const showTimerMetrics = !running && timer.status === 'connected' && timer.lastSolve && !timer.lastSolve.manual;
-  const { holding, ready } = useManualTimerInput(timer, inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showCubePicker || showDisconnect || showSettings || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
+  const { holding, ready } = useManualTimerInput(timer, inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showCubePicker || showDisconnect || showSettings || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
   useEffect(() => { if (timer.status !== 'connected') setShowDisconnect(false); }, [timer.status]);
@@ -212,7 +214,8 @@ export function AppView({ timer, solvesState }) {
           </>}
         </div>
       </div>}
-      {showSettings && <Modal title="Settings" onClose={closeSettings}><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">3D texture <select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="cubert">Cubert</option><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label><label className="theme-setting"><input type="checkbox" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /> Hide time</label><label className="theme-setting">Page color <select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label><label className="theme-setting">Custom color <input type="color" value={customColor} onChange={event => { setCustomColor(event.target.value); setTheme('custom'); }} /></label></Modal>}
+      {showSettings && <Modal title="Settings" onClose={closeSettings}><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">3D texture <select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="cubert">Cubert</option><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label><label className="theme-setting"><input type="checkbox" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /> Hide time</label><label className="theme-setting">Page color <select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label><label className="theme-setting">Custom color <input type="color" value={customColor} onChange={event => { setCustomColor(event.target.value); setTheme('custom'); }} /></label><button onClick={() => { setShowSettings(false); setShowDiagnostics(true); }}>Connection diagnostics</button></Modal>}
+      {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}
       {backupPreview && <Modal title="Import backup" onClose={() => setBackupPreview(null)}><p>Results in backup: <strong>{backupPreview.length}</strong></p><p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p><p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p><label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label><div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div></Modal>}
       {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} running={running} />}
