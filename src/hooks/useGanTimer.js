@@ -3,7 +3,7 @@ import { connectGan } from '../services/ganCube.js';
 import { computeMoveCount, extractSolveCases, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 import { advanceScrambleTracker, createScrambleTracker, describeScramble, generateScramble, scrambleState } from '../domain/scramble.js';
 import { observeCubeMove } from '../domain/observeCubeMove.js';
-import { cubeSerial, compareCubeSerial } from '../domain/cubeSerial.js';
+import { cubeSerial, compareCubeSerial, shouldRebaseInitialSerial } from '../domain/cubeSerial.js';
 import { moveEventTime } from '../domain/cubeMoveTime.js';
 import { calibrateSolveMoves } from '../domain/calibrateSolveMoves.js';
 import { createCubeDiagnostics } from '../domain/cubeDiagnostics.js';
@@ -134,6 +134,11 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
         return;
       }
       if (s.pendingMoves?.length) { record('facelets_deferred', { reason: 'pending_moves', serial: snapshotSerial }); return; }
+      if (shouldRebaseInitialSerial(s, event.facelets, snapshotSerial, SOLVED_FACELETS)) {
+        record('initial_serial_rebased', { previousSerial: s.lastSerial, serial: snapshotSerial });
+        s.lastSerial = snapshotSerial;
+        s.aheadSince = null;
+      }
       if (event.facelets === s.facelets || s.phase === 'idle' || (s.lastSerial === null && !s.lastMoveAt)) {
         s.facelets = event.facelets;
         s.aheadSince = null;
@@ -175,7 +180,9 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
       applyMove(item.move, timing.at, item.recovered, { localTimestamp: Number.isFinite(item.localTimestamp) ? item.localTimestamp : null, cubeTimestamp: Number.isFinite(item.cubeTimestamp) ? item.cubeTimestamp : null });
       setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, lastMoveAt: s.lastMoveAt, scrambleProgress: describeScramble(s.tracker), ...(recoveredDuringSolve ? { message: 'A move was recovered by the cube, but its timing may be inaccurate.' } : {}) }));
       clearTimeout(s.faceletsTimer);
-      s.faceletsTimer = setTimeout(() => { s.connection?.send('REQUEST_FACELETS').catch(console.error); }, 100);
+      // Avoid issuing a GATT request after every short pause in a fast solve.
+      // The move stream remains authoritative; refresh once movement settles.
+      s.faceletsTimer = setTimeout(() => { s.connection?.send('REQUEST_FACELETS').catch(console.error); }, 750);
     };
     const serial = cubeSerial(event.serial);
     const item = { move, serial, at: performance.now(), recovered: event.localTimestamp === null, localTimestamp: event.localTimestamp, cubeTimestamp: event.cubeTimestamp };
