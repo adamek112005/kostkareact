@@ -1,4 +1,5 @@
 import { createMacProvider, saveCube } from './cubeRegistry.js';
+import { monitorCubeTransport } from './cubeTransportMonitor.js';
 
 // The maintained fork retains the existing GAN API and handles multiple
 // Gen4 moves in a single notification. The dependency is pinned in the lockfile.
@@ -15,11 +16,13 @@ export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () 
   let nextCommandId = 0;
   const activeCommands = new Map();
   const now = () => globalThis.performance?.now?.() ?? Date.now();
+  const monitor = monitorCubeTransport(connection, selectedDevice || connection.device, record, now);
   const context = () => ({
     gattConnected: typeof selectedDevice?.gatt?.connected === 'boolean' ? selectedDevice.gatt.connected : null,
     visibility: globalThis.document?.visibilityState || 'unavailable',
     activeCommands: activeCommands.size,
     sinceLastEventMs: lastEventAt === null ? null : Math.max(0, Math.round(now() - lastEventAt)),
+    ...monitor.snapshot(),
   });
   // Error text can contain device identifiers; never include MAC addresses or
   // the Bluetooth device ID/name in the exported diagnostics.
@@ -65,7 +68,7 @@ export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () 
     } finally { activeCommands.delete(id); }
   };
   try { await send('REQUEST_FACELETS', { reason: 'connect' }); await send('REQUEST_BATTERY', { reason: 'connect' }); }
-  catch (error) { closed = true; subscription.unsubscribe(); connection.disconnect(); throw error; }
+  catch (error) { closed = true; monitor.close(); subscription.unsubscribe(); connection.disconnect(); throw error; }
   if (selectedDevice) saveCube(selectedDevice, connection.deviceMAC);
   const batteryTimer = setInterval(() => { send('REQUEST_BATTERY', { reason: 'periodic' }).catch(() => {}); }, 60000);
   return {
@@ -76,6 +79,7 @@ export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () 
       record('transport_close', { reason, ...context() });
       closed = true;
       clearInterval(batteryTimer);
+      monitor.close();
       subscription.unsubscribe();
       connection.disconnect();
     },
