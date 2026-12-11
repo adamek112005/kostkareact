@@ -115,3 +115,24 @@ test('command failure and disconnect diagnostics include context without device 
     else delete globalThis.navigator;
   }
 });
+
+test('page exit disconnects GATT immediately even if driver cleanup is delayed', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });
+  let gattDisconnects = 0;
+  const device = { id: 'exit-test', name: 'Test cube', gatt: { connected: true, disconnect() { gattDisconnects++; this.connected = false; } } };
+  const connection = {
+    events$: { subscribe() { return { unsubscribe() {} }; } },
+    async sendCubeCommand() {},
+    disconnect() { return new Promise(() => {}); },
+  };
+  try {
+    const adapter = await connectGan(() => {}, { loadModule: async () => ({ connectGanCube: async provider => { await provider(device, false); return connection; } }) });
+    adapter.close('pagehide');
+    adapter.close('pagehide');
+    assert.equal(gattDisconnects, 1);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  }
+});

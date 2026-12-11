@@ -13,6 +13,7 @@ import { scheduleFaceletsRefresh } from '../domain/faceletsRefresh.js';
 export function useGanTimer(onSolve, connectCube = connectGan) {
   const [view, setView] = useState({ status: 'disconnected', battery: null, facelets: SOLVED_FACELETS, phase: 'idle', elapsed: 0, scramble: '', message: '' });
   const current = useRef({ connection: null, facelets: SOLVED_FACELETS, phase: 'idle', moves: [], scramble: '', target: null, start: 0, serials: [], lastSerial: null, lastMoveAt: 0, history: [], index: -1 });
+  const connectAttempt = useRef(0);
   const statusRef = useRef(view.status);
   statusRef.current = view.status;
   const onSolveRef = useRef(onSolve);
@@ -117,10 +118,10 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
     if (!event || typeof event !== 'object') { record('invalid_event'); return; }
     if (event.type === 'MOVE') record('move_received', { move: typeof event.move === 'string' ? event.move : typeof event.latestAlgLeaf?.toString === 'function' ? event.latestAlgLeaf.toString() : '', serial: Number.isFinite(event.serial) ? event.serial : null, localTimestamp: Number.isFinite(event.localTimestamp) ? event.localTimestamp : null, cubeTimestamp: Number.isFinite(event.cubeTimestamp) ? event.cubeTimestamp : null });
     else if (event.type === 'FACELETS') record('facelets_received', { serial: Number.isFinite(event.serial) ? event.serial : null, facelets: typeof event.facelets === 'string' && /^[URFDLB]{54}$/.test(event.facelets) ? event.facelets : null, pending: s.pendingMoves?.length || 0, lastSerial: s.lastSerial });
-    else if (event.type === 'DISCONNECT' || event.type === 'BATTERY') record(event.type.toLowerCase(), event.type === 'BATTERY' ? { level: Number.isFinite(event.batteryLevel) ? event.batteryLevel : null } : {});
+    else if (event.type === 'DISCONNECT' || event.type === 'BATTERY') record(event.type.toLowerCase(), event.type === 'BATTERY' ? { level: Number.isFinite(event.batteryLevel) ? event.batteryLevel : null } : { reason: event.reason || 'bluetooth' });
     if (event.type === 'BATTERY') { setView(v => ({ ...v, battery: event.batteryLevel })); return; }
     if (event.type === 'DISCONNECT') {
-      clearTimeout(s.pendingTimer); clearTimeout(s.faceletsTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.lastCubeTimestamp = null; s.aheadSince = null; s.connection?.close('disconnect_event'); s.connection = null;
+      clearTimeout(s.pendingTimer); clearTimeout(s.faceletsTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.lastCubeTimestamp = null; s.aheadSince = null; s.connection?.close(event.reason === 'pagehide' ? 'pagehide' : 'disconnect_event'); s.connection = null;
       const interrupted = s.phase === 'running' && !s.manual;
       if (interrupted) { s.interruptedAt = performance.now(); s.phase = 'interrupted'; }
       s.needsReset = true;
@@ -216,16 +217,32 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
     }
     if (!s.pendingMoves?.length) { if (s.pendingTimer) record('move_gap_resolved', { lastSerial: s.lastSerial }); clearTimeout(s.pendingTimer); s.pendingTimer = null; }
   }, [applyMove, record]);
+  useEffect(() => {
+    // When the document is being left or placed in the back-forward cache,
+    // timers may stop entirely. Release a live connection while still able to.
+    const onPageHide = () => {
+      connectAttempt.current++;
+      if (current.current.connection) handleEvent({ type: 'DISCONNECT', reason: 'pagehide' });
+      else setView(v => v.status === 'connecting' ? { ...v, status: 'disconnected' } : v);
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [handleEvent]);
   const connect = useCallback(async (options = {}) => {
     if (current.current.connection) return;
+    const attempt = ++connectAttempt.current;
     record('connect_requested');
     setView(v => ({ ...v, status: 'connecting', message: '' }));
     const safeHandleEvent = event => {
       try { handleEvent(event); }
       catch (error) { current.current.dataUncertain = true; record('event_handler_error', { eventType: typeof event?.type === 'string' ? event.type : 'unknown', error: error?.name || 'Error' }); setView(v => ({ ...v, message: 'A cube event could not be processed. Solve the cube and press Reset.' })); }
     };
-    try { current.current.connection = await connectCube(safeHandleEvent, { ...options, onDiagnostic: record }); record('connect_success'); setView(v => ({ ...v, status: 'connected', deviceName: current.current.connection?.deviceName || '' })); }
-    catch (error) { record('connect_failed', { error: error?.name || 'Error' }); setView(v => ({ ...v, status: 'disconnected', message: error.message })); }
+    try {
+      const connection = await connectCube(safeHandleEvent, { ...options, onDiagnostic: record });
+      if (attempt !== connectAttempt.current) { connection.close('pagehide'); return; }
+      current.current.connection = connection; record('connect_success'); setView(v => ({ ...v, status: 'connected', deviceName: connection?.deviceName || '' }));
+    }
+    catch (error) { if (attempt !== connectAttempt.current) return; record('connect_failed', { error: error?.name || 'Error' }); setView(v => ({ ...v, status: 'disconnected', message: error.message })); }
   }, [handleEvent, connectCube, record]);
   const disconnect = useCallback((reason = 'user') => { const s = current.current; record('disconnect_requested', { reason }); clearTimeout(s.faceletsTimer); clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.lastCubeTimestamp = null; if (s.connection) s.needsReset = true; s.connection?.close(reason); s.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); }, [record]);
   const reset = useCallback(async () => {
@@ -243,7 +260,7 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
   }, [record]);
   useEffect(() => {
     if (!current.current.initialized) { current.current.initialized = true; nextScramble(); }
-    return () => { clearTimeout(current.current.faceletsTimer); clearTimeout(current.current.pendingTimer); current.current.connection?.close('app_unmount'); current.current.connection = null; };
+    return () => { connectAttempt.current++; clearTimeout(current.current.faceletsTimer); clearTimeout(current.current.pendingTimer); current.current.connection?.close('app_unmount'); current.current.connection = null; };
   }, [nextScramble]);
   useEffect(() => {
     if (view.phase !== 'running') return;

@@ -81,7 +81,16 @@ export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () 
       clearInterval(batteryTimer);
       monitor.close();
       subscription.unsubscribe();
-      connection.disconnect();
+      try { void Promise.resolve(connection.disconnect()).catch(() => {}); }
+      catch { /* Continue with direct GATT cleanup on page exit. */ }
+      // On page exit an async driver teardown may be suspended. Disconnect
+      // the underlying GATT link synchronously when the browser exposes it.
+      if (reason === 'pagehide') {
+        try {
+          const device = selectedDevice || connection.device;
+          if (device?.gatt?.connected) device.gatt.disconnect();
+        } catch { /* The browser may already have closed the link. */ }
+      }
     },
   };
 }

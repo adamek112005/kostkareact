@@ -30,10 +30,10 @@ const SolveList = lazy(() => import('./components/SolveList.jsx'));
 const Cube3D = lazy(() => import('./components/Cube3D.jsx'));
 
 export default function App() {
-  useScreenWakeLock();
   const auth = useCloudAuth();
   const solvesState = useSolves(auth);
   const timer = useGanTimer(solvesState.add);
+  useScreenWakeLock(timer.status === 'connected');
   return <AppView timer={timer} solvesState={solvesState} auth={auth} />;
 }
 

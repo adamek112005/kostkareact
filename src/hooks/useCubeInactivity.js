@@ -10,14 +10,16 @@ export function useCubeInactivity(connected, subscribeMoves, disconnect) {
   useEffect(() => {
     if (!connected) return undefined;
     setSeconds(null);
-    const current = createCubeInactivityController({ onWarning: setSeconds, onExpire: () => disconnectRef.current() });
+    const current = createCubeInactivityController({ onWarning: setSeconds, onExpire: () => disconnectRef.current(), isVisible: () => document.visibilityState === 'visible' });
     controller.current = current;
     const onActivity = () => current.activity();
-    const onVisibilityChange = () => { if (document.visibilityState === 'visible') current.check(); };
+    const onVisibilityChange = () => current.check();
+    const onPageShow = () => current.check();
     const unsubscribe = subscribeMoves(onActivity);
     const events = ['pointerdown', 'pointermove', 'keydown', 'wheel'];
     events.forEach(event => document.addEventListener(event, onActivity, { passive: true }));
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
     current.start();
     return () => {
       current.stop();
@@ -25,6 +27,7 @@ export function useCubeInactivity(connected, subscribeMoves, disconnect) {
       unsubscribe();
       events.forEach(event => document.removeEventListener(event, onActivity));
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
     };
   }, [connected, subscribeMoves]);
 
