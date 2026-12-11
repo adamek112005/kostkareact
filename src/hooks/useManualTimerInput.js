@@ -20,7 +20,7 @@ export function useManualTimerInput(timer, modalOpen) {
       if (current.status !== 'disconnected' || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
       if (event.target.closest('button, a, input, select, textarea, [role="dialog"], .modal-backdrop, .stats-overlay, [contenteditable="true"]')) return;
       if (current.phase === 'running') { if (current.manual) current.stopManual(); return; }
-      if (blocked || current.generating || !current.scramble || event.target.closest('.cube3d-stage')) return;
+      if (blocked || current.phase === 'saving' || current.generating || !current.scramble || event.target.closest('.cube3d-stage')) return;
       cancel();
       const start = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), ready: false, timeout: null };
       gesture = start;

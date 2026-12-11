@@ -23,7 +23,7 @@ export function SolveDetailHeader({ solve, onClose, onReuseScramble }) {
 
 export function SolveDetailActions({ solve, onUpdate, onDelete, onError, onReconstruction }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  function perform(action) { try { action(); } catch { onError?.('Could not save the change.'); } }
+  async function perform(action) { try { await action(); } catch { onError?.('Could not save the change.'); } }
   return <div className="csv-actions">
     <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
     <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>

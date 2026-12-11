@@ -51,7 +51,7 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
     s.index = s.history.length - 1;
     chooseScramble(s.history[s.index]);
   }, [chooseScramble]);
-  const finish = useCallback((now, dnf = false) => {
+  const finish = useCallback(async (now, dnf = false) => {
     const s = current.current;
     if (s.phase !== 'running') return;
     if (!dnf && s.dataUncertain) {
@@ -65,11 +65,16 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
     const ms = calibrated.duration ?? hostMs;
     const moves = calibrated.moves;
     const count = computeMoveCount(moves);
-    const solve = { id: Date.now(), time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf };
+    // Independent devices can finish in the same millisecond; unique IDs
+    // prevent one result overwriting another during synchronization.
+    const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const solve = { id, time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf };
     if (s.manual) solve.manual = true;
     if (!s.manual) solve.timingMethod = calibrated.method;
     if (!s.manual && (calibrated.method === 'cube-calibrated' ? moves.some(move => move.approximate) : s.timingApproximate)) solve.timingApproximate = true;
-    try { if (!s.manual) { if (dnf) { try { solve.cases = extractSolveCases(solve); } catch { /* A partial solve may not have complete case data. */ } } else solve.cases = extractSolveCases(solve); } onSolveRef.current(solve); }
+    s.phase = 'saving';
+    setView(v => ({ ...v, phase: 'saving', elapsed: ms }));
+    try { if (!s.manual) { if (dnf) { try { solve.cases = extractSolveCases(solve); } catch { /* A partial solve may not have complete case data. */ } } else solve.cases = extractSolveCases(solve); } await onSolveRef.current(solve); }
     catch (error) { s.phase = 'interrupted'; s.interruptedAt = now; setView(v => ({ ...v, phase: 'interrupted', elapsed: ms, interrupted: `Could not save solve: ${error.message}. Try saving as DNF or discard the attempt.` })); return; }
     record('solve_finished', { dnf, manual: Boolean(s.manual), moveCount: moves.length, durationMs: ms });
     s.phase = 'idle'; s.manual = false; s.dataUncertain = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, lastSolve: solve, interrupted: null }));
@@ -87,7 +92,7 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
   }, [finish, nextScramble]);
   const startManual = useCallback(() => {
     const s = current.current;
-    if (statusRef.current !== 'disconnected' || s.phase === 'running' || s.generating || !s.scramble) return;
+    if (statusRef.current !== 'disconnected' || s.phase === 'running' || s.phase === 'saving' || s.generating || !s.scramble) return;
     s.manual = true; s.dataUncertain = false; s.start = performance.now(); s.moves = []; s.phase = 'running';
     setView(v => ({ ...v, phase: 'running', elapsed: 0, manual: true, message: '' }));
   }, []);
