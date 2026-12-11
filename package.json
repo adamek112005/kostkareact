@@ -15,6 +15,7 @@
     "smartcube-web-bluetooth": "git+https://github.com/poliva/smartcube-web-bluetooth.git#2077416d6c828ec926dee424cf1bbfe4c0f25a47"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "fake-indexeddb": "^6.2.9",
     "vite": "^7.2.0"
   }

@@ -156,6 +156,9 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .account-panel p { margin: 0; }
 .account-field { display: grid; gap: .35rem; }
 .account-field input { min-width: 0; width: 100%; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; padding: .65rem; }
+.account-profile { display: grid; gap: .75rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.account-profile h3 { margin: .25rem 0 0; }
+.account-profile form { display: grid; gap: .75rem; }
 .theme-setting select, .timer-controls select { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; padding: .5rem; }
 .scramble-bubble { position: relative; width: min(100%, 520px); margin: .75rem auto 1.1rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
 .scramble-bubble::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 15px; height: 15px; background: var(--surface); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); transform: translateX(-50%) rotate(45deg); }
