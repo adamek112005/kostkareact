@@ -186,7 +186,6 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .cube3d-face-art.is-speaking .cubert-smile { opacity: 0; }
 .cube3d-face-art.is-speaking .cubert-mouth { opacity: 1; animation: cubert-talk .13s ease-in-out infinite alternate; }
 @keyframes cubert-talk { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
-.scramble-partial { color: #ca8a04; }
 .solve-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 94px)); justify-content: center; gap: .6rem; margin: 1.5rem auto; }
 .solve-overview.has-chart { grid-template-columns: minmax(64px, 94px) minmax(0, 160px) minmax(64px, 94px); align-items: center; gap: clamp(.4rem, 3vw, 1.35rem); }
 .solve-overview-side { display: grid; gap: .5rem; }

@@ -56,7 +56,7 @@ export function describeScramble(tracker) {
   const partial = rest.length === 1 && matched < groups.length && rest[0].axis === groups[matched].axis &&
     AXES[rest[0].axis].every(face => {
       const actual = rest[0].turns[face], expected = groups[matched].turns[face];
-      return actual === 0 || actual === expected || (expected === 2 && (actual === 1 || actual === 3));
+      return actual === 0 || expected !== 0;
     });
   const wrong = rest.length > 0 && !partial;
   const undo = [];
@@ -66,10 +66,10 @@ export function describeScramble(tracker) {
     for (const face of AXES[group.axis]) {
       const turns = group.turns[face];
       if (!turns) continue;
-      // Opposite faces commute: retain any correct move (or half of a 180°
-      // move) already made on this axis while undoing the extra faces.
+      // Opposite faces commute: retain progress on expected faces while
+      // undoing extra faces. Remaining turns are shown in the scramble.
       const target = expected?.turns[face] ?? 0;
-      if (turns === target || (target === 2 && (turns === 1 || turns === 3))) continue;
+      if (target !== 0) continue;
       undo.push(face + (turns === 1 ? "'" : turns === 2 ? '2' : ''));
     }
   }
@@ -77,7 +77,10 @@ export function describeScramble(tracker) {
     tokens: tokens.map((token, index) => {
       const group = tokenGroups[index], face = parse(token).face;
       if (group < matched || (group === matched && rest.length === 1 && rest[0].axis === groups[matched]?.axis && rest[0].turns[face] === groups[matched].turns[face] && groups[matched].turns[face] > 0)) return { token, status: 'done' };
-      if (group === matched && partial && rest[0].turns[face] !== 0) return { token, status: 'partial' };
+      if (group === matched && partial && rest[0].turns[face] !== 0) {
+        const remaining = (groups[matched].turns[face] - rest[0].turns[face] + 4) % 4;
+        return { token, displayToken: face + (remaining === 2 ? '2' : remaining === 3 ? "'" : ''), status: 'partial' };
+      }
       return { token, status: group === matched ? 'current' : 'pending' };
     }) };
 }

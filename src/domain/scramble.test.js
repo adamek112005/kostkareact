@@ -12,11 +12,11 @@ function follow(scramble, moves) {
   return { tracker, facelets, progress: describeScramble(tracker) };
 }
 
-test('wrong direction is reversed and correct scramble can continue', () => {
-  const wrong = follow('R U', ["R'"]);
-  assert.equal(wrong.progress.wrong, true);
-  assert.deepEqual(wrong.progress.undo, ['R']);
-  const corrected = follow('R U', ["R'", 'R', 'R', 'U']);
+test('opposite direction on the expected face shows the remaining double turn', () => {
+  const partial = follow('R U', ["R'"]);
+  assert.equal(partial.progress.wrong, false);
+  assert.equal(partial.progress.tokens[0].displayToken, 'R2');
+  const corrected = follow('R U', ["R'", 'R2', 'U']);
   assert.equal(corrected.progress.complete, true);
 });
 
@@ -25,7 +25,28 @@ test('double moves accept either half turn direction as progress', () => {
     const progress = follow('R2 U', [move]).progress;
     assert.equal(progress.wrong, false);
     assert.equal(progress.tokens[0].status, 'partial');
+    assert.equal(progress.tokens[0].displayToken, move);
   }
+});
+
+test('shows the remaining move for quarter, inverse and double turns on every face', () => {
+  for (const face of 'URFDLB') {
+    const next = 'UD'.includes(face) ? 'R' : 'U';
+    for (const [expected, performed, remaining] of [[`${face}2`, face, face], [`${face}2`, `${face}'`, `${face}'`], [face, `${face}'`, `${face}2`], [`${face}'`, face, `${face}2`], [face, `${face}2`, `${face}'`]]) {
+      const progress = follow(`${expected} ${next}`, [performed]).progress;
+      assert.equal(progress.wrong, false, `${expected} after ${performed}`);
+      assert.equal(progress.tokens[0].displayToken, remaining, `${expected} after ${performed}`);
+      assert.equal(follow(`${expected} ${next}`, [performed, remaining, next]).progress.complete, true);
+    }
+  }
+});
+
+test('keeps partially corrected direction while undoing an unrelated face', () => {
+  const wrong = follow('U R', ["U'", 'D']).progress;
+  assert.deepEqual(wrong.undo, ["D'"]);
+  const corrected = follow('U R', ["U'", 'D', "D'"]).progress;
+  assert.equal(corrected.wrong, false);
+  assert.equal(corrected.tokens[0].displayToken, 'U2');
 });
 
 test('undo reverses extra moves in the correct order including middle layers', () => {

@@ -9,7 +9,7 @@ export default function ScrambleDisplay({ scramble, progress, phase, bubble }) {
   return <div className={`scramble solve-hidden${bubble ? ' scramble-bubble' : ''}`}>
     {progress?.wrong && <span className="scramble-undo" role="status">Go back: {progress.undo.join(' ')}</span>}
     <span className={progress?.wrong ? 'scramble-sequence is-hidden' : 'scramble-sequence'} aria-hidden={progress?.wrong || undefined}>
-      {tokens.length ? tokens.map(({ token, status }, index) => <span className={`scramble-token scramble-${status}`} key={index}>{token}</span>) : scramble || 'Generating…'}
+      {tokens.length ? tokens.map(({ token, displayToken, status }, index) => <span className={`scramble-token scramble-${status}`} key={index}>{displayToken || token}</span>) : scramble || 'Generating…'}
     </span>
     {!progress?.wrong && phase === 'armed' && <span className="scramble-ready">Start solving!</span>}
   </div>;
