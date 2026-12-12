@@ -115,6 +115,7 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .timer-display { font: 700 clamp(2rem, 11vw, 4rem)/1 monospace; margin: 1rem; overflow-wrap: anywhere; } .timer-display.armed { color: #16a34a; } .timer-display.running { color: #2563eb; }
 .timer-result.has-metrics { display: grid; grid-template-columns: 4.25rem minmax(0, auto) 4.25rem; align-items: center; justify-content: center; gap: .35rem; }
 .timer-result.has-metrics .timer-display { grid-column: 2; grid-row: 1; margin: 1rem 0; font-size: clamp(2rem, 11vw, 4rem); }
+.timer-moves { grid-column: 2; grid-row: 2; margin-top: -.85rem; color: var(--subtle); font-size: .75rem; text-align: center; font-variant-numeric: tabular-nums; }
 .timer-tps { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: .15rem; color: var(--subtle); font-size: .7rem; }
 .timer-tps strong { color: var(--text); font-size: 1rem; font-variant-numeric: tabular-nums; }
 .timer-fluency-wrap { position: relative; grid-column: 3; grid-row: 1; justify-self: center; }

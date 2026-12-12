@@ -72,6 +72,7 @@ export function AppView({ timer, solvesState, auth }) {
   const [hideTime, setHideTime] = useState(() => { try { return localStorage.getItem('cube_hide_time') === 'true'; } catch { return false; } });
   const [showDnf, setShowDnf] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
+  const [hasCompletedSolve, setHasCompletedSolve] = useState(false);
   const [customColor, setCustomColor] = useState(() => {
     try { return localStorage.getItem('gan_react_custom_color') || '#2563eb'; } catch { return '#2563eb'; }
   });
@@ -93,6 +94,7 @@ export function AppView({ timer, solvesState, auth }) {
   useEffect(() => { if (auth.recovery) setShowAccount(true); }, [auth.recovery]);
   useEffect(() => { if (timer.status !== 'connected') setShowDisconnect(false); }, [timer.status]);
   useEffect(() => { if (running) setHasStarted(true); }, [running]);
+  useEffect(() => { if (timer.lastSolve && !timer.lastSolve.dnf) setHasCompletedSolve(true); }, [timer.lastSolve]);
 
   async function handleImport(event) {
     const file = event.target.files?.[0];
@@ -174,8 +176,9 @@ export function AppView({ timer, solvesState, auth }) {
         <div className={`timer-result${showTimerMetrics ? ' has-metrics' : ''}`}>
           <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : (timer.elapsed / 1000).toFixed(2)}</div>
           {showTimerMetrics && <TimerMetrics solve={timer.lastSolve} />}
+          {showTimerMetrics && Array.isArray(timer.lastSolve.moves) && timer.lastSolve.moves.length > 0 && Number.isFinite(timer.lastSolve.count) && <div className="timer-moves">{timer.lastSolve.count} moves</div>}
         </div>
-        {timer.status === 'connected' && !running && timer.phase !== 'armed' && <p>{timer.phase === 'scrambling' ? 'Follow the scramble' : 'Ready'}</p>}
+        {timer.status === 'connected' && !running && timer.phase !== 'armed' && (timer.phase !== 'scrambling' ? <p>Ready</p> : !hasCompletedSolve && (!timer.lastSolve || timer.lastSolve.dnf) && <p>Follow the scramble</p>)}
         {!hasStarted && !running && timer.status !== 'connected' && <p className="manual-hint">Connect cube or hold to start</p>}
         {timer.status === 'disconnected' && !running && holding && <p className="manual-hint">{ready ? 'Release to start' : 'Keep holding…'}</p>}
         {holding && <div className={`manual-progress${ready ? ' is-ready' : ''}`} aria-label="Hold to start"><span /></div>}

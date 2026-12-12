@@ -5,7 +5,8 @@ import { SPEEDCUBEDB_CASES } from '../domain/speedcubedbCases.js';
 import { getF2lCaseFacelets } from '../domain/diagrams.js';
 import CaseImage from './CaseImage.jsx';
 import { getCaseCache, loadCaseCache, cachedCases, caseSignature, analyzeCases, saveCaseEntries } from '../domain/caseCache.js';
-import { createAdvancedCaseCounter, createUsageMatcher, prepareUsageStages } from '../domain/algorithmUsage.js';
+import { createAdvancedCaseCounter, createUsageMatcher } from '../domain/algorithmUsage.js';
+import { statisticsCache } from '../domain/statisticsCache.js';
 
 function recommendedCases(set, cases) {
   return cases.map(item => {
@@ -22,19 +23,7 @@ const allCases = { ...sets, F2L: [...sets.F2L, ...SPEEDCUBEDB_CASES, ...ADVANCED
 const Cube3D = lazy(() => import('./Cube3D.jsx'));
 const noMoves = () => () => {};
 const advancedGroups = ['Trapped Corner', 'Trapped Edge', 'Both Pieces Trapped'];
-const usageStageCache = new Map();
 let advancedCaseCounter;
-
-function usageStages(solve) {
-  const signature = caseSignature(solve);
-  const id = String(solve.id);
-  const cached = usageStageCache.get(id);
-  if (cached?.signature === signature) return cached.stages;
-  const stages = prepareUsageStages(solve);
-  if (usageStageCache.size >= 3000) usageStageCache.delete(usageStageCache.keys().next().value);
-  usageStageCache.set(id, { signature, stages });
-  return stages;
-}
 
 function containsCase(solve, set, item) {
   const cases = solve.cases;
@@ -120,19 +109,29 @@ function Algorithms({ solves, onClose, initialSet = null }) {
     let timer;
     let offset = 0;
     const counts = new Map();
+    const snapshotInput = [solves, [...SPEEDCUBEDB_CASES, ...ADVANCED_F2L_CASES].map(item => [item.id, item.setup, item.speedcubedb])];
     advancedCaseCounter ||= createAdvancedCaseCounter([...SPEEDCUBEDB_CASES, ...ADVANCED_F2L_CASES]);
-    function processBatch() {
+    async function processBatch() {
       const end = Math.min(offset + 10, solves.length);
       for (; offset < end; offset++) {
         try {
-          for (const [id, amount] of advancedCaseCounter(usageStages(solves[offset]))) counts.set(id, (counts.get(id) || 0) + amount);
+          const stages = await statisticsCache.usageStages(solves[offset]);
+          if (!active) return;
+          for (const [id, amount] of advancedCaseCounter(stages)) counts.set(id, (counts.get(id) || 0) + amount);
         } catch { /* Skip results without a reliable reconstruction. */ }
       }
       if (!active) return;
       if (offset < solves.length) timer = setTimeout(processBatch, 0);
-      else setAdvancedCounts(counts);
+      else {
+        setAdvancedCounts(counts);
+        void statisticsCache.writeDerived('advanced-cases', snapshotInput, [...counts]);
+      }
     }
-    timer = setTimeout(processBatch, 0);
+    statisticsCache.readDerived('advanced-cases', snapshotInput).then(result => {
+      if (!active) return;
+      if (result.hit) setAdvancedCounts(new Map(result.value));
+      else timer = setTimeout(processBatch, 0);
+    });
     return () => { active = false; clearTimeout(timer); };
   }, [set, advancedOpen, solves]);
   useEffect(() => {
@@ -143,21 +142,32 @@ function Algorithms({ solves, onClose, initialSet = null }) {
     let offset = 0;
     const counts = selected.algs.map(() => 0);
     const match = createUsageMatcher(set, selected);
-    function processBatch() {
+    const cacheKey = `algorithm-counts:${set}:${selected.id}`;
+    const snapshotInput = [analysed, selected];
+    async function processBatch() {
       const end = Math.min(offset + 20, analysed.length);
       for (; offset < end; offset++) {
         const solve = analysed[offset];
         if (!containsCase(solve, set, selected)) continue;
         try {
-          const found = match(usageStages(solve));
+          const stages = await statisticsCache.usageStages(solve);
+          if (!active) return;
+          const found = match(stages);
           found.forEach((value, index) => { counts[index] += value; });
         } catch { /* An incomplete solve cannot produce a reliable match. */ }
       }
       if (!active) return;
       if (offset < analysed.length) timer = setTimeout(processBatch, 0);
-      else setAlgorithmCounts({ set, id: selected.id, values: counts, shared: match.shared });
+      else {
+        setAlgorithmCounts({ set, id: selected.id, values: counts, shared: match.shared });
+        void statisticsCache.writeDerived(cacheKey, snapshotInput, counts);
+      }
     }
-    timer = setTimeout(processBatch, 0);
+    statisticsCache.readDerived(cacheKey, snapshotInput).then(result => {
+      if (!active) return;
+      if (result.hit) setAlgorithmCounts({ set, id: selected.id, values: result.value, shared: match.shared });
+      else timer = setTimeout(processBatch, 0);
+    });
     return () => { active = false; clearTimeout(timer); };
   }, [analysed, solves.length, selected, set]);
   const otherCase = { id: 'other', name: 'A piece started outside the top layer or target slot', algs: [] };

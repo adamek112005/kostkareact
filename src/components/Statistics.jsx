@@ -1,7 +1,7 @@
-import { memo, useMemo, useState } from 'react';
-import { formatSolveTime, summarizeSolves } from '../domain/statistics.js';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { formatSolveTime } from '../domain/statistics.js';
 import { chartEntries, chartGeometry } from '../domain/statisticsChart.js';
-import { calculateSolveMetrics } from '../domain/solveMetrics.js';
+import { statisticsCache } from '../domain/statisticsCache.js';
 import { OLL_CASES, PLL_CASES, F2L_CASES } from '../domain/algorithms.js';
 import CaseImage from './CaseImage.jsx';
 
@@ -44,11 +44,14 @@ function ProgressChart({ solves }) {
 }
 
 function Statistics({ solves, onOpenSet }) {
-  const stats = useMemo(() => summarizeSolves(solves), [solves]);
-  const averageFluency = useMemo(() => {
-    const values = solves.filter(solve => !solve.dnf).map(solve => calculateSolveMetrics(solve).fluency).filter(Number.isFinite);
-    return values.length ? `${(values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1)}%` : '—';
+  const [snapshot, setSnapshot] = useState(null);
+  useEffect(() => {
+    let active = true;
+    statisticsCache.statistics(solves).then(value => { if (active) setSnapshot({ solves, ...value }); });
+    return () => { active = false; };
   }, [solves]);
+  if (!snapshot || snapshot.solves !== solves) return <p>Loading statistics…</p>;
+  const { stats, averageFluency } = snapshot;
   const groups = [
     ['Times', [['Solves', stats.count], ['Best', stats.best], ['Worst', stats.worst], ['Mean', stats.mean], ['Median', stats.median]]],
     ['Best averages', [['ao5', stats.bestAo5], ['ao12', stats.bestAo12], ['ao50', stats.bestAo50], ['ao100', stats.bestAo100]]],
