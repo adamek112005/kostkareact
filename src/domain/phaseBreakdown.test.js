@@ -1,8 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeSteps } from './cubeEngine.js';
-import { preparePhaseBreakdown } from './phaseBreakdown.js';
+import { crossPairLabel, fullF2lSummary, preparePhaseBreakdown } from './phaseBreakdown.js';
 import { getSolveStages } from './solveStages.js';
+
+test('full F2L sums pair metrics and labels skipped pairs', () => {
+  const pairs = [1,2,3,4].map(n => ({ kind: 'slot', done: true, time: n * 1000, rec: n * 100, exe: n * 900, turns: n, cum: n * 2000 }));
+  assert.deepEqual(fullF2lSummary(pairs), { kind: 'fullF2l', label: 'Full F2L', done: true, skipped: false, time: 10000, rec: 1000, exe: 9000, turns: 10, cum: 8000, tps: 1 });
+  assert.equal(crossPairLabel(pairs), null);
+  const one = pairs.map((pair, i) => i === 0 ? { kind:'slot', done:true, skipped:true, cum:0 } : pair);
+  assert.equal(crossPairLabel(one), 'XCross');
+  assert.equal(fullF2lSummary(one).time, 9000);
+  const two = one.map((pair, i) => i === 1 ? { kind:'slot', done:true, skipped:true, cum:0 } : pair);
+  assert.equal(crossPairLabel(two), '2xCross');
+  assert.equal(fullF2lSummary(two).turns, 7);
+  assert.equal(fullF2lSummary(pairs.slice(0, 3)).done, false);
+  assert.equal(crossPairLabel(pairs.slice(0, 3)), null);
+});
 
 test('uses saved solve time while combining AUF time and turns with PLL', () => {
   const result = {

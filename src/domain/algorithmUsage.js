@@ -84,7 +84,7 @@ function caseKey(state, includeSlot = false) {
   return includeSlot ? `${pair};slot:${[29,26,15,23,12].map(i => normalized[i]).join('')}` : pair;
 }
 
-function advancedKeys(state, slotColors, includeSlot = false) {
+export function advancedKeys(state, slotColors, includeSlot = false) {
   if (!Array.isArray(slotColors) || slotColors.length !== 2) return [];
   const wanted = slotColors.slice().sort().join('');
   return [[], ['y'], ['y2'], ["y'"]].flatMap(rotations => {

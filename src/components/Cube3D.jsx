@@ -44,9 +44,10 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
       state.busy = true;
       const physicalMove = event.physicalMoves?.[0] || event.move;
       const [axis, layer, direction, wide] = turns[physicalMove[0]];
-      const amount = physicalMove.endsWith('2') ? 2 : physicalMove.endsWith("'") ? -1 : 1;
+      const groupedDouble = event.physicalMoves?.length === 2 && event.physicalMoves[0] === event.physicalMoves[1];
+      const amount = physicalMove.endsWith('2') || groupedDouble ? 2 : physicalMove.endsWith("'") ? -1 : 1;
       const duration = replaySettings.current.replay ? replaySettings.current.replayDuration : Math.max(16, 55 - state.queue.length * 10);
-      const layers = event.physicalMoves?.length === 2 ? event.physicalMoves.map(move => turns[move[0]][1]) : null;
+      const layers = event.physicalMoves?.length === 2 && !groupedDouble ? event.physicalMoves.map(move => turns[move[0]][1]) : null;
       const turn = { axis, layer, layers, wide, duration, angle: direction * amount * 90, after: event.after, id: ++state.sequence };
       setDisplay({ facelets: event.before, turn });
     }

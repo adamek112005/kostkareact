@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { analyzeTimedSolve } from '../domain/solveAnalysis.js';
-import { preparePhaseBreakdown } from '../domain/phaseBreakdown.js';
+import { crossPairLabel, fullF2lSummary, preparePhaseBreakdown } from '../domain/phaseBreakdown.js';
 
 const colors = { white: '#f8fafc', yellow: '#facc15', red: '#ef4444', orange: '#f97316', green: '#22c55e', blue: '#3b82f6' };
 const faceColors = { U: colors.white, D: colors.yellow, R: colors.red, L: colors.orange, F: colors.green, B: colors.blue };
@@ -14,7 +14,8 @@ export function getPhaseAnalysis(solve) {
 
 function colorFor(step, analysis, index) {
   if (step.kind === 'cross') return colors[analysis.crossColor] || '#f8fafc';
-  if (step.kind === 'slot') return faceColors[step.colors?.[0]] || ['#ef4444', '#22c55e', '#3b82f6', '#f97316'][index - 1];
+  if (step.kind === 'fullF2l') return '#a855f7';
+  if (step.kind === 'slot') return faceColors[step.colors?.[0]] || ['#ef4444', '#22c55e', '#3b82f6', '#f97316'][index - 2];
   return step.kind === 'oll' ? '#fde047' : '#ff4159';
 }
 
@@ -34,7 +35,9 @@ function StepMetrics({ step }) {
 export function PhaseCards({ analysis }) {
   const [selected, setSelected] = useState(0);
   if (!analysis?.steps?.length) return <p className="phase-unavailable">Detailed stage statistics are not available for this solve.</p>;
-  const steps = analysis.steps.filter(step => step.kind !== 'auf');
+  const baseSteps = analysis.steps.filter(step => step.kind !== 'auf');
+  const steps = [baseSteps[0], fullF2lSummary(baseSteps), ...baseSteps.slice(1)];
+  const crossLabel = crossPairLabel(baseSteps);
   const current = steps[selected] || steps[0];
   const total = analysis.total || {};
   const displayTime = analysis.displayTime || time(total.time);
@@ -46,14 +49,14 @@ export function PhaseCards({ analysis }) {
     {analysis.plus2 && <p className="phase-time-note">The displayed solve time includes the +2 penalty; stage times do not.</p>}
     <div className="phase-grid" aria-label="Choose a stage">{steps.map((step, index) => {
       const color = colorFor(step, analysis, index);
-      const name = step.kind === 'slot' ? `Pair ${index}` : step.label;
+      const name = step.kind === 'slot' ? `Pair ${index - 1}` : step.label;
       const unavailable = !step.done;
       return <button key={`${step.kind}-${index}`} className={`phase-tile phase-tile-${index}${index === selected ? ' is-selected' : ''}`} style={{ '--phase-color': color }} onClick={() => setSelected(index)} aria-pressed={index === selected}>
-        <span className="phase-tile-label">{name}</span><strong>{unavailable ? '—' : step.skipped ? 'Skip' : time(step.time)}</strong><small>{step.chip || (step.kind === 'slot' && step.caseId && step.caseId !== 'other' ? `F2L ${step.caseId}` : '\u00a0')}</small>
+        <span className="phase-tile-label">{name}</span><strong>{unavailable ? '—' : step.skipped ? 'Skip' : time(step.time)}</strong><small>{step.kind === 'cross' && crossLabel ? [step.chip, crossLabel].filter(Boolean).join(' · ') : step.chip || (step.kind === 'slot' && step.caseId && step.caseId !== 'other' ? `F2L ${step.caseId}` : '\u00a0')}</small>
       </button>;
     })}</div>
     <div className="phase-detail" style={{ '--phase-color': colorFor(current, analysis, selected) }}>
-      <div className="phase-detail-header"><div><span className="phase-eyebrow">SELECTED STAGE</span><h4>{current.kind === 'slot' ? `Pair ${selected}` : current.label}</h4></div>{current.skipped && <span className="phase-skip">Skip</span>}</div>
+      <div className="phase-detail-header"><div><span className="phase-eyebrow">SELECTED STAGE</span><h4>{current.kind === 'slot' ? `Pair ${selected - 1}` : current.kind === 'cross' && crossLabel ? `${current.label} · ${crossLabel}` : current.label}</h4></div>{current.skipped && <span className="phase-skip">Skip</span>}</div>
       <StepMetrics step={current} />
     </div>
   </section>;

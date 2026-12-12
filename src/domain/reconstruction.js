@@ -80,11 +80,18 @@ export function reconstructionTimeLabel(solve, moves, index) {
 }
 
 // Group pairs only within one stage; the underlying move positions stay unchanged.
-export function groupStageMoves(moves, start, end, { inferSlices = false } = {}) {
+export function groupStageMoves(moves, start, end, { inferSlices = false, catalogGroups = null } = {}) {
   const groups = [];
   for (let index = start; index < end;) {
     const first = moves[index];
-    const slice = inferSlices && index + 1 < end ? inferSlicePair(first, moves[index + 1]) : null;
+    const catalog = catalogGroups?.get(index);
+    if (catalog && catalog.end <= end) {
+      const approximate = moves.slice(index, catalog.end).some(move => move.approximate || move.t === null);
+      groups.push({ ...catalog, approximate });
+      index = catalog.end;
+      continue;
+    }
+    const slice = inferSlices && !catalog?.blocked && index + 1 < end ? inferSlicePair(first, moves[index + 1]) : null;
     const double = !first.m.endsWith('2') && index + 1 < end && moves[index + 1].m === first.m;
     const next = index + (slice || double ? 2 : 1);
     const approximate = moves.slice(index, next).some((move, offset) => move.approximate || move.t === null || (index + offset > 0 && moves[index + offset - 1].t === null));
