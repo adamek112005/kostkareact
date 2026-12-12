@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
 import { createAccountSolveStorage } from './accountSolveStorage.js';
 import { syncAccount } from './syncAccount.js';
+import { reconstructionSource } from '../domain/reconstructionEdits.js';
+import { exportBackup, parseBackup } from '../domain/backup.js';
 
 function cloud() {
   const rows = new Map();
@@ -14,6 +16,23 @@ function cloud() {
   }; } };
   return { client, rows, setOnline(value) { online = value; } };
 }
+
+test('reconstruction corrections synchronize and export without altering recorded moves', async () => {
+  const remote = cloud();
+  const phone = createAccountSolveStorage('user', { indexedDB: new IDBFactory() });
+  const desktop = createAccountSolveStorage('user', { indexedDB: new IDBFactory() });
+  const solve = { id: 'one', time: 12, scramble: 'R', moves: [{ m: "R'", t: 1200 }] };
+  await phone.initialize([], [solve]);
+  await syncAccount(phone, remote.client, 'user');
+  await desktop.initialize([...remote.rows.values()].map(row => row.solve), []);
+  const reconstructionEdits = { version: 1, source: reconstructionSource(solve), stages: { '0:cross': "x R'" } };
+  await phone.mutate(solves => ({ solves: solves.map(item => ({ ...item, reconstructionEdits })) }));
+  await syncAccount(phone, remote.client, 'user');
+  const result = (await syncAccount(desktop, remote.client, 'user'))[0];
+  assert.deepEqual(result.reconstructionEdits, reconstructionEdits);
+  assert.deepEqual(result.moves, solve.moves);
+  assert.deepEqual(parseBackup(exportBackup([result]))[0].reconstructionEdits, reconstructionEdits);
+});
 
 test('uploads offline changes later and synchronizes edits and deletions between devices', async () => {
   const remote = cloud();

@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { applyCubeRotation, applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
+import { parseEditedMoves, buildEditedTimeline, reconstructionSource } from './reconstructionEdits.js';
+
+const moves = [{ m:'R', t:0 }, { m:'U', t:500 }];
+const original = moves.reduce((states, move) => [...states, applyFaceletMove(states.at(-1), move.m)], [SOLVED_FACELETS]);
+const data = { moves, states: original, stages: [{ kind:'cross', start:0, end:1 }, { kind:'slot', start:1, end:2 }] };
+
+test('accepts standard, wide, middle and rotation notation and rejects invalid moves', () => {
+  assert.deepEqual(parseEditedMoves("R Rw2 M3 x y2 z3'"), ['R','r2',"M'",'x','y2','z']);
+  assert.deepEqual(parseEditedMoves('   '), []);
+  assert.throws(() => parseEditedMoves('R Q'), /Unsupported move: Q/);
+});
+
+test('the original replay keeps every recorded cube state', () => {
+  const timeline = buildEditedTimeline(data, new Map(), {}, false);
+  assert.deepEqual(timeline.steps.map(step => step.after), original.slice(1));
+  assert.deepEqual(moves.map(move => move.m), ['R','U']);
+});
+
+test('inferred rotations animate as separate steps without losing recorded moves', () => {
+  const catalog = new Map();
+  catalog.rotations = [{ stageIndex:0, start:0, end:0, label:'x', inferred:true, rotation:true, source:'catalog' }];
+  const timeline = buildEditedTimeline(data, catalog, {}, false);
+  assert.deepEqual(timeline.steps.map(step => step.label), ['x','R','B']);
+  assert.equal(timeline.steps[2].source, 'orientation');
+  assert.equal(timeline.steps[0].after, applyCubeRotation(original[0], 'x'));
+  assert.equal(timeline.steps.at(-1).after, applyCubeRotation(original.at(-1), 'x'));
+  assert.equal(timeline.steps[0].inferred, true);
+});
+
+test('edits replace only their stage and preserve original recording and stage boundaries', () => {
+  const solve = { scramble:'U', moves };
+  const fingerprint = reconstructionSource(solve);
+  const timeline = buildEditedTimeline(data, new Map(), { '0:cross':'F x U' }, false);
+  assert.deepEqual(timeline.steps.map(step => step.label), ['F','x','U','B']);
+  assert.ok(timeline.steps.slice(0, 3).every(step => step.edited && step.approximate));
+  let state = applyFaceletMove(SOLVED_FACELETS, 'F');
+  state = applyCubeRotation(state, 'x');
+  state = applyFaceletMove(state, 'U');
+  assert.equal(timeline.steps[2].after, state);
+  state = applyFaceletMove(state, timeline.steps[3].physicalMoves[0]);
+  assert.equal(timeline.steps[3].after, state);
+  assert.equal(reconstructionSource(solve), fingerprint);
+  assert.equal(buildEditedTimeline(data, new Map(), { '0:cross':'' }, false).steps.length, 1);
+});
+
+test('source identity is stable across JSON object key order and changes when moves change', () => {
+  const a = { scramble:'R', moves:[{ m:"R'", t:200, approximate:false }] };
+  const reordered = { scramble:'R', moves:[{ approximate:false, t:200, m:"R'" }] };
+  assert.equal(reconstructionSource(a), reconstructionSource(reordered));
+  assert.notEqual(reconstructionSource(a), reconstructionSource({ ...a, moves:[{ m:"R'", t:201 }] }));
+});

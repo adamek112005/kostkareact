@@ -4,9 +4,21 @@ const crossFaces = { white: 'U', yellow: 'D', green: 'F', blue: 'B', red: 'R', o
 const candidates = ['', "'", '2'].flatMap(suffix => [...'URFDLBMESurfdlb'].map(face => face + suffix));
 // Unique labels also distinguish the centres moved by M, E and S.
 const reference = Array.from({ length: 54 }, (_, index) => String.fromCharCode(0x100 + index)).join('');
+const moveCache = new Map();
 
 export function rotateReconstructionState(state, rotations) {
   return rotations.reduce((result, rotation) => applyCubeRotation(result, rotation), state);
+}
+
+export function remapMoveByRotations(move, rotations) {
+  if (!rotations.length) return move;
+  const key = `${rotations.join(' ')}|${move}`;
+  if (moveCache.has(key)) return moveCache.get(key);
+  const rotated = rotateReconstructionState(reference, rotations);
+  const target = rotateReconstructionState(applyFaceletMove(reference, move), rotations);
+  const mapped = candidates.find(candidate => applyFaceletMove(rotated, candidate) === target) || null;
+  moveCache.set(key, mapped);
+  return mapped;
 }
 
 export function orientReconstruction(crossColor, moves, states) {

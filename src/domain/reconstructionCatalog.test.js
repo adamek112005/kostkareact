@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchRecordedAlgorithm, catalogInterpretations } from './reconstructionCatalog.js';
+import { matchRecordedAlgorithm, catalogInterpretations, consensusRotations } from './reconstructionCatalog.js';
 import { buildReconstruction, createReplaySteps, groupStageMoves } from './reconstruction.js';
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 import { SPEEDCUBEDB_CASES } from './speedcubedbCases.js';
+
+test('records catalog rotations only when all matching variants agree', () => {
+  const moves = [{ m: 'R', t: 10 }];
+  const matches = matchRecordedAlgorithm(moves, 'x R');
+  assert.ok(matches.length);
+  assert.deepEqual(matches[0].map(group => group.label), ['x', 'R']);
+  assert.deepEqual(consensusRotations(matches, 3, 2, 1).map(group => [group.label, group.start, group.stageIndex]), [['x', 3, 2]]);
+  assert.deepEqual(consensusRotations([...matches, [{ start: 0, end: 1, label: 'R' }]], 3, 2, 1), []);
+});
+
+test('finds an inferred y rotation in an actual OLL catalog match', () => {
+  const raw = ['R', "U'", 'R2', "D'", 'L', "F'", "L'", 'D', 'R2', 'U', "R'"];
+  const moves = raw.map((m, i) => ({ m, t: i * 100 }));
+  const groups = catalogInterpretations(moves, [{ kind:'oll', caseId:1, start:0, end:moves.length }]);
+  assert.deepEqual(groups.rotations.map(rotation => [rotation.label, rotation.start, rotation.stageIndex]), [['y',0,0]]);
+});
 
 test('matches a wide turn and following moves in their catalog frame', () => {
   const moves = ['L', 'F', "L'", "U'"].map((m, i) => ({ m, t: i * 100 }));

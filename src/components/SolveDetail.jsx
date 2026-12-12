@@ -43,6 +43,6 @@ export default function SolveDetail({ solve, onClose, onUpdate, onDelete, onReus
     {solve.timingApproximate && <p className="data-unavailable">Some recovered moves have approximate timing; stage statistics may be less precise.</p>}
     <SolvePhaseCards solve={solve} />
     {error && <Notice role="alert" key={error}>{error}</Notice>}
-    {showReconstruction && <Modal title="Reconstruction" className="reconstruction-window" onClose={() => setShowReconstruction(false)}><Suspense fallback={<p>Loading reconstruction…</p>}><Reconstruction solve={solve} texture={texture} /></Suspense></Modal>}
+    {showReconstruction && <Modal title="Reconstruction" className="reconstruction-window" onClose={() => setShowReconstruction(false)}><Suspense fallback={<p>Loading reconstruction…</p>}><Reconstruction solve={solve} texture={texture} onUpdate={onUpdate} /></Suspense></Modal>}
   </section>;
 }
