@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { algorithmKey, prepareUsageStages, countUsage, advancedCaseKey } from './algorithmUsage.js';
+import { algorithmKey, prepareUsageStages, countUsage, advancedCaseKey, createAdvancedCaseCounter } from './algorithmUsage.js';
 import { ADVANCED_F2L_CASES, F2L_CASE_SETUPS, RECOMMENDED_ALGORITHMS } from './recommendedAlgorithms.js';
 import { SPEEDCUBEDB_CASES } from './speedcubedbCases.js';
 
@@ -88,4 +88,25 @@ test('SpeedCubeDB counters also require the target slot occupants to match', () 
   const stage = { set: 'F2L', caseId: 1, key: algorithmKey(item.algs[0], 'F2L'), advancedKeys: [], advancedSpecificKeys: [matchKey] };
   assert.equal(countUsage([stage], 'F2L', item)[0], 1);
   assert.equal(countUsage([{ ...stage, advancedSpecificKeys: [] }], 'F2L', item)[0], 0);
+});
+
+test('advanced case counters count positions once per stage independently of algorithm', () => {
+  const item = SPEEDCUBEDB_CASES.find(caseItem => caseItem.id === 'scdb-2');
+  const key = advancedCaseKey(item.setup, true);
+  const counter = createAdvancedCaseCounter([item]);
+  const stage = { set: 'F2L', advancedSpecificKeys: [key, key], key: null };
+  assert.equal(counter([stage, stage]).get(item.id), 2);
+  assert.equal(counter([{ ...stage, set: 'PLL' }]).size, 0);
+  assert.equal(counter([{ ...stage, advancedSpecificKeys: [] }]).size, 0);
+});
+
+test('advanced case counters use recorded F2L stages and ignore incomplete solves', () => {
+  const item = ADVANCED_F2L_CASES.find(caseItem => caseItem.id === 'advanced-Kf');
+  const alg = item.algs.find(isRecordedNotation);
+  const moves = `${alg} ${invert(alg)} ${invert(item.setup)}`.split(' ').map((m, i) => ({ m, t: i * 100 }));
+  const counter = createAdvancedCaseCounter([item]);
+  const recorded = { scramble: item.setup, moves };
+  assert.ok(counter(prepareUsageStages(recorded)).get(item.id) > 0);
+  assert.equal(counter(prepareUsageStages({ ...recorded, dnf: true })).size, 0);
+  assert.equal(counter(prepareUsageStages({ ...recorded, moves: [] })).size, 0);
 });

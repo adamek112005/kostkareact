@@ -115,8 +115,33 @@ export function prepareUsageStages(solve) {
     const set = stage.kind === 'slot' ? 'F2L' : stage.kind?.toUpperCase();
     if (!['OLL', 'PLL', 'F2L'].includes(set) || !stage.caseId || stage.caseId === 'skip' || stage.end <= stage.start) return [];
     const state = reconstruction.states[stage.start];
-    return [{ set, caseId: stage.caseId, key: recordedKey(reconstruction.moves.slice(stage.start, stage.end), set), advancedKeys: set === 'F2L' && stage.caseId === 'other' ? advancedKeys(state, stage.colors) : [], advancedSpecificKeys: set === 'F2L' ? advancedKeys(state, stage.colors, true) : [] }];
+    return [{ set, caseId: stage.caseId, key: recordedKey(reconstruction.moves.slice(stage.start, stage.end), set), advancedKeys: set === 'F2L' ? advancedKeys(state, stage.colors) : [], advancedSpecificKeys: set === 'F2L' ? advancedKeys(state, stage.colors, true) : [] }];
   });
+}
+
+// Count matching starting positions once per F2L stage, regardless of which
+// algorithm solved the case. Equivalent orientations may share a count.
+export function createAdvancedCaseCounter(items) {
+  const index = { basic: new Map(), specific: new Map() };
+  for (const item of items) {
+    const key = advancedCaseKey(item.setup, Boolean(item.speedcubedb));
+    if (!key) continue;
+    const map = item.speedcubedb ? index.specific : index.basic;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(item.id);
+  }
+  return stages => {
+    const counts = new Map();
+    for (const stage of stages || []) {
+      if (stage.set !== 'F2L') continue;
+      const matched = new Set();
+      for (const [keys, map] of [[stage.advancedKeys, index.basic], [stage.advancedSpecificKeys, index.specific]]) {
+        for (const key of keys || []) for (const id of map.get(key) || []) matched.add(id);
+      }
+      for (const id of matched) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    return counts;
+  };
 }
 
 export function createUsageMatcher(set, item) {
