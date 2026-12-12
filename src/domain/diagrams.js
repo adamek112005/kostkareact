@@ -299,17 +299,14 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
 
     const TOP_LAYER_STICKERS = new Set([0,1,2,3,4,5,6,7,8,9,10,11,18,19,20,36,37,38,45,46,47]);
     const CUBE_CORNERS = [[0,36,47],[2,45,11],[8,9,20],[6,18,38],[27,44,24],[29,26,15],[35,17,51],[33,53,42]];
+    const F2L_TARGET_SLOT = new Set([29,26,15,23,12]);
 
-    function renderF2lDiagramSvg(caseId, size = 64, suppliedCase = null) {
-      const caseObj = suppliedCase || F2L_CASES.find(c => c.id === caseId) || F2L_CASES[4];
-      // Advanced cases describe their starting position with a setup sequence.
-      // Inverting that sequence lets the existing inverse engine draw it locally.
+    function f2lCaseData(caseObj) {
       const source = caseObj.setup
         ? caseObj.setup.trim().split(/\s+/).reverse().map(move => move.endsWith('2') ? move : move.endsWith("'") ? move.slice(0, -1) : `${move}'`).join(' ')
         : caseObj.algs[0];
       const parsed = VERIFY_ENGINE.parseAlg(source);
       const f = parsed ? (VERIFY_ENGINE.applyInverseAndRecenter(parsed) || SOLVED_FACELETS) : SOLVED_FACELETS;
-
       const pairStickers = new Set();
       for (const corner of CUBE_CORNERS) {
         if (corner.map(i => f[i]).sort().join('') === 'DFR') {
@@ -323,31 +320,35 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
           break;
         }
       }
+      return { f, pairStickers };
+    }
 
+    // Keep the focus on the selected pair, with white on D, blue on F and red on R.
+    function getF2lCaseFacelets(caseObj) {
+      const { f, pairStickers } = f2lCaseData(caseObj);
+      const palette = { U: 'D', D: 'U', F: 'B', B: 'F', R: 'R', L: 'L' };
+      return Array.from({ length: 54 }, (_, idx) => {
+        // In advanced cases another piece can block the target slot; show its
+        // actual stickers as well as the pair so the case can be identified.
+        if (pairStickers.has(idx) || F2L_TARGET_SLOT.has(idx)) return palette[f[idx]];
+        if (TOP_LAYER_STICKERS.has(idx)) return '?';
+        return palette['URFDLB'[Math.floor(idx / 9)]];
+      }).join('');
+    }
+
+    function renderF2lDiagramSvg(caseId, size = 64, suppliedCase = null) {
+      const caseObj = suppliedCase || F2L_CASES.find(c => c.id === caseId) || F2L_CASES[4];
+      const { f, pairStickers } = f2lCaseData(caseObj);
       const advancedColors = { U: '#facc15', D: '#f8fafc', F: '#3b82f6', R: '#ef4444', B: '#22c55e', L: '#f97316' };
       const colors = caseObj.setup ? advancedColors : NET_COLORS;
-      const targetSlot = new Set([29, 26, 15, 23, 12]);
       const colorAt = idx => {
         if (pairStickers.has(idx)) return colors[f[idx]];
-        if (TOP_LAYER_STICKERS.has(idx) || (caseObj.setup && targetSlot.has(idx))) return '#334155';
+        if (caseObj.speedcubedb && F2L_TARGET_SLOT.has(idx)) return colors[f[idx]];
+        if (TOP_LAYER_STICKERS.has(idx) || (caseObj.setup && F2L_TARGET_SLOT.has(idx))) return '#334155';
         // Setup sequences may scramble unrelated slots: show the fixed face
         // colours instead, so the diagram focuses on the selected pair.
         return caseObj.setup ? colors['URFDLB'[Math.floor(idx / 9)]] : colors[f[idx]];
       };
-      if (caseObj.advanced) {
-        // A piece can be in a back or left slot. Show all six faces so it is
-        // not hidden behind the cube in the usual front-right projection.
-        const faces = [['U', 1, 0], ['L', 0, 1], ['F', 1, 1], ['R', 2, 1], ['B', 3, 1], ['D', 1, 2]];
-        const net = [`<svg width="${size}" height="${size}" viewBox="0 0 100 100" style="display:block;flex-shrink:0;"><title>Cube net: U above L F R B, D below F</title>`];
-        for (const [face, col, row] of faces) {
-          const base = 'URFDLB'.indexOf(face) * 9;
-          for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
-            net.push(`<rect x="${6 + col * 22 + c * 7}" y="${12 + row * 22 + r * 7}" width="7" height="7" fill="${colorAt(base + r * 3 + c)}" stroke="#0f172a" stroke-width="0.8"/>`);
-          }
-        }
-        net.push('</svg>');
-        return net.join('');
-      }
       const s = 40, dx = s * Math.cos(Math.PI / 6) / 3, dy = s * Math.sin(Math.PI / 6) / 3, dz = s / 3;
       const pt = (x, y) => `${x.toFixed(2)},${y.toFixed(2)}`;
       const poly = (pts, fill) => `<polygon points="${pts.join(' ')}" fill="${fill}" stroke="#0f172a" stroke-width="1.4" stroke-linejoin="round"/>`;
@@ -376,4 +377,4 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
       parts.push('</svg>');
       return parts.join('');
     }
-export { buildVisualCubeUrl, renderOllSvg, renderPllSvg, renderF2lDiagramSvg, VERIFY_ENGINE };
+export { buildVisualCubeUrl, renderOllSvg, renderPllSvg, renderF2lDiagramSvg, getF2lCaseFacelets, VERIFY_ENGINE };

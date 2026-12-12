@@ -40,7 +40,7 @@ export function buildReconstruction(solve) {
     if (!step.done) continue;
     const start = step.moveStart, end = step.moveEnd;
     if (!Number.isInteger(start) || !Number.isInteger(end) || start !== cursor || end < start || end > moves.length) { invalidRanges = true; break; }
-    stages.push({ label: step.kind === 'slot' ? `Pair ${pair}` : step.label, kind: step.kind, caseId: step.caseId, chip: step.chip, start, end });
+    stages.push({ label: step.kind === 'slot' ? `Pair ${pair}` : step.label, kind: step.kind, caseId: step.caseId, chip: step.chip, colors: step.colors, start, end });
     cursor = end;
   }
   if (invalidRanges) { stages.length = 0; cursor = 0; }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { VERIFY_ENGINE, renderF2lDiagramSvg } from '../src/domain/diagrams.js';
+import { VERIFY_ENGINE, getF2lCaseFacelets, renderF2lDiagramSvg } from '../src/domain/diagrams.js';
 import { classifyF2lPair, ollDigits, canonOll, pllPerm, canonPll } from '../src/domain/cubeEngine.js';
 import { OLL_CASES, PLL_CASES, F2L_CASES } from '../src/domain/algorithms.js';
 import { RECOMMENDED_ALGORITHMS as R, F2L_CASE_SETUPS as S, ADVANCED_F2L_CASES as A } from '../src/domain/recommendedAlgorithms.js';
+import { SPEEDCUBEDB_CASES as SCDB } from '../src/domain/speedcubedbCases.js';
 const inv=s=>VERIFY_ENGINE.applyInverseAndRecenter(VERIFY_ENGINE.parseAlg(s));
 const invert=s=>s.trim().split(/\s+/).reverse().map(t=>t.endsWith('2')?t:t.endsWith("'")?t.slice(0,-1):t+"'").join(' ');
 const forward=s=>inv(invert(s));
@@ -32,8 +33,18 @@ for(const [name,cases] of [['OLL',OLL_CASES],['PLL',PLL_CASES],['F2L',F2L_CASES]
 assert.equal(A.length,126);assert.equal(new Set(A.map(c=>c.id)).size,A.length);
 for(const item of A){
  assert.ok(item.algs.length>=1&&item.algs.length<=5,`${item.id}: choice count`);
- assert.equal((renderF2lDiagramSvg(item.id,90,item).match(/<rect /g)||[]).length,54,`${item.id}: six-face diagram`);
+ assert.equal((renderF2lDiagramSvg(item.id,90,item).match(/<polygon /g)||[]).length,27,`${item.id}: isometric diagram`);
+ assert.equal(getF2lCaseFacelets(item).length,54,`${item.id}: interactive cube`);
  const before=forward(item.setup);
  for(const alg of item.algs){const end=forward(item.setup+' '+alg);assert.ok(same(end,solved,pair)&&same(before,end,cross),`${item.id}: solve`);total++;}
 }
-console.log(`Verified ${total} algorithms across 57 OLL, 21 PLL, 41 F2L and 126 advanced cases.`);
+assert.equal(SCDB.length,54);
+assert.equal(new Set(SCDB.map(item=>item.name)).size,54);
+for (const item of SCDB) {
+ assert.ok(item.algs.length>=1&&item.algs.length<=5,`${item.id}: choice count`);
+ assert.equal(getF2lCaseFacelets(item).length,54,`${item.id}: interactive cube`);
+ const before=forward(item.setup);
+ const protectedSlots=[[27,44,24,21,41],[33,53,42,39,50],[35,17,51,14,48]].filter(slot=>same(before,solved,slot)).flat();
+ for(const alg of item.algs){const end=forward(item.setup+' '+alg);assert.ok(same(end,solved,pair)&&same(before,end,[...cross,...protectedSlots]),`${item.id}: solution`);total++;}
+}
+console.log(`Verified ${total} algorithms across 57 OLL, 21 PLL, 41 F2L and 180 advanced cases.`);
