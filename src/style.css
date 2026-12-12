@@ -97,6 +97,11 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .algorithm-list { padding: 0; list-style: none; }
 .algorithm-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 0; border-top: 1px solid #e2e8f0; }
 .algorithm-list code { overflow-wrap: anywhere; }
+.algorithm-list li > div { min-width: 0; display: grid; justify-items: start; gap: .35rem; }
+.algorithm-best { display: inline-block; border-radius: 999px; padding: .2rem .55rem; background: #eab308; color: #172033; font-size: .75rem; font-weight: 700; }
+.algorithm-source { font-size: .85rem; opacity: .8; }
+.advanced-f2l { margin-top: 1.5rem; }
+.advanced-f2l summary { cursor: pointer; font-size: 1.15rem; font-weight: 700; padding: .5rem 0; }
 .case-image-placeholder { width: 90px; height: 90px; display: grid; place-items: center; color: #64748b; }
 .timer-panel { text-align: center; } .scramble { font-family: monospace; font-weight: 700; font-size: 1.05rem; padding: .5rem; }
 .timer-controls { display: flex; justify-content: center; gap: .5rem; margin: .75rem; } .timer-controls select { margin-left: .5rem; }

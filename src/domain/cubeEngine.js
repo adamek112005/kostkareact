@@ -408,4 +408,4 @@ export function inferMissingMoves(startFacelets, targetFacelets, count) {
   }
   return search(startFacelets, 0);
 }
-export { SOLVED_FACELETS, applyFaceletMove, applyCubeRotation, analyzeSteps, extractSolveCases, computeMoveCount };
+export { SOLVED_FACELETS, applyFaceletMove, applyCubeRotation, analyzeSteps, extractSolveCases, computeMoveCount, classifyF2lPair, ollDigits, canonOll, pllPerm, canonPll };
