@@ -1,10 +1,18 @@
 import { normalizeFaceMove } from './faceMove.js';
 
-// Some cubes report a slice as opposite face turns 1 ms apart. This is an
+// Some cubes report a slice as opposite face turns a few milliseconds apart. This is an
 // interpretation, not a replacement for the recorded moves or cube state.
-export function inferSlicePair(first, second) {
+export const MAX_SIMULTANEOUS_MOVE_GAP_MS = 5;
+
+export function areMovesNearlySimultaneous(first, second) {
   if (!first || !second || first.approximate || second.approximate ||
-      !Number.isFinite(first.t) || !Number.isFinite(second.t) || second.t - first.t !== 1) return null;
+      !Number.isFinite(first.t) || !Number.isFinite(second.t)) return false;
+  const gap = second.t - first.t;
+  return gap >= 0 && gap <= MAX_SIMULTANEOUS_MOVE_GAP_MS;
+}
+
+export function inferSlicePair(first, second) {
+  if (!areMovesNearlySimultaneous(first, second)) return null;
   const a = normalizeFaceMove(first.m), b = normalizeFaceMove(second.m);
   if (!a || !b || !/^[URFDLB](?:2|')?$/.test(a) || !/^[URFDLB](?:2|')?$/.test(b)) return null;
   const faces = [a, b].sort((x, y) => x[0].localeCompare(y[0])).join(' ');

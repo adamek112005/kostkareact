@@ -5,12 +5,15 @@ import { groupStageMoves } from './reconstruction.js';
 import { createScrambleTracker, advanceScrambleTracker, describeScramble } from './scramble.js';
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 
-test('recognizes timed opposite-face pairs conservatively', () => {
+test('recognizes opposite-face pairs within five milliseconds conservatively', () => {
   for (const [a, b, result] of [["R'",'L','M'], ['R',"L'","M'"], ["U'",'D','E'], ['U',"D'","E'"], ['F',"B'",'S'], ["F'",'B',"S'"], ['R2','L2','M2']]) {
     const first = { m:a, t:100 }, second = { m:b, t:101 };
     assert.equal(inferSlicePair(first, second), result);
     assert.equal(inferSlicePair({ ...second, t:100 }, { ...first, t:101 }), result);
-    assert.equal(inferSlicePair(first, { ...second, t:102 }), null);
+    assert.equal(inferSlicePair(first, { ...second, t:100 }), result);
+    assert.equal(inferSlicePair(first, { ...second, t:105 }), result);
+    assert.equal(inferSlicePair(first, { ...second, t:106 }), null);
+    assert.equal(inferSlicePair(first, { ...second, t:99 }), null);
     assert.equal(inferSlicePair(first, { ...second, approximate:true }), null);
   }
   assert.equal(inferSlicePair({m:'R',t:1}, {m:'L',t:2}), null);

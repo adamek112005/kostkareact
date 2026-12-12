@@ -64,10 +64,11 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
       const original = step.edited ? [step.label] : step.physicalMoves || data.moves.slice(step.start, step.end).map(move => move.m);
       step.physicalMoves = original.map(move => step.edited ? move : remapMoveByRotations(move, rotations));
       if (step.physicalMoves.some(move => !move)) throw new Error('Could not orient a recorded move.');
-      if (!step.edited && !step.inferred && step.physicalMoves.length) {
+      if (!step.edited && step.physicalMoves.length) {
         const first = step.physicalMoves[0];
         const mappedLabel = step.physicalMoves.length === 2 && first === step.physicalMoves[1] && !first.endsWith('2') ? `${first[0]}2` : step.physicalMoves.length === 1 ? first : step.label;
-        if (mappedLabel !== step.label) { step.label = mappedLabel; step.inferred = true; step.source = 'orientation'; }
+        if (mappedLabel !== step.label && step.source === 'catalog') step.inferred = true;
+        else if (mappedLabel !== step.label && !step.inferred) { step.label = mappedLabel; step.inferred = true; step.source = 'orientation'; }
       }
       for (const move of step.physicalMoves) state = applyFaceletMove(state, move);
     }

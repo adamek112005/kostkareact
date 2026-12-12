@@ -4,6 +4,8 @@ import { matchRecordedAlgorithm, catalogInterpretations, consensusRotations } fr
 import { buildReconstruction, createReplaySteps, groupStageMoves } from './reconstruction.js';
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 import { SPEEDCUBEDB_CASES } from './speedcubedbCases.js';
+import { buildEditedTimeline } from './reconstructionEdits.js';
+import { rotateReconstructionState } from './reconstructionOrientation.js';
 
 test('records catalog rotations only when all matching variants agree', () => {
   const moves = [{ m: 'R', t: 10 }];
@@ -21,6 +23,18 @@ test('finds an inferred y rotation in an actual OLL catalog match', () => {
   assert.deepEqual(groups.rotations.map(rotation => [rotation.label, rotation.start, rotation.stageIndex]), [['y',0,0]]);
 });
 
+test('displays the agreed catalog notation while preserving recorded cube states', () => {
+  const raw = ['R', "U'", 'R2', "D'", 'L', "F'", "L'", 'D', 'R2', 'U', "R'"];
+  const invert = move => move.endsWith('2') ? move : move.endsWith("'") ? move.slice(0, -1) : `${move}'`;
+  const moves = raw.map((m, i) => ({ m, t: i * 100 }));
+  const result = buildReconstruction({ scramble: raw.slice().reverse().map(invert).join(' '), moves });
+  const catalogGroups = catalogInterpretations(result.moves, result.stages, { states: result.states });
+  const timeline = buildEditedTimeline(result, catalogGroups, {}, true);
+  assert.equal(timeline.steps.map(step => step.label).join(' '), "y R U' R2 D' r U' r' D R2 U R'");
+  assert.equal(timeline.steps.at(-1).after, rotateReconstructionState(result.states.at(-1), ['y']));
+  assert.deepEqual(moves.map(move => move.m), raw);
+});
+
 test('matches a wide turn and following moves in their catalog frame', () => {
   const moves = ['L', 'F', "L'", "U'"].map((m, i) => ({ m, t: i * 100 }));
   const matches = matchRecordedAlgorithm(moves, "r U r' U'");
@@ -30,14 +44,103 @@ test('matches a wide turn and following moves in their catalog frame', () => {
   assert.equal(matchRecordedAlgorithm(moves, "r U r' D").length, 0);
 });
 
-test('matches M/E/S pairs only with reliable 1 ms timestamps', () => {
+test('matches all wide turns as near-simultaneous face and slice events', () => {
+  const combinations = [
+    ['Rw', 'R', "M'"], ['Lw', 'L', 'M'], ['Uw', 'U', "E'"],
+    ['Dw', 'D', 'E'], ['Fw', 'F', 'S'], ['Bw', 'B', "S'"],
+  ];
+  const invert = move => move.endsWith("'") ? move.slice(0, -1) : `${move}'`;
+  for (const [wide, outer, middle] of combinations) {
+    for (const [algorithm, first, second] of [[wide, outer, middle], [`${wide}'`, invert(outer), invert(middle)], [`${wide}2`, `${outer[0]}2`, `${middle[0]}2`]]) {
+      for (const pair of [[first, second], [second, first]]) {
+        const events = pair.map((m, i) => ({ m, t: 100 + i * 5 }));
+        const matches = matchRecordedAlgorithm(events, algorithm);
+        assert.ok(matches.length, `${algorithm}: ${pair.join(' ')}`);
+        assert.equal(matches[0][0].end, 2);
+        assert.equal(matches[0][0].inferred, true);
+        assert.equal(matchRecordedAlgorithm([events[0], { ...events[1], t:106 }], algorithm).length, 0);
+        assert.equal(matchRecordedAlgorithm([events[0], { ...events[1], approximate:true }], algorithm).length, 0);
+        assert.equal(matchRecordedAlgorithm(events, algorithm, { allowTimedSlices:false }).length, 0);
+      }
+    }
+  }
+});
+
+test('matches a wide turn from the opposite face only in the context of a compatible algorithm', () => {
+  const events = [{ m:'L', t:0 }];
+  const matches = matchRecordedAlgorithm(events, 'Rw');
+  assert.ok(matches.some(match => match[0].label === 'r' && match[0].inferred));
+  assert.equal(matchRecordedAlgorithm(events, 'U').length, 0);
+});
+
+test('recognizes a wide catalog turn encoded as face plus slice and retains the raw sequence', () => {
+  const raw = ['R', "U'", 'R2', "D'", 'R', "M'", "U'", "R'", 'M', 'D', 'R2', 'U', "R'"];
+  const moves = raw.map((m, i) => ({ m, t: i === 5 || i === 8 ? (i - 1) * 100 + 1 : i * 100 }));
+  const groups = catalogInterpretations(moves, [{ kind:'oll', caseId:1, start:0, end:moves.length }]);
+  assert.equal(groups.matchedStages.has(0), true);
+  assert.equal(groups.get(4)?.label, 'r');
+  assert.deepEqual(groups.get(4)?.physicalMoves, ['R', "M'"]);
+  assert.equal(groups.get(7)?.label, "r'");
+  assert.deepEqual(groups.get(7)?.physicalMoves, ["R'", 'M']);
+  assert.deepEqual(moves.map(move => move.m), raw);
+});
+
+test('wide turn replay preserves both recorded physical turns and the final cube state', () => {
+  const raw = ['R', "U'", 'R2', "D'", 'R', "M'", "U'", "R'", 'M', 'D', 'R2', 'U', "R'"];
+  const moves = raw.map((m, i) => ({ m, t: i === 5 || i === 8 ? (i - 1) * 100 + 1 : i * 100 }));
+  const states = moves.reduce((all, move) => [...all, applyFaceletMove(all.at(-1), move.m)], [SOLVED_FACELETS]);
+  const stages = [{ kind:'oll', caseId:1, start:0, end:moves.length }];
+  const catalogGroups = catalogInterpretations(moves, stages);
+  const timeline = buildEditedTimeline({ moves, states, stages }, catalogGroups, {}, true);
+  const wide = timeline.steps.find(step => step.label === 'r');
+  assert.ok(wide);
+  assert.equal(wide.physicalMoves.length, 2);
+  assert.equal(wide.after, wide.physicalMoves.reduce(applyFaceletMove, wide.before));
+  const inferredRotations = timeline.steps.filter(step => step.rotation).map(step => step.label);
+  assert.equal(timeline.steps.at(-1).after, rotateReconstructionState(states.at(-1), inferredRotations));
+  assert.deepEqual(moves.map(move => move.m), raw);
+});
+
+test('matches M/E/S pairs only with reliable timestamps within five milliseconds', () => {
   for (const [algorithm, first, second] of [['M', "R'", 'L'], ["E'", "U'", 'D'], ['S', 'F', "B'"]]) {
     const moves = [{ m: first, t: 10 }, { m: second, t: 11 }];
     assert.ok(matchRecordedAlgorithm(moves, algorithm).length, algorithm);
-    assert.equal(matchRecordedAlgorithm([{ ...moves[0] }, { ...moves[1], t: 12 }], algorithm).length, 0);
+    assert.ok(matchRecordedAlgorithm([moves[0], { ...moves[1], t: 15 }], algorithm).length);
+    assert.equal(matchRecordedAlgorithm([moves[0], { ...moves[1], t: 16 }], algorithm).length, 0);
     assert.equal(matchRecordedAlgorithm(moves, algorithm, { allowTimedSlices: false }).length, 0);
     assert.equal(matchRecordedAlgorithm([moves[0], { ...moves[1], approximate: true }], algorithm).length, 0);
   }
+});
+
+test('ignores boundary U moves while preserving internal U and original indexes', () => {
+  const moves = ['U2','R','U',"R'","U'"].map((m, i) => ({ m, t: i * 100 }));
+  const matches = matchRecordedAlgorithm(moves, "U R U R' U2", { ignoreBoundaryU: true });
+  assert.ok(matches.length);
+  assert.deepEqual(matches[0].map(group => [group.label, group.start, group.end]), [['R',1,2],['U',2,3],["R'",3,4]]);
+  assert.equal(matchRecordedAlgorithm(['R',"U'","R'"].map((m, i) => ({ m, t: i * 100 })), "R U R'", { ignoreBoundaryU:true }).length, 0);
+  assert.equal(matchRecordedAlgorithm([{m:'U',t:0}], 'U', {ignoreBoundaryU:true}).length, 0);
+});
+
+test('does not discard a boundary U that is part of an E turn', () => {
+  const moves = [{ m:"U'", t:100 }, { m:'D', t:101 }];
+  const matches = matchRecordedAlgorithm(moves, "E'", { ignoreBoundaryU:true });
+  assert.ok(matches.some(match => match[0].start === 0 && match[0].end === 2));
+  const reverse = [{ m:'D', t:100 }, { m:"U'", t:101 }];
+  assert.ok(matchRecordedAlgorithm(reverse, "E'", { ignoreBoundaryU:true }).some(match => match[0].start === 0 && match[0].end === 2));
+});
+
+test('finds a PLL H algorithm with extra U turns without dropping them from replay', () => {
+  const core = ['R2','L2','D','R2','L2','U2','R2','L2','D','R2','L2'];
+  const raw = ['U', ...core, "U'"];
+  const moves = raw.map((m, i) => ({ m, t: i === 1 || i === 4 || i === 7 || i === 10 ? i * 100 : i === 2 || i === 5 || i === 8 || i === 11 ? (i - 1) * 100 + 1 : i * 100 }));
+  const stages = [{ kind:'pll', caseId:'H', start:0, end:moves.length }];
+  const catalogGroups = catalogInterpretations(moves, stages);
+  assert.equal(catalogGroups.matchedStages.has(0), true);
+  const steps = createReplaySteps(moves, stages, { catalogGroups });
+  assert.equal(steps[0].label, 'U');
+  assert.equal(steps.at(-1).label, "U'");
+  assert.ok(steps.some(step => step.label === 'M2' && step.inferred));
+  assert.deepEqual(steps.flatMap(step => Array.from({ length: step.end - step.start }, (_, i) => step.start + i)), moves.map((_, i) => i));
 });
 
 test('uses the actual PLL H catalog and preserves recorded move positions and states', () => {
@@ -53,7 +156,9 @@ test('uses the actual PLL H catalog and preserves recorded move positions and st
   let replayed = SOLVED_FACELETS;
   for (const step of steps) for (const move of step.physicalMoves || moves.slice(step.start, step.end).map(item => item.m)) replayed = applyFaceletMove(replayed, move);
   assert.equal(replayed, state);
-  assert.equal(catalogInterpretations(moves, [{ ...stages[0], caseId: 'unknown' }]).size, 0);
+  const unknown = catalogInterpretations(moves, [{ ...stages[0], caseId: 'unknown' }]);
+  assert.equal(unknown.size, 0);
+  assert.equal(unknown.matchedStages.size, 0);
 });
 
 test('a catalog match can prevent the timing-only heuristic from overriding it', () => {
