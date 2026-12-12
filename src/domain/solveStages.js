@@ -2,7 +2,7 @@ import { analyzeSteps, applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js
 import { combineLastLayerSteps } from './stepStats.js';
 import { normalizeAnalysisTimes } from './solveAnalysis.js';
 
-const movePattern = /^[URFDLBMES](?:2|')?$/;
+const movePattern = /^[URFDLBurfdlbMES](?:2|')?$/;
 
 // Imported files without timestamps cannot provide reliable stage durations.
 export function getSolveStages(solve) {

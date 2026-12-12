@@ -1,7 +1,7 @@
 import { applyCubeRotation, applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 
 const crossFaces = { white: 'U', yellow: 'D', green: 'F', blue: 'B', red: 'R', orange: 'L' };
-const candidates = ['', "'", '2'].flatMap(suffix => [...'URFDLBMES'].map(face => face + suffix));
+const candidates = ['', "'", '2'].flatMap(suffix => [...'URFDLBMESurfdlb'].map(face => face + suffix));
 // Unique labels also distinguish the centres moved by M, E and S.
 const reference = Array.from({ length: 54 }, (_, index) => String.fromCharCode(0x100 + index)).join('');
 

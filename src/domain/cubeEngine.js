@@ -2,7 +2,7 @@ import { F2L_CASES } from './algorithms.js';
 import { normalizeFaceMove } from './faceMove.js';
 const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
     const FACE_PERMS = (() => {
-      const faces = ['U', 'R', 'F', 'D', 'L', 'B', 'M', 'E', 'S', 'x', 'y', 'z'];
+      const faces = ['U', 'R', 'F', 'D', 'L', 'B', 'M', 'E', 'S', 'x', 'y', 'z', 'u', 'r', 'f', 'd', 'l', 'b'];
       const stickers = [];
       for (const f of faces.slice(0, 6)) {
         for (let k = 0; k < 9; k++) {
@@ -34,7 +34,10 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
         S: ([x, y, z]) => [y, -x, z],
         x: ([x, y, z]) => [x, z, -y],
         y: ([x, y, z]) => [-z, y, x],
-        z: ([x, y, z]) => [y, -x, z]
+        z: ([x, y, z]) => [y, -x, z],
+        u: ([x, y, z]) => [-z, y, x], d: ([x, y, z]) => [z, y, -x],
+        r: ([x, y, z]) => [x, z, -y], l: ([x, y, z]) => [x, -z, y],
+        f: ([x, y, z]) => [y, -x, z], b: ([x, y, z]) => [-y, x, z]
       };
       const inLayer = {
         U: ([x, y, z]) => y === 1,
@@ -48,7 +51,10 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
         S: ([x, y, z]) => z === 0,
         x: () => true,
         y: () => true,
-        z: () => true
+        z: () => true,
+        u: ([, y]) => y >= 0, d: ([, y]) => y <= 0,
+        r: ([x]) => x >= 0, l: ([x]) => x <= 0,
+        f: ([, , z]) => z >= 0, b: ([, , z]) => z <= 0
       };
 
       const perms = {};
@@ -261,7 +267,7 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
     }
 
     function analyzeSteps(solve) {
-      const isFace = m => /^[URFDLBMES](?:2|')?$/.test(m);
+      const isFace = m => /^[URFDLBurfdlbMES](?:2|')?$/.test(m);
       let f = SOLVED_FACELETS;
       for (const t of (solve.scramble || '').trim().split(/\s+/)) if (isFace(t)) f = applyFaceletMove(f, t);
       const mv = (solve.moves || []).filter(x => isFace(x.m));

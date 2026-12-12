@@ -34,7 +34,11 @@ assert.equal(A.length,126);assert.equal(new Set(A.map(c=>c.id)).size,A.length);
 for(const item of A){
  assert.ok(item.algs.length>=1&&item.algs.length<=5,`${item.id}: choice count`);
  assert.equal((renderF2lDiagramSvg(item.id,90,item).match(/<polygon /g)||[]).length,27,`${item.id}: isometric diagram`);
- assert.equal(getF2lCaseFacelets(item).length,54,`${item.id}: interactive cube`);
+ const visible=getF2lCaseFacelets(item), real=forward(item.setup), palette={U:'D',D:'U',F:'B',B:'F',R:'R',L:'L'};
+ assert.equal(visible.length,54,`${item.id}: interactive cube`);
+ assert.ok([...visible].every((color,index)=>color==='?'||color===palette[real[index]]),`${item.id}: stickers match the real case`);
+ assert.match(visible,/^[?UBR]+$/,`${item.id}: only white, blue and red`);
+ assert.ok(!renderF2lDiagramSvg(item.id,90,item).includes('#facc15'),`${item.id}: no yellow in the list`);
  const before=forward(item.setup);
  for(const alg of item.algs){const end=forward(item.setup+' '+alg);assert.ok(same(end,solved,pair)&&same(before,end,cross),`${item.id}: solve`);total++;}
 }
@@ -42,7 +46,11 @@ assert.equal(SCDB.length,54);
 assert.equal(new Set(SCDB.map(item=>item.name)).size,54);
 for (const item of SCDB) {
  assert.ok(item.algs.length>=1&&item.algs.length<=5,`${item.id}: choice count`);
- assert.equal(getF2lCaseFacelets(item).length,54,`${item.id}: interactive cube`);
+ const visible=getF2lCaseFacelets(item),real=forward(item.setup),palette={U:'D',D:'U',F:'B',B:'F',R:'R',L:'L'};
+ assert.equal(visible.length,54,`${item.id}: interactive cube`);
+ assert.ok([...visible].every((color,index)=>color==='?'||color===palette[real[index]]),`${item.id}: stickers match the real case`);
+ assert.match(visible,/^[?UBR]+$/,`${item.id}: only white, blue and red`);
+ assert.ok(!renderF2lDiagramSvg(item.id,90,item).includes('#facc15'),`${item.id}: no yellow in the list`);
  const before=forward(item.setup);
  const protectedSlots=[[27,44,24,21,41],[33,53,42,39,50],[35,17,51,14,48]].filter(slot=>same(before,solved,slot)).flat();
  for(const alg of item.algs){const end=forward(item.setup+' '+alg);assert.ok(same(end,solved,pair)&&same(before,end,[...cross,...protectedSlots]),`${item.id}: solution`);total++;}

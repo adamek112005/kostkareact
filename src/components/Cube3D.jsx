@@ -3,7 +3,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 const colors = { U: '#f8fafc', R: '#ef4444', F: '#22c55e', D: '#facc15', L: '#f97316', B: '#3b82f6' };
 const faces = 'URFDLB';
 const orientations = { U: 'rotateX(90deg)', R: 'rotateY(90deg)', F: '', D: 'rotateX(-90deg)', L: 'rotateY(-90deg)', B: 'rotateY(180deg)' };
-const turns = { U: ['Y', 1, -1], D: ['Y', -1, 1], R: ['X', 1, 1], L: ['X', -1, -1], F: ['Z', 1, 1], B: ['Z', -1, -1], M: ['X', 0, -1], E: ['Y', 0, 1], S: ['Z', 0, 1] };
+const turns = { U: ['Y', 1, -1], D: ['Y', -1, 1], R: ['X', 1, 1], L: ['X', -1, -1], F: ['Z', 1, 1], B: ['Z', -1, -1], M: ['X', 0, -1], E: ['Y', 0, 1], S: ['Z', 0, 1], u: ['Y', 1, -1, true], d: ['Y', -1, 1, true], r: ['X', 1, 1, true], l: ['X', -1, -1, true], f: ['Z', 1, 1, true], b: ['Z', -1, -1, true] };
+
+function isMoving(turn, x, y, z) {
+  if (!turn) return false;
+  const coordinate = ({ X: x, Y: y, Z: z })[turn.axis];
+  return turn.layers ? turn.layers.includes(coordinate) : turn.wide ? coordinate * turn.layer >= 0 : coordinate === turn.layer;
+}
 
 function position(face, index) {
   const row = Math.floor(index / 3), col = index % 3;
@@ -36,10 +42,12 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
       const event = state.queue.shift();
       if (!event) { state.busy = false; setDisplay({ facelets: latest.current, turn: null, angle: 0 }); return; }
       state.busy = true;
-      const [axis, layer, direction] = turns[event.move[0]];
-      const amount = event.move.endsWith('2') ? 2 : event.move.endsWith("'") ? -1 : 1;
+      const physicalMove = event.physicalMoves?.[0] || event.move;
+      const [axis, layer, direction, wide] = turns[physicalMove[0]];
+      const amount = physicalMove.endsWith('2') ? 2 : physicalMove.endsWith("'") ? -1 : 1;
       const duration = replaySettings.current.replay ? replaySettings.current.replayDuration : Math.max(16, 55 - state.queue.length * 10);
-      const turn = { axis, layer, duration, angle: direction * amount * 90, after: event.after, id: ++state.sequence };
+      const layers = event.physicalMoves?.length === 2 ? event.physicalMoves.map(move => turns[move[0]][1]) : null;
+      const turn = { axis, layer, layers, wide, duration, angle: direction * amount * 90, after: event.after, id: ++state.sequence };
       setDisplay({ facelets: event.before, turn });
     }
     state.playNext = playNext;
@@ -83,7 +91,7 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
   // Solid cubies hide the empty interior while a layer is turning.
   for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
     const turn = display.turn;
-    const moving = turn && ({ X: x, Y: y, Z: z })[turn.axis] === turn.layer;
+    const moving = isMoving(turn, x, y, z);
     groups[moving ? 1 : 0].push(<div key={`cubie-${x}-${y}-${z}`} className="cube3d-cubie" style={{ transform: `translate3d(${x * 40}px, ${-y * 40}px, ${z * 40}px)` }}>
       {[...faces].map(face => <span key={face} style={{ transform: `${orientations[face]} translateZ(19px)` }} />)}
     </div>);
@@ -91,7 +99,7 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
   for (const [faceIndex, face] of [...faces].entries()) for (let index = 0; index < 9; index++) {
     const [x, y, z] = position(face, index);
     const turn = display.turn;
-    const moving = turn && ({ X: x, Y: y, Z: z })[turn.axis] === turn.layer;
+    const moving = isMoving(turn, x, y, z);
     groups[moving ? 1 : 0].push(<span key={`${face}${index}`} className="cube3d-sticker" style={{ backgroundColor: colors[display.facelets[faceIndex * 9 + index]] || '#334155', transform: `translate3d(${x * 40}px, ${-y * 40}px, ${z * 40}px) ${orientations[face]} translateZ(20px)` }} />);
   }
   const turn = display.turn;

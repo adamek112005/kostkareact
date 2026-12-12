@@ -1,6 +1,6 @@
 import { analyzeSteps } from './cubeEngine.js';
 
-const movePattern = /^[URFDLBMES](?:2|')?$/;
+const movePattern = /^[URFDLBurfdlbMES](?:2|')?$/;
 
 export function savedSolveMs(solve) {
   if (Number.isFinite(solve?.ms) && solve.ms > 0) return solve.ms;

@@ -2,8 +2,9 @@ import { analyzeSteps, applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js
 import { combineLastLayerSteps } from './stepStats.js';
 import { normalizeFaceMove } from './faceMove.js';
 import { orientReconstruction } from './reconstructionOrientation.js';
+import { inferSlicePair } from './sliceInference.js';
 
-const tokenPattern = /^([URFDLBMES](?:[123]'?|')?)(?:@(\d+(?:\.\d+)?))?$/i;
+const tokenPattern = /^((?:[URFDLB]w|[URFDLBurfdlbMESmes])(?:[123]'?|')?)(?:@(\d+(?:\.\d+)?))?$/;
 function parseToken(item) {
   const text = typeof item === 'string' ? item.trim() : typeof item?.m === 'string' ? item.m.trim() : '';
   const match = text.match(tokenPattern);
@@ -79,21 +80,22 @@ export function reconstructionTimeLabel(solve, moves, index) {
 }
 
 // Group pairs only within one stage; the underlying move positions stay unchanged.
-export function groupStageMoves(moves, start, end) {
+export function groupStageMoves(moves, start, end, { inferSlices = false } = {}) {
   const groups = [];
   for (let index = start; index < end;) {
     const first = moves[index];
+    const slice = inferSlices && index + 1 < end ? inferSlicePair(first, moves[index + 1]) : null;
     const double = !first.m.endsWith('2') && index + 1 < end && moves[index + 1].m === first.m;
-    const next = index + (double ? 2 : 1);
+    const next = index + (slice || double ? 2 : 1);
     const approximate = moves.slice(index, next).some((move, offset) => move.approximate || move.t === null || (index + offset > 0 && moves[index + offset - 1].t === null));
-    groups.push({ label: double ? `${first.m[0]}2` : first.m, start: index, end: next, approximate });
+    groups.push({ label: slice || (double ? `${first.m[0]}2` : first.m), start: index, end: next, approximate, ...(slice ? { inferred: true, physicalMoves: [first.m, moves[index + 1].m] } : {}) });
     index = next;
   }
   return groups;
 }
 
-export function createReplaySteps(moves, stages) {
-  return stages.flatMap(stage => groupStageMoves(moves, stage.start, stage.end));
+export function createReplaySteps(moves, stages, options) {
+  return stages.flatMap(stage => groupStageMoves(moves, stage.start, stage.end, options));
 }
 
 export function replayStepInterval(moves, steps, index, mode, speed) {

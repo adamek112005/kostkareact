@@ -300,6 +300,7 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
     const TOP_LAYER_STICKERS = new Set([0,1,2,3,4,5,6,7,8,9,10,11,18,19,20,36,37,38,45,46,47]);
     const CUBE_CORNERS = [[0,36,47],[2,45,11],[8,9,20],[6,18,38],[27,44,24],[29,26,15],[35,17,51],[33,53,42]];
     const F2L_TARGET_SLOT = new Set([29,26,15,23,12]);
+    const F2L_VISIBLE_COLORS = new Set(['D', 'F', 'R']);
 
     function f2lCaseData(caseObj) {
       const source = caseObj.setup
@@ -323,17 +324,21 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
       return { f, pairStickers };
     }
 
+    function f2lVisibleSticker(caseObj, f, pairStickers, idx) {
+      const actual = f[idx];
+      if (!F2L_VISIBLE_COLORS.has(actual)) return null;
+      if (pairStickers.has(idx) || (caseObj.speedcubedb && F2L_TARGET_SLOT.has(idx))) return actual;
+      if (TOP_LAYER_STICKERS.has(idx) || (caseObj.setup && F2L_TARGET_SLOT.has(idx))) return null;
+      // Only show stickers actually present in their home position. Never
+      // paint a scrambled sticker with a fabricated face colour.
+      return actual === 'URFDLB'[Math.floor(idx / 9)] ? actual : null;
+    }
+
     // Keep the focus on the selected pair, with white on D, blue on F and red on R.
     function getF2lCaseFacelets(caseObj) {
       const { f, pairStickers } = f2lCaseData(caseObj);
       const palette = { U: 'D', D: 'U', F: 'B', B: 'F', R: 'R', L: 'L' };
-      return Array.from({ length: 54 }, (_, idx) => {
-        // In advanced cases another piece can block the target slot; show its
-        // actual stickers as well as the pair so the case can be identified.
-        if (pairStickers.has(idx) || F2L_TARGET_SLOT.has(idx)) return palette[f[idx]];
-        if (TOP_LAYER_STICKERS.has(idx)) return '?';
-        return palette['URFDLB'[Math.floor(idx / 9)]];
-      }).join('');
+      return Array.from({ length: 54 }, (_, idx) => palette[f2lVisibleSticker(caseObj, f, pairStickers, idx)] || '?').join('');
     }
 
     function renderF2lDiagramSvg(caseId, size = 64, suppliedCase = null) {
@@ -342,12 +347,13 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
       const advancedColors = { U: '#facc15', D: '#f8fafc', F: '#3b82f6', R: '#ef4444', B: '#22c55e', L: '#f97316' };
       const colors = caseObj.setup ? advancedColors : NET_COLORS;
       const colorAt = idx => {
-        if (pairStickers.has(idx)) return colors[f[idx]];
-        if (caseObj.speedcubedb && F2L_TARGET_SLOT.has(idx)) return colors[f[idx]];
-        if (TOP_LAYER_STICKERS.has(idx) || (caseObj.setup && F2L_TARGET_SLOT.has(idx))) return '#334155';
-        // Setup sequences may scramble unrelated slots: show the fixed face
-        // colours instead, so the diagram focuses on the selected pair.
-        return caseObj.setup ? colors['URFDLB'[Math.floor(idx / 9)]] : colors[f[idx]];
+        if (!caseObj.advanced) {
+          if (pairStickers.has(idx)) return colors[f[idx]];
+          if (TOP_LAYER_STICKERS.has(idx) || (caseObj.setup && F2L_TARGET_SLOT.has(idx))) return '#334155';
+          return caseObj.setup ? colors['URFDLB'[Math.floor(idx / 9)]] : colors[f[idx]];
+        }
+        const sticker = f2lVisibleSticker(caseObj, f, pairStickers, idx);
+        return sticker ? colors[sticker] : '#334155';
       };
       const s = 40, dx = s * Math.cos(Math.PI / 6) / 3, dy = s * Math.sin(Math.PI / 6) / 3, dz = s / 3;
       const pt = (x, y) => `${x.toFixed(2)},${y.toFixed(2)}`;

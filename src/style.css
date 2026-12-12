@@ -103,7 +103,9 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: .5rem;
 .algorithm-count-note { font-size: .85rem; opacity: .8; }
 .advanced-f2l { margin-top: 1.5rem; }
 .advanced-f2l summary { cursor: pointer; font-size: 1.15rem; font-weight: 700; padding: .5rem 0; }
-.advanced-f2l-button { margin-top: 1.5rem; }
+.f2l-tabs { display: flex; gap: .5rem; margin: .75rem 0 1rem; }
+.f2l-tabs button { flex: 1; min-width: 0; }
+.f2l-tabs button[aria-selected="true"] { background: var(--accent); color: var(--page-bg); border-color: var(--accent); font-weight: 700; }
 .advanced-case-preview { text-align: center; }
 .advanced-case-preview .cube3d-stage { height: 210px; }
 .advanced-case-preview p { margin: 0 0 .75rem; color: var(--subtle); font-size: .85rem; }

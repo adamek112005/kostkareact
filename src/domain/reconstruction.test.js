@@ -81,7 +81,7 @@ test('shows current and total time, penalties, DNF and unavailable timing', () =
 
 test('orients all cross colors on the bottom and preserves every face and slice turn', () => {
   const faces = { white: 'U', yellow: 'D', green: 'F', blue: 'B', red: 'R', orange: 'L' };
-  const moves = [...'URFDLBMES'].flatMap(face => ['', "'", '2'].map(suffix => ({ m: face + suffix, t: 123 })));
+  const moves = [...'URFDLBMESurfdlb'].flatMap(face => ['', "'", '2'].map(suffix => ({ m: face + suffix, t: 123 })));
   const states = [SOLVED_FACELETS];
   for (const move of moves) states.push(applyFaceletMove(states.at(-1), move.m));
   for (const [color, face] of Object.entries(faces)) {

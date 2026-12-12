@@ -6,6 +6,7 @@ export function scrambleState(scramble) {
 }
 
 const AXES = [['U', 'D', 'E'], ['R', 'L', 'M'], ['F', 'B', 'S']];
+const WIDE_PARTS = { r: [['R', 1], ['M', 3]], l: [['L', 1], ['M', 1]], u: [['U', 1], ['E', 3]], d: [['D', 1], ['E', 1]], f: [['F', 1], ['S', 1]], b: [['B', 1], ['S', 3]] };
 const parse = token => ({ face: token[0], turns: token.endsWith('2') ? 2 : token.endsWith("'") ? 3 : 1 });
 const groupFor = axis => ({ axis, turns: Object.fromEntries(AXES[axis].map(face => [face, 0])) });
 const sameGroup = (a, b) => a && b && a.axis === b.axis && AXES[a.axis].every(face => a.turns[face] === b.turns[face]);
@@ -32,12 +33,13 @@ export function createScrambleTracker(scramble) {
 
 export function advanceScrambleTracker(tracker, move, facelets) {
   const { face, turns } = parse(move);
-  const axis = AXES.findIndex(faces => faces.includes(face));
+  const parts = WIDE_PARTS[face] || [[face, 1]];
+  const axis = AXES.findIndex(faces => faces.includes(parts[0][0]));
   if (axis < 0) return tracker;
   const performed = tracker.performed.map(group => ({ ...group, turns: { ...group.turns } }));
   if (!performed.length || performed.at(-1).axis !== axis) performed.push(groupFor(axis));
   const group = performed.at(-1);
-  group.turns[face] = (group.turns[face] + turns) % 4;
+  for (const [part, direction] of parts) group.turns[part] = (group.turns[part] + direction * turns) % 4;
   if (AXES[axis].every(name => group.turns[name] === 0)) performed.pop();
   for (let i = tracker.prefixes.length - 1; i >= 0; i--) {
     if (facelets === tracker.prefixes[i]) return { ...tracker, performed: tracker.groups.slice(0, i).map(item => ({ ...item, turns: { ...item.turns } })) };

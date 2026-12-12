@@ -16,7 +16,8 @@ function stageCase(stage) {
 
 export default function Reconstruction({ solve, texture = 'cubert' }) {
   const data = useMemo(() => buildReconstruction(solve), [solve]);
-  const steps = useMemo(() => createReplaySteps(data.moves, data.stages), [data]);
+  const inferSlices = !data.partialTiming;
+  const steps = useMemo(() => createReplaySteps(data.moves, data.stages, { inferSlices }), [data, inferSlices]);
   const stepByStart = useMemo(() => new Map(steps.map((step, position) => [step.start, position])), [steps]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -60,7 +61,7 @@ export default function Reconstruction({ solve, texture = 'cubert' }) {
       if (currentGeneration !== generation.current || !subscriber.current) return;
       inFlight.current = true;
       const step = steps[index];
-      subscriber.current({ move: step.label, before: data.states[step.start], after: data.states[step.end] });
+      subscriber.current({ move: step.label, physicalMoves: step.physicalMoves, before: data.states[step.start], after: data.states[step.end] });
     }, Math.max(0, interval - animationTime));
     return () => clearTimeout(timeout);
   }, [playing, cubeReady, index, mode, speed, data, steps]);
@@ -96,11 +97,12 @@ export default function Reconstruction({ solve, texture = 'cubert' }) {
       <p className="reconstruction-position" aria-live="polite">Move {index} / {steps.length} · Time {reconstructionTimeLabel(solve, data.moves, rawIndex)}</p>
       <div className="reconstruction-settings"><label>Timing <select value={mode} onChange={event => { if (playing) seek(index); setMode(event.target.value); }}><option value="original" disabled={!data.hasTiming}>Original timing</option><option value="even">Even speed</option></select></label><label>Speed <select value={speed} onChange={event => { if (playing) seek(index); setSpeed(Number(event.target.value)); }}><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label></div>
       <p className="reconstruction-caption">Drag the cube to rotate the view. Stage boundaries and cases are an automatic CFOP interpretation.{data.orientation.length > 0 && ' The initial rotation is inferred; it was not recorded.'}</p>
+      {steps.some(step => step.inferred) && <p className="reconstruction-caption">~M/E/S are inferred from opposite face turns 1 ms apart; the original moves remain saved.</p>}
       <div className="reconstruction-stages" ref={stageList} aria-label="Reconstruction stages">{data.stages.map((stage, stageIndex) => <div className="reconstruction-stage" key={`${stage.label}-${stageIndex}`}>
         <button className="reconstruction-stage-name" onClick={() => seek(steps.filter(step => step.end <= stage.start).length)}>{stage.label}{stageCase(stage) && <small>{stageCase(stage)}</small>}</button>
         <div className="reconstruction-moves">
           {stage.kind === 'cross' && data.orientation.map(rotation => <button key={rotation} className="reconstruction-orientation" onClick={() => seek(0)} title="Inferred setup rotation, already applied to the starting position" aria-label={`${rotation}, inferred starting orientation`}>{rotation}</button>)}
-          {stage.start === stage.end ? <span className="reconstruction-skip">Skip</span> : groupStageMoves(data.moves, stage.start, stage.end).map(group => { const stepNumber = stepByStart.get(group.start); const current = index === stepNumber + 1; return <button key={group.start} className={current ? 'is-current' : ''} aria-label={`${group.label}, move ${stepNumber + 1}${group.approximate ? ', approximate timing' : ''}`} title={group.approximate ? 'Timing unavailable or approximate' : undefined} aria-current={current ? 'step' : undefined} onClick={() => seek(stepNumber + 1)}>{group.label}{group.approximate && <sup>~</sup>}</button>; })}
+          {stage.start === stage.end ? <span className="reconstruction-skip">Skip</span> : groupStageMoves(data.moves, stage.start, stage.end, { inferSlices }).map(group => { const stepNumber = stepByStart.get(group.start); const current = index === stepNumber + 1; return <button key={group.start} className={current ? 'is-current' : ''} aria-label={`${group.label}, move ${stepNumber + 1}${group.inferred ? ', inferred slice' : group.approximate ? ', approximate timing' : ''}`} title={group.inferred ? 'Inferred from opposite face turns 1 ms apart' : group.approximate ? 'Timing unavailable or approximate' : undefined} aria-current={current ? 'step' : undefined} onClick={() => seek(stepNumber + 1)}>{group.label}{(group.approximate || group.inferred) && <sup>~</sup>}</button>; })}
         </div>
       </div>)}</div>
     </>}

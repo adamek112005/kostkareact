@@ -69,7 +69,7 @@ export function algorithmKey(algorithm, set) {
 
 function recordedKey(moves, set) {
   const normalized = moves.map(move => normalizeFaceMove(move.m));
-  return sequenceKey(normalized, set);
+  return normalized.every(Boolean) ? algorithmKey(normalized.join(' '), set) : null;
 }
 
 function caseKey(state, includeSlot = false) {
