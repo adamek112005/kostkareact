@@ -9,8 +9,9 @@ import { calibrateSolveMoves } from '../domain/calibrateSolveMoves.js';
 import { createCubeDiagnostics } from '../domain/cubeDiagnostics.js';
 import { normalizeCubeEventMove } from '../domain/cubeEventMove.js';
 import { scheduleFaceletsRefresh } from '../domain/faceletsRefresh.js';
+import { isValidCubeSnapshot } from '../domain/cubeSnapshot.js';
 
-export function useGanTimer(onSolve, connectCube = connectGan) {
+export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleFn = generateScramble) {
   const [view, setView] = useState({ status: 'disconnected', battery: null, facelets: SOLVED_FACELETS, phase: 'idle', elapsed: 0, scramble: '', message: '' });
   const current = useRef({ connection: null, facelets: SOLVED_FACELETS, phase: 'idle', moves: [], scramble: '', target: null, start: 0, serials: [], lastSerial: null, lastMoveAt: 0, history: [], index: -1 });
   const connectAttempt = useRef(0);
@@ -30,6 +31,7 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
 
   const chooseScramble = useCallback(scramble => {
     const s = current.current;
+    if (s.connection && s.facelets !== SOLVED_FACELETS) s.needsReset = true;
     s.scramble = scramble; s.target = scrambleState(scramble); s.tracker = createScrambleTracker(scramble); s.phase = 'scrambling'; s.moves = []; s.generating = false; s.timingApproximate = false;
     setView(v => ({ ...v, scramble, scrambleProgress: describeScramble(s.tracker), phase: 'scrambling', generating: false, message: s.needsReset ? 'Solve the cube and press Reset after reconnecting before using it again.' : '' }));
     if (s.needsReset && s.connection) void s.connection.send('REQUEST_FACELETS', { reason: 'scramble_sync' }).catch(() => {});
@@ -38,9 +40,9 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
     const s = current.current;
     if (s.index + 1 < s.history.length) { s.index++; chooseScramble(s.history[s.index]); return; }
     s.generating = true; setView(v => ({ ...v, generating: true }));
-    const scramble = await generateScramble();
+    const scramble = await generateScrambleFn();
     s.history.push(scramble); s.index = s.history.length - 1; chooseScramble(scramble);
-  }, [chooseScramble]);
+  }, [chooseScramble, generateScrambleFn]);
   const previousScramble = useCallback(() => {
     const s = current.current;
     if (s.index > 0) { s.index--; chooseScramble(s.history[s.index]); }
@@ -109,10 +111,8 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
       record('solve_started', { move });
     } else if (s.phase === 'running') {
       s.moves.push({ m: move, t: Math.max(0, Math.round(now - s.start)), ...clocks, ...(approximate ? { approximate: true } : {}) });
-      const solved = Array.from({ length: 6 }, (_, index) => s.facelets.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]));
-      if (solved && computeMoveCount(s.moves) >= 3) finish(now);
     }
-  }, [finish, record]);
+  }, [record]);
   const handleEvent = useCallback(event => {
     const s = current.current;
     if (!event || typeof event !== 'object') { record('invalid_event'); return; }
@@ -121,52 +121,104 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
     else if (event.type === 'DISCONNECT' || event.type === 'BATTERY') record(event.type.toLowerCase(), event.type === 'BATTERY' ? { level: Number.isFinite(event.batteryLevel) ? event.batteryLevel : null } : { reason: event.reason || 'bluetooth' });
     if (event.type === 'BATTERY') { setView(v => ({ ...v, battery: event.batteryLevel })); return; }
     if (event.type === 'DISCONNECT') {
-      clearTimeout(s.pendingTimer); clearTimeout(s.faceletsTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.lastCubeTimestamp = null; s.aheadSince = null; s.connection?.close(event.reason === 'pagehide' ? 'pagehide' : 'disconnect_event'); s.connection = null;
+      clearTimeout(s.pendingTimer); clearTimeout(s.faceletsTimer); clearTimeout(s.snapshotTimer); s.snapshotTimer = null; s.deferredSnapshot = null; s.resetGeneration = (s.resetGeneration || 0) + 1; s.resetting = false; s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.lastCubeTimestamp = null; s.aheadSince = null; s.connection?.close(event.reason === 'pagehide' ? 'pagehide' : 'disconnect_event'); s.connection = null;
       const interrupted = s.phase === 'running' && !s.manual;
       if (interrupted) { s.interruptedAt = performance.now(); s.phase = 'interrupted'; }
       s.needsReset = true;
       setView(v => ({ ...v, status: 'disconnected', battery: null, ...(interrupted ? { phase: 'interrupted', elapsed: Math.max(0, s.interruptedAt - s.start), interrupted: 'The cube disconnected during your solve. Its final state is unknown.' } : {}), message: 'Cube disconnected. Solve the cube and press Reset after reconnecting.' })); return;
     }
-    if (event.type === 'FACELETS' && typeof event.facelets === 'string' && event.facelets.length === 54) {
-      const snapshotSerial = cubeSerial(event.serial);
-      if (s.needsReset) {
-        s.facelets = event.facelets;
-        const freshSnapshot = !s.lastMoveAt || (snapshotSerial !== null && snapshotSerial === s.lastSerial);
-        if (!s.resetting && s.phase === 'scrambling' && freshSnapshot && event.facelets === SOLVED_FACELETS) {
-          s.needsReset = false; s.dataUncertain = false; s.serials = [];
-          s.lastSerial = snapshotSerial; s.lastMoveAt = 0;
-          s.tracker = createScrambleTracker(s.scramble);
-          setView(v => ({ ...v, facelets: s.facelets, scrambleProgress: describeScramble(s.tracker), message: 'Cube synchronized. Follow the scramble.' }));
-        } else setView(v => ({ ...v, facelets: s.facelets }));
+    const clearDeferredSnapshot = () => { clearTimeout(s.snapshotTimer); s.snapshotTimer = null; s.deferredSnapshot = null; };
+    const maybeFinish = now => {
+      if (s.phase !== 'running' || s.manual || s.needsReset || s.deferredSnapshot || s.pendingMoves?.length) return;
+      const solved = Array.from({ length: 6 }, (_, index) => s.facelets.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]));
+      if (solved && computeMoveCount(s.moves) >= 3) void finish(now);
+    };
+    const applySnapshot = (snapshot, serial) => {
+      const previous = s.facelets;
+      const changed = previous !== snapshot;
+      s.facelets = snapshot;
+      if (serial !== null && s.lastSerial === null) s.lastSerial = serial;
+      record('facelets_applied', { serial, changed });
+      if (changed && s.phase === 'running' && !s.manual) {
+        // A position does not contain the lost moves or their timestamps.
+        // Keep the correct picture, but never invent a verified solve.
+        s.dataUncertain = true; s.needsReset = true; s.interruptedAt = performance.now(); s.phase = 'interrupted';
+        record('solve_interrupted', { reason: 'position_mismatch', moveCount: s.moves.length });
+        setView(v => ({ ...v, facelets: snapshot, phase: 'interrupted', elapsed: Math.max(0, s.interruptedAt - s.start), interrupted: 'The cube position differs from the recorded moves. The solve cannot be verified.', message: 'Cube position recovered. Solve the cube and press Reset before the next solve.' }));
         return;
       }
-      if (s.pendingMoves?.length) { record('facelets_deferred', { reason: 'pending_moves', serial: snapshotSerial }); return; }
+      if (s.phase === 'scrambling' || s.phase === 'armed') {
+        const prefix = s.tracker?.prefixes.lastIndexOf(snapshot) ?? -1;
+        if (prefix >= 0 && !s.needsReset) {
+          s.tracker = { ...s.tracker, performed: s.tracker.groups.slice(0, prefix).map(group => ({ ...group, turns: { ...group.turns } })) };
+          s.phase = snapshot === s.target || describeScramble(s.tracker).complete ? 'armed' : 'scrambling';
+        } else if (changed && prefix < 0) {
+          s.needsReset = true; s.phase = 'scrambling';
+        }
+      } else if (changed && s.phase === 'idle' && snapshot !== SOLVED_FACELETS && !s.lastMoveAt) {
+        // A newly connected cube may already be scrambled; its current state
+        // cannot be treated as the beginning of a scramble generated for solved.
+        s.needsReset = true;
+      }
+      if (s.needsReset && !s.dataUncertain && !s.resetting && s.phase === 'scrambling' && snapshot === SOLVED_FACELETS) {
+        s.needsReset = false; s.dataUncertain = false; s.serials = []; s.lastMoveAt = 0;
+        s.tracker = createScrambleTracker(s.scramble);
+      }
+      setView(v => ({ ...v, facelets: snapshot, phase: s.phase, scrambleProgress: describeScramble(s.tracker), ...(s.needsReset ? { message: 'Cube position recovered. Solve the cube and press Reset before continuing.' } : changed ? { message: 'Cube position synchronized.' } : {}) }));
+    };
+    const reconcileDeferred = () => {
+      const snapshot = s.deferredSnapshot;
+      if (!snapshot) return;
+      const order = compareCubeSerial(snapshot.serial, s.lastSerial);
+      if (order === 'ahead' || s.pendingMoves?.length) return;
+      clearDeferredSnapshot();
+      if (order === 'same') applySnapshot(snapshot.facelets, snapshot.serial);
+      else record('facelets_ignored', { reason: 'stale_deferred', serial: snapshot.serial });
+    };
+    if (event.type === 'FACELETS') {
+      if (s.resetting || event.source === 'moves' || !isValidCubeSnapshot(event.facelets)) {
+        record('facelets_ignored', { reason: s.resetting ? 'reset_in_progress' : event.source === 'moves' ? 'derived_from_moves' : 'invalid_position' });
+        return;
+      }
+      const snapshotSerial = cubeSerial(event.serial);
       if (shouldRebaseInitialSerial(s, event.facelets, snapshotSerial, SOLVED_FACELETS)) {
         record('initial_serial_rebased', { previousSerial: s.lastSerial, serial: snapshotSerial });
         s.lastSerial = snapshotSerial;
-        s.aheadSince = null;
       }
-      if (event.facelets === s.facelets || s.phase === 'idle' || (s.lastSerial === null && !s.lastMoveAt)) {
-        s.facelets = event.facelets;
-        s.aheadSince = null;
-        if (snapshotSerial !== null && s.lastSerial === null) s.lastSerial = snapshotSerial;
-        if (s.phase === 'scrambling' && s.facelets === s.target) s.phase = 'armed';
-        setView(v => ({ ...v, facelets: s.facelets, phase: s.phase }));
+      const order = compareCubeSerial(snapshotSerial, s.lastSerial);
+      if (order === 'older') { record('facelets_ignored', { reason: 'stale', serial: snapshotSerial, lastSerial: s.lastSerial }); return; }
+      if (order === 'ahead' || s.pendingMoves?.length) {
+        // Position packets can precede their corresponding MOVE notifications.
+        // Wait for those moves; never replace their timing with guessed data.
+        if (!s.deferredSnapshot || compareCubeSerial(snapshotSerial, s.deferredSnapshot.serial) === 'ahead') s.deferredSnapshot = { facelets: event.facelets, serial: snapshotSerial };
+        record('facelets_deferred', { reason: 'awaiting_moves', serial: snapshotSerial });
+        if (!s.snapshotTimer) s.snapshotTimer = setTimeout(() => {
+          const pending = s.deferredSnapshot;
+          clearDeferredSnapshot();
+          if (!pending) return;
+          const orderNow = compareCubeSerial(pending.serial, s.lastSerial);
+          if (orderNow === 'same' && !s.pendingMoves?.length) { applySnapshot(pending.facelets, pending.serial); maybeFinish(s.lastMoveAt || performance.now()); return; }
+          if (orderNow !== 'ahead') return;
+          s.dataUncertain = true; s.needsReset = true;
+          // The checkpoint already contains all moves up to its serial. Do not
+          // apply late buffered notifications to this newer position again.
+          clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = pending.serial;
+          applySnapshot(pending.facelets, pending.serial);
+          if (s.phase === 'running' && !s.manual) {
+            s.interruptedAt = performance.now(); s.phase = 'interrupted';
+            setView(v => ({ ...v, phase: 'interrupted', elapsed: Math.max(0, s.interruptedAt - s.start), interrupted: 'Some cube moves may be missing. The solve cannot be verified.', message: 'Cube position recovered. Solve the cube and press Reset before continuing.' }));
+          } else setView(v => ({ ...v, message: 'Cube position recovered, but some moves are missing. Solve the cube and press Reset.' }));
+          record('facelets_gap_timeout', { serial: pending.serial, lastSerial: s.lastSerial });
+        }, 1500);
+        return;
       }
-      else if (snapshotSerial !== null && s.lastSerial !== null) {
-        const order = compareCubeSerial(snapshotSerial, s.lastSerial);
-        record('facelets_mismatch', { order, serial: snapshotSerial, lastSerial: s.lastSerial });
-        if (order === 'ahead') {
-          // A snapshot can arrive before the library delivers recovered moves.
-          // Never invent moves or advance the move counter from that snapshot.
-          s.aheadSince ??= performance.now();
-          if (performance.now() - s.aheadSince > 1500) setView(v => ({ ...v, message: 'Waiting for cube moves to synchronize. If this continues, solve the cube and press Reset.' }));
-          scheduleFaceletsRefresh(s, 'mismatch');
-        } else if (order === 'same' && performance.now() - s.lastMoveAt > 300) {
-          s.dataUncertain = true;
-          setView(v => ({ ...v, message: 'Cube state does not match the app. Solve the cube and press Reset.' }));
-        }
+      // Without a sequence number a changed snapshot cannot safely be ordered
+      // against moves already received. A first position is still useful.
+      if (order === 'unknown' && s.lastMoveAt && event.facelets !== s.facelets) {
+        record('facelets_ignored', { reason: 'unknown_order' }); return;
       }
+      applySnapshot(event.facelets, snapshotSerial);
+      maybeFinish(s.lastMoveAt || performance.now());
       return;
     }
     if (event.type !== 'MOVE') return;
@@ -184,13 +236,20 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
       }
       record('move_processed', { move: item.move, serial: item.serial, recovered: item.recovered, needsReset: Boolean(s.needsReset) });
       applyMove(item.move, timing.at, item.recovered, { localTimestamp: Number.isFinite(item.localTimestamp) ? item.localTimestamp : null, cubeTimestamp: Number.isFinite(item.cubeTimestamp) ? item.cubeTimestamp : null });
+      reconcileDeferred();
+      maybeFinish(timing.at);
       setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, lastMoveAt: s.lastMoveAt, scrambleProgress: describeScramble(s.tracker), ...(recoveredDuringSolve ? { message: 'A move was recovered by the cube, but its timing may be inaccurate.' } : {}) }));
       scheduleFaceletsRefresh(s, 'after_move');
     };
     const serial = cubeSerial(event.serial);
     const item = { move, serial, at: performance.now(), recovered: event.localTimestamp === null, localTimestamp: event.localTimestamp, cubeTimestamp: event.cubeTimestamp };
     // During recovery show incoming moves, but do not advance scramble or timer.
-    if (s.needsReset || s.phase === 'interrupted') { processMove(item); return; }
+    if (s.needsReset || s.phase === 'interrupted') {
+      if (serial !== null && s.lastSerial !== null && compareCubeSerial(serial, s.lastSerial) !== 'ahead') {
+        record('move_rejected', { reason: 'stale_during_recovery', move, serial, lastSerial: s.lastSerial }); return;
+      }
+      processMove(item); return;
+    }
     if (serial === null) { processMove(item); return; }
     if (s.serials.includes(serial) || s.pendingMoves?.some(pending => pending.serial === serial)) { record('move_rejected', { reason: 'duplicate_serial', move, serial, lastSerial: s.lastSerial }); return; }
     const modulus = 256;
@@ -216,7 +275,7 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
       processMove(s.pendingMoves.splice(next, 1)[0]);
     }
     if (!s.pendingMoves?.length) { if (s.pendingTimer) record('move_gap_resolved', { lastSerial: s.lastSerial }); clearTimeout(s.pendingTimer); s.pendingTimer = null; }
-  }, [applyMove, record]);
+  }, [applyMove, finish, record]);
   useEffect(() => {
     // When the document is being left or placed in the back-forward cache,
     // timers may stop entirely. Release a live connection while still able to.
@@ -244,23 +303,40 @@ export function useGanTimer(onSolve, connectCube = connectGan) {
     }
     catch (error) { if (attempt !== connectAttempt.current) return; record('connect_failed', { error: error?.name || 'Error' }); setView(v => ({ ...v, status: 'disconnected', message: error.message })); }
   }, [handleEvent, connectCube, record]);
-  const disconnect = useCallback((reason = 'user') => { const s = current.current; record('disconnect_requested', { reason }); clearTimeout(s.faceletsTimer); clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.lastCubeTimestamp = null; if (s.connection) s.needsReset = true; s.connection?.close(reason); s.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); }, [record]);
+  const disconnect = useCallback((reason = 'user') => { const s = current.current; record('disconnect_requested', { reason }); clearTimeout(s.faceletsTimer); clearTimeout(s.pendingTimer); clearTimeout(s.snapshotTimer); s.snapshotTimer = null; s.deferredSnapshot = null; s.resetGeneration = (s.resetGeneration || 0) + 1; s.resetting = false; s.pendingTimer = null; s.pendingMoves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.lastCubeTimestamp = null; if (s.connection) s.needsReset = true; s.connection?.close(reason); s.connection = null; setView(v => ({ ...v, status: 'disconnected', battery: null })); }, [record]);
   const reset = useCallback(async () => {
     const s = current.current;
     record('reset_requested');
-    clearTimeout(s.pendingTimer); s.pendingTimer = null; s.pendingMoves = [];
+    if (s.resetting || s.phase === 'saving' || s.phase === 'interrupted') return;
+    if (s.phase === 'running') {
+      s.interruptedAt = performance.now(); s.phase = 'interrupted'; s.needsReset = !s.manual;
+      setView(v => ({ ...v, phase: 'interrupted', elapsed: Math.max(0, s.interruptedAt - s.start), interrupted: 'The solve was interrupted by a reset.' }));
+      return;
+    }
+    clearTimeout(s.pendingTimer); clearTimeout(s.faceletsTimer); clearTimeout(s.snapshotTimer); s.snapshotTimer = null; s.deferredSnapshot = null; s.pendingTimer = null; s.pendingMoves = [];
     const connection = s.connection;
+    const generation = s.resetGeneration = (s.resetGeneration || 0) + 1;
     s.resetting = Boolean(connection);
     s.facelets = SOLVED_FACELETS; s.phase = 'scrambling'; s.moves = []; s.serials = []; s.lastSerial = null; s.lastMoveAt = 0; s.lastCubeTimestamp = null; s.aheadSince = null; if (connection) s.needsReset = true; s.dataUncertain = false; s.timingApproximate = false; s.tracker = createScrambleTracker(s.scramble);
     setView(v => ({ ...v, facelets: SOLVED_FACELETS, phase: 'scrambling', scrambleProgress: describeScramble(s.tracker), elapsed: 0, lastSolve: null, message: s.needsReset ? 'Solve the cube and press Reset after reconnecting before using it again.' : '' }));
     let timeout;
-    try { if (connection) await Promise.race([connection.send('REQUEST_RESET', { reason: 'reset' }), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('The cube did not respond')), 3000); })]); if (connection && s.connection === connection) { if (s.lastMoveAt) { setView(v => ({ ...v, message: 'Cube moved during reset. Solve it and press Reset again.' })); } else { s.needsReset = false; setView(v => ({ ...v, message: '' })); void connection.send('REQUEST_FACELETS', { reason: 'reset' }).catch(() => setView(v => ({ ...v, message: 'Could not refresh the cube state. Try Reset again.' }))); } } }
-    catch (error) { setView(v => ({ ...v, message: `Reset failed: ${error.message}. Please try again.` })); }
-    finally { clearTimeout(timeout); s.resetting = false; }
+    try {
+      if (connection) await Promise.race([connection.send('REQUEST_RESET', { reason: 'reset' }), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('The cube did not respond')), 3000); })]);
+      if (generation !== s.resetGeneration) return;
+      s.resetting = false;
+      if (connection && s.connection === connection) {
+        if (s.lastMoveAt) setView(v => ({ ...v, message: 'Cube moved during reset. Solve it and press Reset again.' }));
+        else {
+          s.needsReset = false; setView(v => ({ ...v, message: '' }));
+          void connection.send('REQUEST_FACELETS', { reason: 'reset' }).catch(() => setView(v => ({ ...v, message: 'Could not refresh the cube state. Try Reset again.' })));
+        }
+      }
+    } catch (error) { if (generation === s.resetGeneration) setView(v => ({ ...v, message: `Reset failed: ${error.message}. Please try again.` })); }
+    finally { clearTimeout(timeout); if (generation === s.resetGeneration) s.resetting = false; }
   }, [record]);
   useEffect(() => {
     if (!current.current.initialized) { current.current.initialized = true; nextScramble(); }
-    return () => { connectAttempt.current++; clearTimeout(current.current.faceletsTimer); clearTimeout(current.current.pendingTimer); current.current.connection?.close('app_unmount'); current.current.connection = null; };
+    return () => { connectAttempt.current++; clearTimeout(current.current.faceletsTimer); clearTimeout(current.current.pendingTimer); clearTimeout(current.current.snapshotTimer); current.current.resetGeneration = (current.current.resetGeneration || 0) + 1; current.current.connection?.close('app_unmount'); current.current.connection = null; };
   }, [nextScramble]);
   useEffect(() => {
     if (view.phase !== 'running') return;
