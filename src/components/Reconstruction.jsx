@@ -18,7 +18,9 @@ function stageCase(stage) {
 
 export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) {
   const data = useMemo(() => buildReconstruction(solve), [solve]);
-  const inferSlices = !data.partialTiming;
+  // When uncertainty is marked per move, reliable pairs elsewhere can still
+  // be inferred. Old solves marked only globally remain conservative.
+  const inferSlices = !solve.timingApproximate || data.moves.some(move => move.approximate);
   const catalogGroups = useMemo(() => catalogInterpretations(data.moves, data.stages, { allowTimedSlices: inferSlices, states: data.states }), [data, inferSlices]);
   const source = useMemo(() => reconstructionSource(solve), [solve]);
   const saved = solve.reconstructionEdits;
@@ -134,7 +136,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) 
       <p className="reconstruction-position" aria-live="polite">Move {index} / {steps.length} · Time {reconstructionTimeLabel(solve, data.moves, rawIndex)}</p>
       <div className="reconstruction-settings"><label>Timing <select value={mode} onChange={event => { if (playing) seek(index); setMode(event.target.value); }}><option value="original" disabled={!data.hasTiming}>Original timing</option><option value="even">Even speed</option></select></label><label>Speed <select value={speed} onChange={event => { if (playing) seek(index); setSpeed(Number(event.target.value)); }}><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label></div>
       <p className="reconstruction-caption">Drag the cube to rotate the view. Stage boundaries and cases are an automatic CFOP interpretation.{data.orientation.length > 0 && ' The initial rotation is inferred; it was not recorded.'}</p>
-      {steps.some(step => step.inferred) && <p className="reconstruction-caption">~ marks an inferred move or rotation. Catalog notation uses the matched algorithm's orientation; animation follows the recorded turns. The original moves are preserved.</p>}
+      {steps.some(step => step.inferred) && <p className="reconstruction-caption">~ marks an inferred move or rotation. Fast opposite turns may appear as one slice with an implicit orientation change. The original recorded moves are preserved.</p>}
       <div className="reconstruction-stages" ref={stageList} aria-label="Reconstruction stages">{data.stages.map((stage, stageIndex) => <div className="reconstruction-stage" key={`${stage.label}-${stageIndex}`}>
         <button className="reconstruction-stage-name" onClick={() => { const position = steps.findIndex(step => step.stageIndex >= stageIndex); seek(position < 0 ? steps.length : position); }}>{stage.label}{stageCase(stage) && <small>{stageCase(stage)}</small>}{catalogGroups.matchedStages?.has(stageIndex) && !Object.hasOwn(edits, reconstructionStageKey(stage, stageIndex)) && <small>Algorithm matched</small>}</button>
         <div className="reconstruction-moves">

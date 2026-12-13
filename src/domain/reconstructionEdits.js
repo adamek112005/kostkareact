@@ -2,6 +2,7 @@ import { applyCubeRotation, applyFaceletMove } from './cubeEngine.js';
 import { normalizeFaceMove } from './faceMove.js';
 import { remapMoveByRotations } from './reconstructionOrientation.js';
 import { groupStageMoves } from './reconstruction.js';
+import { inferSlicePair, sliceFrameRotation } from './sliceInference.js';
 
 export function reconstructionSource(solve) {
   const moves = Array.isArray(solve.moves)
@@ -51,6 +52,18 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
       steps.push(...rotations.filter(rotation => rotation.start === stage.end));
     }
   }
+  // A state-based CFOP boundary can fall between two reports of the same
+  // physical slice. Give the pair to the first stage without duplicating a
+  // recorded move. Explicit edits or rotations remain authoritative boundaries.
+  if (inferSlices) for (let index = 0; index + 1 < steps.length; index++) {
+    const first = steps[index], second = steps[index + 1];
+    if (first.edited || second.edited || first.rotation || second.rotation || first.stageIndex === second.stageIndex ||
+        first.end - first.start !== 1 || second.end - second.start !== 1 || first.end !== second.start) continue;
+    const a = data.moves[first.start], b = data.moves[second.start];
+    const slice = inferSlicePair(a, b);
+    if (!slice) continue;
+    steps.splice(index, 2, { label: slice, start: first.start, end: second.end, stageIndex: first.stageIndex, inferred: true, physicalMoves: [a.m, b.m], crossesStage: true });
+  }
   if (!data.states.length) return { steps, solved: false };
   let state = data.states[0];
   const rotations = [];
@@ -64,6 +77,18 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
       const original = step.edited ? [step.label] : step.physicalMoves || data.moves.slice(step.start, step.end).map(move => move.m);
       step.physicalMoves = original.map(move => step.edited ? move : remapMoveByRotations(move, rotations));
       if (step.physicalMoves.some(move => !move)) throw new Error('Could not orient a recorded move.');
+      if (step.inferred && step.physicalMoves.length === 2 && step.source !== 'catalog') {
+        const slice = inferSlicePair({ ...data.moves[step.start], m: step.physicalMoves[0] }, { ...data.moves[step.start + 1], m: step.physicalMoves[1] });
+        if (slice) {
+          step.label = slice;
+          step.hiddenRotation = sliceFrameRotation[slice];
+          step.physicalMoves = [slice];
+          state = applyFaceletMove(state, slice);
+          rotations.push(step.hiddenRotation);
+          step.after = state;
+          continue;
+        }
+      }
       if (!step.edited && step.physicalMoves.length) {
         const first = step.physicalMoves[0];
         const mappedLabel = step.physicalMoves.length === 2 && first === step.physicalMoves[1] && !first.endsWith('2') ? `${first[0]}2` : step.physicalMoves.length === 1 ? first : step.label;

@@ -161,11 +161,11 @@ test('uses the actual PLL H catalog and preserves recorded move positions and st
   assert.equal(unknown.matchedStages.size, 0);
 });
 
-test('a catalog match can prevent the timing-only heuristic from overriding it', () => {
+test('a reliable opposite-face pair is grouped even when a catalog match blocks its fallback', () => {
   const moves = [{ m: "R'", t: 10 }, { m: 'L', t: 11 }];
-  assert.equal(groupStageMoves(moves, 0, 2, { inferSlices: true })[0].label, 'M');
+  assert.equal(groupStageMoves(moves, 0, 2, { inferSlices: true })[0].label, "M'");
   const catalogGroups = new Map([[0, { blocked: true }], [1, { blocked: true }]]);
-  assert.deepEqual(groupStageMoves(moves, 0, 2, { inferSlices: true, catalogGroups }).map(group => group.label), ["R'", 'L']);
+  assert.deepEqual(groupStageMoves(moves, 0, 2, { inferSlices: true, catalogGroups }).map(group => group.label), ["M'"]);
 });
 
 test('a complete recorded H permutation is identified in a real reconstruction', () => {
@@ -178,6 +178,28 @@ test('a complete recorded H permutation is identified in a real reconstruction',
   const labels = createReplaySteps(result.moves, result.stages, { catalogGroups }).map(step => step.label);
   assert.deepEqual(labels, ['M2', 'U', 'M2', 'U2', 'M2', 'U', 'M2']);
   assert.equal(result.states.length, moves.length + 1);
+});
+
+test('a catalog-matched solve remains consistent after hidden slice rotations', () => {
+  const raw = ['R2','L2','D','R2','L2','U2','R2','L2','D','R2','L2'];
+  const moves = raw.map((m, i) => ({ m, t: Math.floor(i / 3) * 100 + i % 3 }));
+  const invert = move => move.endsWith('2') ? move : move.endsWith("'") ? move.slice(0, -1) : `${move}'`;
+  const result = buildReconstruction({ scramble: raw.slice().reverse().map(invert).join(' '), moves });
+  const catalog = catalogInterpretations(result.moves, result.stages, { states: result.states });
+  const timeline = buildEditedTimeline(result, catalog, {}, true);
+  let state = result.states[0];
+  const rotations = [];
+  for (const step of timeline.steps) {
+    if (step.rotation) rotations.push(step.label);
+    else {
+      for (let index = step.start; index < step.end; index++) state = applyFaceletMove(state, result.moves[index].m);
+      if (step.hiddenRotation) rotations.push(step.hiddenRotation);
+    }
+    assert.equal(step.after, rotateReconstructionState(state, rotations), `${step.label} at ${step.start}`);
+  }
+  assert.ok(timeline.solved);
+  assert.ok(timeline.steps.some(step => step.hiddenRotation));
+  assert.deepEqual(moves.map(move => move.m), raw);
 });
 
 test('also checks the Advanced F2L catalog using the pair and slot position', () => {
