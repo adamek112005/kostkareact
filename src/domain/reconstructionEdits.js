@@ -16,11 +16,17 @@ export function parseEditedMoves(text) {
   if (typeof text !== 'string') throw new Error('Enter a sequence of moves.');
   const tokens = text.trim() ? text.trim().split(/\s+/) : [];
   return tokens.map(token => {
-    const rotation = token.match(/^([xyz])([123])?(')?$/);
+    const rotation = token.match(/^([xyz])([1234])?(')?$/);
     if (rotation) {
       let turns = Number(rotation[2] || 1);
+      if (turns === 4) return `${rotation[1]}4${rotation[3] || ''}`;
       if (rotation[3]) turns = (4 - turns) % 4;
       return rotation[1] + (turns === 1 ? '' : turns === 2 ? '2' : "'");
+    }
+    const repeated = token.match(/^([URFDLB]w|[URFDLBurfdlbMESmes])([34])(')?$/);
+    if (repeated) {
+      const base = normalizeFaceMove(repeated[1] + (repeated[3] || ''));
+      return `${base[0]}${repeated[2]}${base.endsWith("'") ? "'" : ''}`;
     }
     const move = normalizeFaceMove(token);
     if (!move) throw new Error(`Unsupported move: ${token}`);
@@ -78,7 +84,8 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
       step.physicalMoves = original.map(move => step.edited ? move : remapMoveByRotations(move, rotations));
       if (step.physicalMoves.some(move => !move)) throw new Error('Could not orient a recorded move.');
       if (step.inferred && step.physicalMoves.length === 2 && step.source !== 'catalog') {
-        const slice = inferSlicePair({ ...data.moves[step.start], m: step.physicalMoves[0] }, { ...data.moves[step.start + 1], m: step.physicalMoves[1] });
+        const [firstOffset, secondOffset] = step.pairOffsets || [0, 1];
+        const slice = inferSlicePair({ ...data.moves[step.start + firstOffset], m: step.physicalMoves[0] }, { ...data.moves[step.start + secondOffset], m: step.physicalMoves[1] });
         if (slice) {
           step.label = slice;
           step.hiddenRotation = sliceFrameRotation[slice];
@@ -91,13 +98,34 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
       }
       if (!step.edited && step.physicalMoves.length) {
         const first = step.physicalMoves[0];
-        const mappedLabel = step.physicalMoves.length === 2 && first === step.physicalMoves[1] && !first.endsWith('2') ? `${first[0]}2` : step.physicalMoves.length === 1 ? first : step.label;
+        const repeated = step.physicalMoves.length > 1 && step.physicalMoves.every(move => move === first) && !first.endsWith('2');
+        const mappedLabel = repeated ? `${first[0]}${step.physicalMoves.length}${step.physicalMoves.length > 2 && first.endsWith("'") ? "'" : ''}` : step.physicalMoves.length === 1 ? first : step.label;
         if (mappedLabel !== step.label && step.source === 'catalog') step.inferred = true;
         else if (mappedLabel !== step.label && !step.inferred) { step.label = mappedLabel; step.inferred = true; step.source = 'orientation'; }
       }
       for (const move of step.physicalMoves) state = applyFaceletMove(state, move);
     }
     step.after = state;
+  }
+  // Two consecutive reports of the same slice are a single M2/E2/S2
+  // replay step. Keep the already computed end state and hidden frame changes.
+  for (let index = 0; index < steps.length; index++) {
+    const first = steps[index];
+    if (!first.hiddenRotation || !/^[MES](?:')?$/.test(first.label)) continue;
+    let count = 1;
+    while (count < 4 && index + count < steps.length) {
+      const next = steps[index + count];
+      if (next.label !== first.label || next.hiddenRotation !== first.hiddenRotation || next.rotation || next.edited || steps[index + count - 1].end !== next.start) break;
+      count++;
+    }
+    if (count < 2) continue;
+    const items = steps.slice(index, index + count);
+    const quarter = first.hiddenRotation.endsWith("'") ? 3 : 1;
+    const turns = (quarter * count) % 4;
+    const rotation = turns ? first.hiddenRotation[0] + (turns === 1 ? '' : turns === 2 ? '2' : "'") : null;
+    steps.splice(index, count, { ...first, label: `${first.label[0]}${count}${count > 2 && first.label.endsWith("'") ? "'" : ''}`,
+      end: items.at(-1).end, after: items.at(-1).after, physicalMoves: Array(count).fill(first.label),
+      hiddenRotation: rotation, hiddenRotations: items.map(item => item.hiddenRotation), approximate: items.some(item => item.approximate) });
   }
   const solved = Array.from({ length: 6 }, (_, index) => state.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]));
   return { steps, solved };

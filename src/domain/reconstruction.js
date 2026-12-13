@@ -4,14 +4,20 @@ import { normalizeFaceMove } from './faceMove.js';
 import { orientReconstruction } from './reconstructionOrientation.js';
 import { inferSlicePair } from './sliceInference.js';
 
-const tokenPattern = /^((?:[URFDLB]w|[URFDLBurfdlbMESmes])(?:[123]'?|')?)(?:@(\d+(?:\.\d+)?))?$/;
+const tokenPattern = /^((?:[URFDLB]w|[URFDLBurfdlbMESmes])(?:[1234]'?|')?)(?:@(\d+(?:\.\d+)?))?$/;
 function parseToken(item) {
   const text = typeof item === 'string' ? item.trim() : typeof item?.m === 'string' ? item.m.trim() : '';
   const match = text.match(tokenPattern);
   if (!match) return null;
   const rawTime = typeof item === 'string' ? match[2] : item.t;
   const time = rawTime != null && rawTime !== '' && Number.isFinite(Number(rawTime)) && Number(rawTime) >= 0 ? Number(rawTime) : null;
-  return { m: normalizeFaceMove(match[1]), t: time, approximate: Boolean(item?.approximate) };
+  const repeated = match[1].match(/^(.+?)([34])(')?$/);
+  const turnBase = repeated ? normalizeFaceMove(repeated[1] + (repeated[3] || '')) : null;
+  const move = repeated?.[2] === '4' ? `${turnBase[0]}4` : normalizeFaceMove(match[1]);
+  return { m: move, t: time, approximate: Boolean(item?.approximate),
+    ...(repeated ? { turnBase, turnCount: Number(repeated[2]) } : {}),
+    ...(Number.isFinite(item?.localTimestamp) ? { localTimestamp: item.localTimestamp } : {}),
+    ...(Number.isFinite(item?.cubeTimestamp) ? { cubeTimestamp: item.cubeTimestamp } : {}) };
 }
 
 export function buildReconstruction(solve) {
@@ -86,16 +92,29 @@ export function groupStageMoves(moves, start, end, { inferSlices = false, catalo
     const first = moves[index];
     const catalog = catalogGroups?.get(index);
     const slice = inferSlices && index + 1 < end ? inferSlicePair(first, moves[index + 1]) : null;
-    if (!slice && catalog && catalog.end <= end) {
+    let sliceDouble = null;
+    if (inferSlices && !slice && index + 3 < end && first.m === moves[index + 1].m && moves[index + 2].m === moves[index + 3].m && !first.m.endsWith('2') && !moves[index + 2].m.endsWith('2')) {
+      const a = inferSlicePair(first, moves[index + 2]);
+      const b = inferSlicePair(moves[index + 1], moves[index + 3]);
+      if (a && a === b && !a.endsWith('2')) sliceDouble = `${a[0]}2`;
+    }
+    let repetitions = 1;
+    if (!slice && !sliceDouble && !first.turnCount && /^[URFDLBMESurfdlb](?:')?$/.test(first.m)) {
+      while (repetitions < 4 && index + repetitions < end && moves[index + repetitions].m === first.m &&
+        !moves[index + repetitions].turnCount &&
+        !(inferSlices && index + repetitions + 1 < end && inferSlicePair(moves[index + repetitions], moves[index + repetitions + 1]))) repetitions++;
+    }
+    if (!slice && !sliceDouble && repetitions === 1 && !first.turnCount && catalog && catalog.end <= end) {
       const approximate = moves.slice(index, catalog.end).some(move => move.approximate || move.t === null);
       groups.push({ ...catalog, approximate });
       index = catalog.end;
       continue;
     }
-    const double = !first.m.endsWith('2') && index + 1 < end && moves[index + 1].m === first.m;
-    const next = index + (slice || double ? 2 : 1);
+    const next = index + (sliceDouble ? 4 : slice ? 2 : repetitions);
     const approximate = moves.slice(index, next).some((move, offset) => move.approximate || move.t === null || (index + offset > 0 && moves[index + offset - 1].t === null));
-    groups.push({ label: slice || (double ? `${first.m[0]}2` : first.m), start: index, end: next, approximate, ...(slice ? { inferred: true, physicalMoves: [first.m, moves[index + 1].m] } : {}) });
+    const repeatedLabel = first.turnCount ? `${first.turnBase[0]}${first.turnCount}${first.turnBase.endsWith("'") ? "'" : ''}` : repetitions > 1 ? `${first.m[0]}${repetitions}${repetitions > 2 && first.m.endsWith("'") ? "'" : ''}` : first.m;
+    groups.push({ label: sliceDouble || slice || repeatedLabel, start: index, end: next, approximate,
+      ...(sliceDouble ? { inferred: true, pairOffsets: [0, 2], physicalMoves: [`${first.m[0]}2`, `${moves[index + 2].m[0]}2`] } : slice ? { inferred: true, physicalMoves: [first.m, moves[index + 1].m] } : first.turnCount ? { physicalMoves: Array(first.turnCount).fill(first.turnBase) } : {}) });
     index = next;
   }
   return groups;

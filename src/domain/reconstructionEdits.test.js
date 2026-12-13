@@ -8,7 +8,7 @@ const original = moves.reduce((states, move) => [...states, applyFaceletMove(sta
 const data = { moves, states: original, stages: [{ kind:'cross', start:0, end:1 }, { kind:'slot', start:1, end:2 }] };
 
 test('accepts standard, wide, middle and rotation notation and rejects invalid moves', () => {
-  assert.deepEqual(parseEditedMoves("R Rw2 M3 x y2 z3'"), ['R','r2',"M'",'x','y2','z']);
+  assert.deepEqual(parseEditedMoves("R Rw2 M3 U4 x y2 z3'"), ['R','r2','M3','U4','x','y2','z']);
   assert.deepEqual(parseEditedMoves('   '), []);
   assert.throws(() => parseEditedMoves('R Q'), /Unsupported move: Q/);
 });
@@ -51,4 +51,12 @@ test('source identity is stable across JSON object key order and changes when mo
   const reordered = { scramble:'R', moves:[{ approximate:false, t:200, m:"R'" }] };
   assert.equal(reconstructionSource(a), reconstructionSource(reordered));
   assert.notEqual(reconstructionSource(a), reconstructionSource({ ...a, moves:[{ m:"R'", t:201 }] }));
+});
+
+test('edited triple and quadruple turns retain their notation and resulting position', () => {
+  const timeline = buildEditedTimeline(data, new Map(), { '0:cross': "U3 R4 M3' x4" }, false);
+  assert.deepEqual(timeline.steps.slice(0, 4).map(step => step.label), ['U3', 'R4', "M3'", 'x4']);
+  let state = SOLVED_FACELETS;
+  for (const move of ['U3', 'R4', "M3'"]) state = applyFaceletMove(state, move);
+  assert.equal(timeline.steps[3].after, state);
 });

@@ -1,15 +1,16 @@
 import { effectiveTime, formatTime, trimmedMean } from './statistics.js';
 
 export function getSummarySelections(solves) {
-  const entries = solves.map((solve, index) => ({ solve, index }));
-  const best = entries.reduce((winner, entry) => {
-    const time = entry.solve.dnf ? Infinity : effectiveTime(entry.solve);
-    return Number.isFinite(time) && (!winner || time < winner.time) ? { ...entry, time } : winner;
-  }, null);
+  let best = null;
+  for (let index = 0; index < solves.length; index++) {
+    const solve = solves[index];
+    const time = solve.dnf ? Infinity : effectiveTime(solve);
+    if (Number.isFinite(time) && (!best || time < best.time)) best = { solve, index, time };
+  }
   const result = { Best: { value: best ? formatTime(best.time) : '—', items: best ? [best] : [] } };
 
   for (const count of [5, 12, 50]) {
-    const items = entries.slice(0, count);
+    const items = solves.slice(0, count).map((solve, index) => ({ solve, index }));
     const enough = items.length === count;
     const excluded = new Set();
     if (enough) {
@@ -25,4 +26,10 @@ export function getSummarySelections(solves) {
     };
   }
   return result;
+}
+
+// Pending results are a temporary display overlay, never a storage update.
+export function withPendingSolve(solves, pending) {
+  if (!pending || solves.some(solve => solve.id === pending.id)) return solves;
+  return [pending, ...solves];
 }

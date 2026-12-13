@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { animationQuarterTurns } from '../domain/cubeAnimation.js';
 
 const colors = { U: '#f8fafc', R: '#ef4444', F: '#22c55e', D: '#facc15', L: '#f97316', B: '#3b82f6' };
 const faces = 'URFDLB';
@@ -45,10 +46,10 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
       state.busy = true;
       const physicalMove = event.physicalMoves?.[0] || event.move;
       const [axis, layer, direction, wide, whole] = turns[physicalMove[0]];
-      const groupedDouble = event.physicalMoves?.length === 2 && event.physicalMoves[0] === event.physicalMoves[1];
-      const amount = physicalMove.endsWith('2') || groupedDouble ? 2 : physicalMove.endsWith("'") ? -1 : 1;
+      const groupedRepeated = event.physicalMoves?.length > 1 && event.physicalMoves.every(move => move === physicalMove);
+      const amount = animationQuarterTurns(physicalMove, event.physicalMoves);
       const duration = replaySettings.current.replay ? replaySettings.current.replayDuration : Math.max(16, 55 - state.queue.length * 10);
-      const layers = event.physicalMoves?.length === 2 && !groupedDouble ? event.physicalMoves.map(move => turns[move[0]][1]) : null;
+      const layers = event.physicalMoves?.length === 2 && !groupedRepeated ? event.physicalMoves.map(move => turns[move[0]][1]) : null;
       const turn = { axis, layer, layers, wide, whole, duration, angle: direction * amount * 90, after: event.after, id: ++state.sequence };
       setDisplay({ facelets: event.before, turn });
     }

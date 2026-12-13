@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { buildReconstruction, createReplaySteps, groupStageMoves, reconstructionTimeLabel, replayInterval, replayStepInterval } from './reconstruction.js';
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 import { orientReconstruction, rotateReconstructionState } from './reconstructionOrientation.js';
+import { buildEditedTimeline } from './reconstructionEdits.js';
+import { animationQuarterTurns } from './cubeAnimation.js';
 
 const sample = { scramble: "U' R", moves: [{ m: "R'", t: 0 }, { m: 'U', t: 1500 }] };
 test('stages cover each move exactly once and include AUF in PLL', () => {
@@ -70,6 +72,34 @@ test('normalizes three-turn notation for scramble, moves, and slice turns', () =
   assert.deepEqual(result.moves.map(move => move.m), ["R'", 'U']);
   assert.equal(result.states.length, 3);
   assert.equal(result.states.at(-1), SOLVED_FACELETS);
+});
+
+test('groups and animates three or four repeated turns with correct states', () => {
+  for (const [face, count] of [['U', 3], ['U', 4], ["R'", 3], ["M'", 4]]) {
+    const moves = Array.from({ length: count }, (_, index) => ({ m: face, t: index * 100 }));
+    const stages = [{ kind:'cross', start:0, end:count }];
+    const timeline = buildEditedTimeline({ moves, states:[SOLVED_FACELETS], stages }, new Map(), {}, false);
+    assert.equal(timeline.steps.length, 1);
+    const step = timeline.steps[0];
+    assert.equal(step.label, `${face[0]}${count}${face.endsWith("'") ? "'" : ''}`);
+    assert.equal(step.after, moves.reduce((state, move) => applyFaceletMove(state, move.m), SOLVED_FACELETS));
+    assert.equal(animationQuarterTurns(step.physicalMoves[0], step.physicalMoves), count * (face.endsWith("'") ? -1 : 1));
+  }
+});
+
+test('imports explicit U3 and U4 and retains their full animation without changing the saved moves', () => {
+  const moves = [{m:'U3',t:0},{m:'U4',t:100},{m:"R'",t:200}];
+  const result = buildReconstruction({ scramble:'R', moves });
+  assert.equal(result.states.length, 4);
+  assert.equal(result.states[1], result.states[2]);
+  const timeline = buildEditedTimeline(result, new Map(), {}, false);
+  const first = timeline.steps.find(step => step.start === 0);
+  const second = timeline.steps.find(step => step.start === 1);
+  assert.match(first.label, /^[URFDLB]3'?$/);
+  assert.match(second.label, /^[URFDLB]4'?$/);
+  assert.equal(Math.abs(animationQuarterTurns(first.physicalMoves[0], first.physicalMoves)), 3);
+  assert.equal(Math.abs(animationQuarterTurns(second.physicalMoves[0], second.physicalMoves)), 4);
+  assert.deepEqual(moves.map(move => move.m), ['U3','U4',"R'"]);
 });
 test('shows current and total time, penalties, DNF and unavailable timing', () => {
   const moves = [{ t: 0 }, { t: 1200, approximate: true }, { t: null }];

@@ -81,6 +81,9 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
 
     function applyFaceletMove(facelets, moveStr) {
       if (!moveStr || typeof moveStr !== 'string') return facelets;
+      // Four quarter turns are a complete revolution; retaining this notation
+      // lets reconstruction animate it without changing the resulting state.
+      if (/^(?:[URFDLB]w|[URFDLBurfdlbMESmes])4'?$/.test(moveStr.trim())) return facelets;
       const move = normalizeFaceMove(moveStr);
       if (!move) return facelets;
       const f = move[0];
@@ -96,6 +99,7 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
     // Whole-cube rotations are used to orient reconstruction without changing
     // the interpretation of face and slice turns elsewhere in the app.
     function applyCubeRotation(facelets, rotation) {
+      if (/^[xyz]4'?$/.test(rotation || '')) return facelets;
       if (!/^[xyz](?:2|')?$/.test(rotation || '')) return facelets;
       const q = rotation.endsWith('2') ? 2 : rotation.endsWith("'") ? 3 : 1;
       const perm = FACE_PERMS[rotation[0]][q];
@@ -267,7 +271,7 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
     }
 
     function analyzeSteps(solve) {
-      const isFace = m => /^[URFDLBurfdlbMES](?:2|')?$/.test(m);
+      const isFace = m => /^[URFDLBurfdlbMES](?:2|4|')?$/.test(m);
       let f = SOLVED_FACELETS;
       for (const t of (solve.scramble || '').trim().split(/\s+/)) if (isFace(t)) f = applyFaceletMove(f, t);
       const mv = (solve.moves || []).filter(x => isFace(x.m));
@@ -297,7 +301,7 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
       let auf = -1;
       if (oll >= 0 && pll >= 0) {
         for (let i = oll; i <= pll; i++) {
-          const onlyUMovesRemain = mv.slice(i, pll).every(move => /^U(?:2|')?$/.test(move.m));
+          const onlyUMovesRemain = mv.slice(i, pll).every(move => /^U(?:2|4|')?$/.test(move.m));
           if (solvedUpToAuf(st[i]) && onlyUMovesRemain) { auf = i; break; }
         }
       }

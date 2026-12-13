@@ -3,15 +3,29 @@ import { normalizeFaceMove } from './faceMove.js';
 // Some cubes report a slice as opposite face turns a few milliseconds apart. This is an
 // interpretation, not a replacement for the recorded moves or cube state.
 export const MAX_SIMULTANEOUS_MOVE_GAP_MS = 5;
+export const MAX_CUBE_PAIR_GAP_MS = 25;
 
 export function areMovesNearlySimultaneous(first, second) {
-  if (!first || !second || first.approximate || second.approximate ||
-      !Number.isFinite(first.t) || !Number.isFinite(second.t)) return false;
-  const gap = second.t - first.t;
-  return gap >= 0 && gap <= MAX_SIMULTANEOUS_MOVE_GAP_MS;
+  if (!first || !second || first.approximate || second.approximate) return false;
+  const hasTimes = Number.isFinite(first.t) && Number.isFinite(second.t);
+  const gap = hasTimes ? second.t - first.t : null;
+  if (hasTimes && gap < 0) return false;
+  // Calibrated move times use the cube clock, while several turns can share a
+  // host notification timestamp. Require both clocks to agree within a short
+  // bound: a batched packet alone cannot prove simultaneous physical turns.
+  if (Number.isFinite(first.cubeTimestamp) && Number.isFinite(second.cubeTimestamp) &&
+      Number.isFinite(first.localTimestamp) && Number.isFinite(second.localTimestamp)) {
+    const cubeGap = second.cubeTimestamp - first.cubeTimestamp;
+    const hostGap = second.localTimestamp - first.localTimestamp;
+    return cubeGap >= 0 && hostGap >= 0 &&
+      ((cubeGap <= MAX_SIMULTANEOUS_MOVE_GAP_MS && hostGap <= 100) ||
+       (cubeGap <= MAX_CUBE_PAIR_GAP_MS && hostGap <= MAX_SIMULTANEOUS_MOVE_GAP_MS));
+  }
+  return hasTimes && gap <= MAX_SIMULTANEOUS_MOVE_GAP_MS;
 }
 
 export function inferSlicePair(first, second) {
+  if (first?.turnCount || second?.turnCount) return null;
   if (!areMovesNearlySimultaneous(first, second)) return null;
   const a = normalizeFaceMove(first.m), b = normalizeFaceMove(second.m);
   if (!a || !b || !/^[URFDLB](?:2|')?$/.test(a) || !/^[URFDLB](?:2|')?$/.test(b)) return null;

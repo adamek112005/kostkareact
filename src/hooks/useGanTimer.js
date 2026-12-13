@@ -96,23 +96,23 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     const pendingResult = !s.manual && !dnf ? { endedAt: now, extraMoves: [], plus2: false } : null;
     s.pendingResult = pendingResult;
     s.phase = pendingResult ? 'settling' : 'saving';
-    setView(v => ({ ...v, phase: s.phase, elapsed: ms }));
+    setView(v => ({ ...v, phase: s.phase, elapsed: ms, pendingSolve: solve }));
     if (pendingResult) {
       await new Promise(resolve => setTimeout(resolve, Math.max(0, now + POST_SOLVE_PENALTY_MS + POST_SOLVE_PACKET_GRACE_MS - performance.now())));
       if (s.pendingResult !== pendingResult) return;
       if (pendingResult.invalid) {
         s.pendingResult = null; s.phase = 'interrupted'; s.interruptedAt = now; s.needsReset = true;
-        setView(v => ({ ...v, phase: 'interrupted', interrupted: 'The cube position differs from the recorded moves. The solve cannot be verified.' }));
+        setView(v => ({ ...v, phase: 'interrupted', pendingSolve: null, interrupted: 'The cube position differs from the recorded moves. The solve cannot be verified.' }));
         return;
       }
       if (pendingResult.plus2) solve.plus2 = true;
       s.phase = 'saving'; setView(v => ({ ...v, phase: 'saving' }));
     }
     try { if (!s.manual) { if (dnf) { try { solve.cases = extractSolveCases(solve); } catch { /* A partial solve may not have complete case data. */ } } else solve.cases = extractSolveCases(solve); } await onSolveRef.current(solve); }
-    catch (error) { s.phase = 'interrupted'; s.interruptedAt = now; setView(v => ({ ...v, phase: 'interrupted', elapsed: ms, interrupted: `Could not save solve: ${error.message}. Try saving as DNF or discard the attempt.` })); return; }
+    catch (error) { s.phase = 'interrupted'; s.interruptedAt = now; setView(v => ({ ...v, phase: 'interrupted', elapsed: ms, pendingSolve: null, interrupted: `Could not save solve: ${error.message}. Try saving as DNF or discard the attempt.` })); return; }
     record('solve_finished', { dnf, plus2: Boolean(solve.plus2), manual: Boolean(s.manual), moveCount: moves.length, durationMs: ms });
     s.postSolveMoves = pendingResult?.extraMoves || null;
-    s.phase = 'idle'; s.manual = false; s.dataUncertain = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, lastSolve: solve, interrupted: null }));
+    s.phase = 'idle'; s.manual = false; s.dataUncertain = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, pendingSolve: null, lastSolve: solve, interrupted: null }));
     nextScramble();
   }, [nextScramble, record]);
   const resolveInterrupted = useCallback(saveDnf => {
@@ -121,7 +121,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     if (saveDnf) { s.phase = 'running'; finish(s.interruptedAt, true); }
     else {
       s.phase = 'idle'; s.moves = []; s.manual = false; s.dataUncertain = false; s.pendingResult = null;
-      setView(v => ({ ...v, phase: 'idle', elapsed: 0, interrupted: null, manual: false }));
+      setView(v => ({ ...v, phase: 'idle', elapsed: 0, pendingSolve: null, interrupted: null, manual: false }));
       nextScramble();
     }
   }, [finish, nextScramble]);
@@ -157,7 +157,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       }
     } else if ((s.phase === 'settling' || s.phase === 'saving' || s.phase === 'idle') && s.pendingResult) {
       s.pendingResult.extraMoves.push(move);
-      if (now >= s.pendingResult.endedAt && now - s.pendingResult.endedAt <= POST_SOLVE_PENALTY_MS) s.pendingResult.plus2 = true;
+      if (now >= s.pendingResult.endedAt && now - s.pendingResult.endedAt <= POST_SOLVE_PENALTY_MS && !s.pendingResult.plus2) {
+        s.pendingResult.plus2 = true;
+        setView(v => ({ ...v, pendingSolve: v.pendingSolve ? { ...v.pendingSolve, plus2: true } : null }));
+      }
     } else if (s.phase === 'running') {
       s.moves.push({ m: move, t: Math.max(0, Math.round(now - s.start)), ...clocks, ...(approximate ? { approximate: true } : {}) });
     }
@@ -195,7 +198,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         if (s.pendingResult) s.pendingResult.invalid = true;
         s.phase = 'interrupted';
         record('solve_interrupted', { reason: 'position_mismatch', moveCount: s.moves.length });
-        setView(v => ({ ...v, facelets: snapshot, phase: 'interrupted', elapsed: Math.max(0, s.interruptedAt - s.start), interrupted: 'The cube position differs from the recorded moves. The solve cannot be verified.', message: 'Cube position recovered. Solve the cube and press Reset before the next solve.' }));
+        setView(v => ({ ...v, facelets: snapshot, phase: 'interrupted', elapsed: Math.max(0, s.interruptedAt - s.start), pendingSolve: null, interrupted: 'The cube position differs from the recorded moves. The solve cannot be verified.', message: 'Cube position recovered. Solve the cube and press Reset before the next solve.' }));
         return;
       }
       if (s.phase === 'scrambling' || s.phase === 'armed') {

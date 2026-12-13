@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inferSlicePair } from './sliceInference.js';
-import { groupStageMoves } from './reconstruction.js';
+import { buildReconstruction, groupStageMoves } from './reconstruction.js';
 import { createScrambleTracker, advanceScrambleTracker, describeScramble } from './scramble.js';
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 import { buildEditedTimeline } from './reconstructionEdits.js';
@@ -20,6 +20,47 @@ test('recognizes opposite-face pairs within five milliseconds conservatively', (
   }
   assert.equal(inferSlicePair({m:'R',t:1}, {m:'L',t:2}), null);
   assert.equal(inferSlicePair({m:'L'}, {m:"R'"}), null);
+});
+
+test('uses recorded clocks to identify simultaneous reports after cube-clock calibration', () => {
+  const first = { m:"F'", t:100, localTimestamp:2000, cubeTimestamp:5000 };
+  const second = { m:'B', t:113, localTimestamp:2000, cubeTimestamp:5013 };
+  assert.equal(inferSlicePair(first, second), 'S');
+  assert.equal(inferSlicePair(first, { ...second, cubeTimestamp:5026 }), null);
+  assert.equal(inferSlicePair(first, { ...second, localTimestamp:2006 }), null);
+  assert.equal(inferSlicePair(first, { ...second, approximate:true }), null);
+  assert.equal(inferSlicePair(first, { ...second, cubeTimestamp:5003, localTimestamp:2050 }), 'S');
+  assert.equal(inferSlicePair(first, { ...second, cubeTimestamp:5003, localTimestamp:2101 }), null);
+  assert.equal(inferSlicePair({ ...first, t:null }, { ...second, t:null }), 'S');
+  assert.equal(inferSlicePair({ m:"F'", t:null }, { m:'B', t:null }), null);
+});
+
+test('clock metadata survives a complete reconstruction and can identify the reported slice', () => {
+  const solve = { scramble:"B' F", moves:[
+    { m:"F'", t:100, localTimestamp:2000, cubeTimestamp:5000 },
+    { m:'B', t:113, localTimestamp:2000, cubeTimestamp:5013 },
+  ] };
+  const data = buildReconstruction(solve);
+  assert.equal(data.moves[0].localTimestamp, 2000);
+  assert.equal(data.moves[1].cubeTimestamp, 5013);
+  const timeline = buildEditedTimeline(data, new Map(), {}, true);
+  assert.equal(timeline.steps.length, 1);
+  assert.ok(timeline.steps[0].hiddenRotation);
+  assert.ok(timeline.solved);
+});
+
+test('consecutive inferred slices and grouped double face reports render as one M2, E2 or S2', () => {
+  for (const [first, second, slice, rotation] of [['R', "L'", 'M2', 'x2'], ['U', "D'", 'E2', 'y2'], ["F'", 'B', 'S2', 'z2']]) {
+    for (const sequence of [[first, second, first, second], [first, first, second, second]]) {
+      const moves = sequence.map((m, index) => ({ m, t: sequence[1] === second ? [0, 1, 100, 101][index] : index }));
+      const stages = [{ kind:'pll', start:0, end:4 }];
+      const timeline = buildEditedTimeline({ moves, states:[SOLVED_FACELETS], stages }, new Map(), {}, true);
+      assert.equal(timeline.steps.length, 1, sequence.join(' '));
+      assert.equal(timeline.steps[0].label, slice);
+      const raw = moves.reduce((state, move) => applyFaceletMove(state, move.m), SOLVED_FACELETS);
+      assert.equal(timeline.steps[0].after, rotateReconstructionState(raw, [rotation]));
+    }
+  }
 });
 
 test('a wide move and its inverse leave scramble tracking consistent', () => {

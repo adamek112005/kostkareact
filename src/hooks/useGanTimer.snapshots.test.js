@@ -5,7 +5,7 @@ import { create } from 'react-test-renderer';
 import { useGanTimer } from './useGanTimer.js';
 import { applyFaceletMove, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
-async function setup({ resetGate } = {}) {
+async function setup({ resetGate, saveGate } = {}) {
   const originals = Object.fromEntries(['window', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
   let time = 10000;
@@ -19,7 +19,7 @@ async function setup({ resetGate } = {}) {
   const commands = [];
   const connect = async listener => { emit = listener; return { deviceName: 'Test', send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
   const generate = async () => 'R U F';
-  function Harness() { latest = useGanTimer(solve => saves.push(solve), connect, generate); return null; }
+  function Harness() { latest = useGanTimer(solve => { saves.push(solve); return saveGate; }, connect, generate); return null; }
   await act(async () => { renderer = create(React.createElement(Harness)); });
   await act(async () => { await latest.connect(); latest.reuseScramble('R U F'); });
   return {
@@ -112,11 +112,15 @@ for (const [delay, penalized] of [[250, true], [500, true], [501, false]]) {
       await app.send(move(6, "U'")); app.advance(100);
       await app.send(move(7, "R'"));
       assert.equal(app.timer.phase, 'settling');
+      assert.ok(app.timer.pendingSolve);
+      assert.equal(Boolean(app.timer.pendingSolve.plus2), false);
       app.advance(delay);
       await app.send(move(8, 'U'));
+      assert.equal(Boolean(app.timer.pendingSolve.plus2), penalized);
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 675)); });
       assert.equal(app.saves.length, 1);
       assert.equal(Boolean(app.saves[0].plus2), penalized);
+      assert.equal(app.timer.pendingSolve, null);
       assert.equal(app.saves[0].moves.length, 3);
       assert.equal(app.timer.phase, 'postsolve-correcting');
       assert.deepEqual(app.timer.scrambleProgress.undo, ["U'"]);
@@ -125,6 +129,28 @@ for (const [delay, penalized] of [[250, true], [500, true], [501, false]]) {
     } finally { await app.dispose(); }
   });
 }
+
+test('a pending result remains visible until storage succeeds and is removed on failure', async () => {
+  let rejectSave;
+  const app = await setup({ saveGate: new Promise((_, reject) => { rejectSave = reject; }) });
+  try {
+    await app.send(facelets(1, SOLVED_FACELETS));
+    await app.send(move(2, 'R')); await app.send(move(3, 'U')); await app.send(move(4, 'F'));
+    app.advance(1000);
+    await app.send(move(5, "F'")); app.advance(100);
+    await app.send(move(6, "U'")); app.advance(100);
+    await app.send(move(7, "R'"));
+    const pendingId = app.timer.pendingSolve.id;
+    assert.equal(app.saves.length, 0);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 675)); });
+    assert.equal(app.saves.length, 1);
+    assert.equal(app.timer.pendingSolve.id, pendingId);
+    await act(async () => { rejectSave(new Error('storage unavailable')); await Promise.resolve(); });
+    assert.equal(app.timer.pendingSolve, null);
+    assert.equal(app.timer.phase, 'interrupted');
+    assert.match(app.timer.interrupted, /could not save/i);
+  } finally { await app.dispose(); }
+});
 
 test('a same-serial position disagreement interrupts a solve without saving invented moves', async () => {
   const app = await setup();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getSummarySelections } from './summarySelections.js';
+import { getSummarySelections, withPendingSolve } from './summarySelections.js';
 
 test('best includes penalties and ignores DNF results', () => {
   const summaries = getSummarySelections([{ time: 8, dnf: true }, { time: 9, plus2: true }, { time: 10 }]);
@@ -23,4 +23,16 @@ test('ao50 excludes the same number of solves as the existing average calculatio
   const result = getSummarySelections(solves).ao50;
   assert.equal(result.value, '25.50');
   assert.deepEqual(result.items.filter(item => item.excluded).map(item => item.index), [0, 1, 2, 47, 48, 49]);
+});
+
+test('a pending solve updates the overview immediately without duplicating a saved result', () => {
+  const saved = [{ id:'old', time:10 }, { id:'older', time:12 }];
+  const pending = { id:'new', time:8 };
+  const visible = withPendingSolve(saved, pending);
+  assert.equal(getSummarySelections(visible).Best.value, '8.00');
+  assert.equal(getSummarySelections(withPendingSolve(saved, { ...pending, plus2:true })).Best.value, '10.00');
+  assert.deepEqual(saved.map(item => item.id), ['old', 'older']);
+  const persisted = [pending, ...saved];
+  assert.equal(withPendingSolve(persisted, pending), persisted);
+  assert.equal(withPendingSolve(saved, null), saved);
 });

@@ -12,6 +12,10 @@ export function rotateReconstructionState(state, rotations) {
 
 export function remapMoveByRotations(move, rotations) {
   if (!rotations.length) return move;
+  if (/^[URFDLBMESurfdlb]4$/.test(move)) {
+    const mapped = remapMoveByRotations(move[0], rotations);
+    return mapped ? `${mapped[0]}4` : null;
+  }
   const key = `${rotations.join(' ')}|${move}`;
   if (moveCache.has(key)) return moveCache.get(key);
   const rotated = rotateReconstructionState(reference, rotations);
@@ -32,6 +36,7 @@ export function orientReconstruction(crossColor, moves, states) {
   const rotatedReference = rotateReconstructionState(reference, rotations);
   const lookup = new Map();
   for (const move of new Set(moves.map(item => item.m))) {
+    if (/^[URFDLBMESurfdlb]4$/.test(move)) { lookup.set(move, remapMoveByRotations(move, rotations)); continue; }
     const target = rotateReconstructionState(applyFaceletMove(reference, move), rotations);
     const mapped = candidates.find(candidate => applyFaceletMove(rotatedReference, candidate) === target);
     if (!mapped) return null;
@@ -39,7 +44,7 @@ export function orientReconstruction(crossColor, moves, states) {
   }
   return {
     rotations,
-    moves: moves.map(move => ({ ...move, m: lookup.get(move.m) })),
+    moves: moves.map(move => ({ ...move, m: lookup.get(move.m), ...(move.turnBase ? { turnBase: remapMoveByRotations(move.turnBase, rotations) } : {}) })),
     states: states.map(state => rotateReconstructionState(state, rotations)),
   };
 }

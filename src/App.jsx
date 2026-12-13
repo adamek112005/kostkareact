@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useSolves } from './hooks/useSolves.js';
 import { useCloudAuth } from './hooks/useCloudAuth.js';
 import { formatSolveTime } from './domain/statistics.js';
-import { getSummarySelections } from './domain/summarySelections.js';
+import { getSummarySelections, withPendingSolve } from './domain/summarySelections.js';
 import { getSolveStages } from './domain/solveStages.js';
 import { exportSolves, importSolves } from './domain/csv.js';
 import { exportBackup, parseBackup, planBackupImport } from './domain/backup.js';
@@ -78,8 +78,10 @@ export function AppView({ timer, solvesState, auth }) {
   });
   const [selectedId, setSelectedId] = useState(null);
   const selectedSolve = solves.find(solve => solve.id === selectedId);
-  const summaries = useMemo(() => getSummarySelections(solves), [solves]);
-  const stageChart = useMemo(() => timer.status === 'connected' ? getSolveStages(solves[0]) : null, [timer.status, solves]);
+  const displayedSolves = useMemo(() => withPendingSolve(solves, timer.pendingSolve), [solves, timer.pendingSolve]);
+  const hasPendingSolve = displayedSolves !== solves;
+  const summaries = useMemo(() => getSummarySelections(displayedSolves), [displayedSolves]);
+  const stageChart = useMemo(() => timer.status === 'connected' ? getSolveStages(displayedSolves[0]) : null, [timer.status, displayedSolves]);
   const [message, setMessage] = useState('');
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
@@ -87,7 +89,8 @@ export function AppView({ timer, solvesState, auth }) {
     if (timer.phase === 'running') timer.markDnf();
     timer.disconnect('inactivity');
   });
-  const showTimerMetrics = !running && timer.status === 'connected' && timer.lastSolve && !timer.lastSolve.manual;
+  const latestSolve = timer.pendingSolve || timer.lastSolve;
+  const showTimerMetrics = !running && timer.status === 'connected' && latestSolve && !latestSolve.manual;
   const { holding, ready } = useManualTimerInput(timer, solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showCubePicker || showDisconnect || showSettings || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
@@ -174,9 +177,9 @@ export function AppView({ timer, solvesState, auth }) {
         {cubeView === '2D' && <Cube2D facelets={timer.facelets} />}
         {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
         <div className={`timer-result${showTimerMetrics ? ' has-metrics' : ''}`}>
-          <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : !running && timer.phase !== 'settling' && timer.phase !== 'saving' && timer.lastSolve?.plus2 && !timer.lastSolve.dnf ? formatSolveTime(timer.lastSolve) : (timer.elapsed / 1000).toFixed(2)}</div>
-          {showTimerMetrics && <TimerMetrics solve={timer.lastSolve} />}
-          {showTimerMetrics && Array.isArray(timer.lastSolve.moves) && timer.lastSolve.moves.length > 0 && Number.isFinite(timer.lastSolve.count) && <div className="timer-moves">{timer.lastSolve.count} moves</div>}
+          <div className={`timer-display ${timer.phase}`} aria-label={running && hideTime ? 'Time hidden' : undefined}>{running && hideTime ? '\u00a0' : !running && latestSolve?.plus2 && !latestSolve.dnf ? formatSolveTime(latestSolve) : (timer.elapsed / 1000).toFixed(2)}</div>
+          {showTimerMetrics && <TimerMetrics solve={latestSolve} />}
+          {showTimerMetrics && Array.isArray(latestSolve.moves) && latestSolve.moves.length > 0 && Number.isFinite(latestSolve.count) && <div className="timer-moves">{latestSolve.count} moves</div>}
         </div>
         {timer.status === 'connected' && !running && !['armed', 'correcting', 'postsolve-correcting', 'settling', 'saving'].includes(timer.phase) && (timer.phase !== 'scrambling' ? <p>Ready</p> : !hasCompletedSolve && (!timer.lastSolve || timer.lastSolve.dnf) && <p>Follow the scramble</p>)}
         {!hasStarted && !running && timer.status !== 'connected' && <p className="manual-hint">Connect cube or hold to start</p>}
@@ -190,16 +193,16 @@ export function AppView({ timer, solvesState, auth }) {
       {showCubePicker && <CubePicker onClose={closeCubePicker} onConnect={id => { setShowCubePicker(false); timer.connect(id ? { expectedDeviceId: id } : {}); }} />}
       {showDisconnect && timer.status === 'connected' && <Modal title="Disconnect cube?" onClose={closeDisconnect} className="disconnect-window"><p>Do you want to disconnect the cube?</p><div className="disconnect-actions"><button onClick={closeDisconnect}>Cancel</button><button className="disconnect-confirm" onClick={() => { closeDisconnect(); timer.disconnect(); }}>Disconnect</button></div></Modal>}
       <section className={`solve-overview${stageChart ? ' has-chart' : ''}`} aria-label="Solve summary">
-        <div className="solve-overview-side">{['Best', 'ao5'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
-        {stageChart && <SolveStageChart solve={solves[0]} chartData={stageChart} onOpen={() => setSelectedId(solves[0]?.id)} />}
-        <div className="solve-overview-side">{['ao12', 'ao50'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
+        <div className="solve-overview-side">{['Best', 'ao5'].map(kind => <button key={kind} className="solve-overview-tile" disabled={hasPendingSolve} onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
+        {stageChart && <SolveStageChart solve={displayedSolves[0]} chartData={stageChart} disabled={hasPendingSolve} onOpen={() => setSelectedId(displayedSolves[0]?.id)} />}
+        <div className="solve-overview-side">{['ao12', 'ao50'].map(kind => <button key={kind} className="solve-overview-tile" disabled={hasPendingSolve} onClick={() => setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
       </section>
       <section className="recent-solves">
         <div className="section-heading"><h2>Recent solves</h2><button onClick={() => setShowSolves(true)}>Show more</button></div>
-        {solves.length === 0 ? <p>No solves yet.</p> : (
-          <ul className="recent-solves-grid">{solves.slice(0, 5).map((solve, index) => (
-            <li key={`${solve.id ?? 'solve'}-${index}`}><button className="recent-solve-card" onClick={() => setSelectedId(solve.id)}>
-              <span className="recent-solve-top">#{solves.length - index}</span>
+        {displayedSolves.length === 0 ? <p>No solves yet.</p> : (
+          <ul className="recent-solves-grid">{displayedSolves.slice(0, 5).map((solve, index) => (
+            <li key={`${solve.id ?? 'solve'}-${index}`}><button className="recent-solve-card" disabled={hasPendingSolve && index === 0} onClick={() => setSelectedId(solve.id)}>
+              <span className="recent-solve-top">#{displayedSolves.length - index}{hasPendingSolve && index === 0 ? ' · Saving…' : ''}</span>
               <strong className="recent-solve-time">{formatSolveTime(solve)}</strong>
               <span className="recent-solve-meta"><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></span>
             </button></li>
