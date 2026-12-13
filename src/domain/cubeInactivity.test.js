@@ -40,11 +40,11 @@ function setup() {
   return { clock, warnings, controller, expirations: () => expires };
 }
 
-test('activity resets the two-minute timer, then warning lasts 15 seconds', () => {
+test('activity resets the five-minute timer, then warning lasts 15 seconds', () => {
   const { clock, warnings, controller, expirations } = setup();
-  clock.advance(119000);
+  clock.advance(299000);
   controller.activity();
-  clock.advance(119999);
+  clock.advance(299999);
   assert.deepEqual(warnings, []);
   clock.advance(1);
   assert.deepEqual(warnings, [15]);
@@ -56,14 +56,14 @@ test('activity resets the two-minute timer, then warning lasts 15 seconds', () =
 
 test('Yes restarts inactivity countdown; other activity does not dismiss warning', () => {
   const { clock, warnings, controller, expirations } = setup();
-  clock.advance(120000);
+  clock.advance(300000);
   controller.activity();
   clock.advance(5000);
   controller.check();
   assert.equal(warnings.at(-1), 10);
   controller.confirm();
   assert.equal(warnings.at(-1), null);
-  clock.advance(119999);
+  clock.advance(299999);
   assert.equal(expirations(), 0);
   clock.advance(1);
   assert.equal(warnings.at(-1), 15);
@@ -71,7 +71,7 @@ test('Yes restarts inactivity countdown; other activity does not dismiss warning
 
 test('returning after the deadline disconnects even if the browser delayed timers', () => {
   const { clock, controller, expirations } = setup();
-  clock.advance(120000);
+  clock.advance(300000);
   clock.jump(16000);
   controller.check();
   assert.equal(expirations(), 1);
@@ -81,7 +81,7 @@ test('returning after the deadline disconnects even if the browser delayed timer
 
 test('stopping cancels the warning and disconnect timers', () => {
   const { clock, warnings, controller, expirations } = setup();
-  clock.advance(120000);
+  clock.advance(300000);
   controller.stop();
   clock.advance(160000);
   assert.deepEqual(warnings, [15]);
@@ -90,7 +90,7 @@ test('stopping cancels the warning and disconnect timers', () => {
 
 test('returning during the warning window shows only the remaining time', () => {
   const { clock, warnings, controller, expirations } = setup();
-  clock.jump(130000);
+  clock.jump(310000);
   controller.check();
   assert.deepEqual(warnings, [5]);
   clock.advance(5000);
@@ -99,7 +99,7 @@ test('returning during the warning window shows only the remaining time', () => 
 
 test('a delayed idle callback expires immediately if the entire deadline passed', () => {
   const { clock, warnings, expirations } = setup();
-  clock.jump(136000);
+  clock.jump(316000);
   clock.runDue();
   assert.deepEqual(warnings, []);
   assert.equal(expirations(), 1);
@@ -107,7 +107,7 @@ test('a delayed idle callback expires immediately if the entire deadline passed'
 
 test('activity after an overdue deadline cannot silently reset the timer', () => {
   const { clock, warnings, controller, expirations } = setup();
-  clock.jump(121000);
+  clock.jump(301000);
   controller.activity();
   assert.deepEqual(warnings, [14]);
   clock.jump(15000);
@@ -116,12 +116,12 @@ test('activity after an overdue deadline cannot silently reset the timer', () =>
   assert.equal(expirations(), 1);
 });
 
-test('a backgrounded page disconnects at two minutes without an unseen warning', () => {
+test('a backgrounded page disconnects at five minutes without an unseen warning', () => {
   const clock = fakeClock(), warnings = [];
   let expires = 0;
   const controller = createCubeInactivityController({ ...clock, isVisible: () => false, onWarning: value => warnings.push(value), onExpire: () => { expires++; } });
   controller.start();
-  clock.advance(119999);
+  clock.advance(299999);
   assert.equal(expires, 0);
   clock.advance(1);
   assert.equal(expires, 1);
@@ -133,7 +133,7 @@ test('hiding the page after the idle warning disconnects without waiting for an 
   let visible = true, expires = 0;
   const controller = createCubeInactivityController({ ...clock, isVisible: () => visible, onWarning: () => {}, onExpire: () => { expires++; } });
   controller.start();
-  clock.advance(120000);
+  clock.advance(300000);
   visible = false;
   controller.check();
   assert.equal(expires, 1);
