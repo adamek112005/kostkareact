@@ -31,6 +31,10 @@ export function useCloudAuth() {
   const signOut = useCallback(async () => { const { error } = await supabase.auth.signOut({ scope: 'local' }); if (error) throw error; }, []);
   const signInGoogle = useCallback(async () => { await assertGoogleEnabled(); await accountActions.signInGoogle(appUrl()); }, []);
   const updateNickname = useCallback(nickname => accountActions.updateNickname(nickname), []);
+  const updatePersonalization = useCallback(async profile => {
+    const { error } = await supabase.auth.updateUser({ data: { cube_personalization: profile } });
+    if (error) throw error;
+  }, []);
   const updatePassword = useCallback((oldPassword, newPassword, nonce) => accountActions.updatePassword(state.user, oldPassword, newPassword, nonce), [state.user]);
   const requestReauthentication = useCallback(() => accountActions.requestReauthentication(), []);
   const deleteAccount = useCallback(password => accountActions.deleteAccount(state.user, password), [state.user]);
@@ -39,5 +43,5 @@ export function useCloudAuth() {
     await accountActions.updateRecoveredPassword(password);
     setState(previous => ({ ...previous, recovery: false }));
   }, []);
-  return { ...state, signIn, signUp, signOut, signInGoogle, updateNickname, updatePassword, requestReauthentication, deleteAccount, requestPasswordReset, updateRecoveredPassword };
+  return { ...state, signIn, signUp, signOut, signInGoogle, updateNickname, updatePersonalization, updatePassword, requestReauthentication, deleteAccount, requestPasswordReset, updateRecoveredPassword };
 }

@@ -22,23 +22,26 @@ export function getSolveStages(solve) {
     const scrambled = scramble.reduce(applyFaceletMove, SOLVED_FACELETS);
     const final = moves.reduce((state, move) => applyFaceletMove(state, move.m), scrambled);
     if (final !== SOLVED_FACELETS) return null;
-    const result = normalizeAnalysisTimes(analyzeSteps({ ...solve, moves }, { f2lMetrics: false }), solve, moves);
+    const result = normalizeAnalysisTimes(analyzeSteps({ ...solve, moves }), solve, moves);
     const required = result?.steps.filter(step => ['cross', 'slot', 'oll', 'pll'].includes(step.kind));
     if (!required || required.length !== 7 || required.some(step => !step.done)) return null;
-    const stages = [0, 0, 0];
-    const stageIndex = { cross: 0, oll: 1, pll: 2, auf: 2 };
+    const stages = [0, 0, 0, 0];
+    const pairs = [];
+    const stageIndex = { cross: 0, slot: 1, oll: 2, pll: 3, auf: 3 };
     let previous = 0;
     for (const step of result.steps) {
       if (!step.done) continue;
       if (!Number.isFinite(step.cum) || step.cum < previous) return null;
       const duration = step.cum - previous;
-      if (step.kind !== 'slot') stages[stageIndex[step.kind]] += duration;
+      stages[stageIndex[step.kind]] += duration;
+      if (step.kind === 'slot') pairs.push(duration);
       previous = step.cum;
     }
     const total = stages.reduce((sum, value) => sum + value, 0);
-    if (stages.some(value => !Number.isFinite(value) || value < 0) || total <= 0) return null;
+    if (stages.some(value => !Number.isFinite(value) || value < 0) || total <= 0 || Math.abs(total - result.total.time) > 1) return null;
     const combined = combineLastLayerSteps(result);
     const stageDetails = combined.steps.filter(step => ['cross', 'oll', 'pll'].includes(step.kind));
-    return { crossColor: result.crossColor, stages, stageDetails };
+    const pairDetails = combined.steps.filter(step => step.kind === 'slot');
+    return { crossColor: result.crossColor, stages, pairs: pairs.length === 4 ? pairs : null, stageDetails, pairDetails: pairDetails.length === 4 ? pairDetails : null };
   } catch { return null; }
 }

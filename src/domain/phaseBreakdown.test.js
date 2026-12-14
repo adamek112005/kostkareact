@@ -73,7 +73,11 @@ test('complete old solve adjusts all stage boundaries and AUF to the saved time'
   assert.equal(analysis.total.rec + analysis.total.exe, 1480);
   assert.ok(Number.isFinite(analysis.fluency));
   assert.equal(moves[1].t, 1500);
-  assert.equal(getSolveStages(solve).stages.reduce((sum, time) => sum + time, 0), 1480);
+  const chart = getSolveStages(solve);
+  assert.equal(chart.stages.reduce((sum, time) => sum + time, 0), 1480);
+  assert.equal(chart.stages.length, 4);
+  assert.equal(chart.pairs.length, 4);
+  assert.equal(chart.pairs.reduce((sum, time) => sum + time, 0), chart.stages[1]);
 });
 
 test('F2L movement is retained for OLL and PLL boundaries without calculating its statistics', () => {
@@ -88,5 +92,5 @@ test('F2L movement is retained for OLL and PLL boundaries without calculating it
   assert.equal(result.total.time, 1100);
   assert.deepEqual(extractSolveCases(solve).f, []);
   const chart = getSolveStages(solve);
-  if (chart) { assert.equal(chart.stages.length, 3); assert.equal(chart.pairs, undefined); }
+  if (chart) { assert.equal(chart.stages.length, 4); assert.equal(chart.pairs.length, 4); }
 });

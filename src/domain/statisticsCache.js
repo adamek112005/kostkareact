@@ -3,7 +3,7 @@ import { calculateSolveMetrics } from './solveMetrics.js';
 import { prepareUsageStages } from './algorithmUsage.js';
 
 // Derived data only: deleting this database never deletes solve history.
-const VERSION = 2;
+const VERSION = 3;
 
 export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto = globalThis.crypto, name = 'cube_statistics_cache_v1', computeStatistics = summarizeSolves, computeFluency = solve => calculateSolveMetrics(solve).fluency, computeUsage = prepareUsageStages } = {}) {
   const memory = new Map();

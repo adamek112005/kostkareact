@@ -22,6 +22,8 @@ import AccountPanel from './components/AccountPanel.jsx';
 import { useManualTimerInput } from './hooks/useManualTimerInput.js';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock.js';
 import { useCubeInactivity } from './hooks/useCubeInactivity.js';
+import { usePersonalization } from './hooks/usePersonalization.js';
+import Personalization from './components/Personalization.jsx';
 
 const Statistics = lazy(() => import('./components/Statistics.jsx'));
 const Algorithms = lazy(() => import('./components/Algorithms.jsx'));
@@ -39,11 +41,14 @@ export default function App() {
 
 export function AppView({ timer, solvesState, auth }) {
   const { solves, error, reload, append, importBackup, update, remove } = solvesState;
+  const personalization = usePersonalization(auth);
+  const profile = personalization.profile;
   const [cubeView, setCubeView] = useState('Off');
   const [showStatistics, setShowStatistics] = useState(false);
   const [showAlgorithms, setShowAlgorithms] = useState(false);
   const [algorithmInitialSet, setAlgorithmInitialSet] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState('general');
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const [backupPreview, setBackupPreview] = useState(null);
@@ -61,11 +66,8 @@ export function AppView({ timer, solvesState, auth }) {
   const closeSummary = useCallback(() => setSummaryKind(null), []);
   const closeSolves = useCallback(() => setShowSolves(false), []);
   const closeSolveDetail = useCallback(() => setSelectedId(null), []);
-  const closeSettings = useCallback(() => setShowSettings(false), []);
+  const closeSettings = useCallback(() => { if (personalization.saving) return; personalization.cancel(); setShowSettings(false); }, [personalization.saving, personalization.cancel]);
   const closeAlgorithms = useCallback(() => setShowAlgorithms(false), []);
-  const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('cube_dark_default_v1') === '1' ? localStorage.getItem('gan_react_theme') || 'dark' : 'dark'; } catch { return 'dark'; }
-  });
   const [cubeTexture, setCubeTexture] = useState(() => {
     try { const saved = localStorage.getItem('gan_cube_texture'); return saved === 'cartoon' ? 'cubert' : ['cubert', 'classic', 'glossy', 'carbon'].includes(saved) ? saved : 'cubert'; } catch { return 'cubert'; }
   });
@@ -73,9 +75,6 @@ export function AppView({ timer, solvesState, auth }) {
   const [showDnf, setShowDnf] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [hasCompletedSolve, setHasCompletedSolve] = useState(false);
-  const [customColor, setCustomColor] = useState(() => {
-    try { return localStorage.getItem('gan_react_custom_color') || '#2563eb'; } catch { return '#2563eb'; }
-  });
   const [selectedId, setSelectedId] = useState(null);
   const displayedSolves = useMemo(() => withPendingSolve(solves, timer.pendingSolve), [solves, timer.pendingSolve]);
   const selectedSolve = displayedSolves.find(solve => solve.id === selectedId);
@@ -138,11 +137,6 @@ export function AppView({ timer, solvesState, auth }) {
       setMessage(`Imported ${result.imported.length} solves. ${result.duplicates} possible duplicates detected${skipBackupDuplicates ? ' and skipped' : ''}.`);
     } catch (err) { setMessage(err.message || 'Could not save the backup. Nothing was imported.'); setBackupPreview(null); }
   }
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.setProperty('--custom-color', customColor);
-    try { localStorage.setItem('gan_react_theme', theme); localStorage.setItem('cube_dark_default_v1', '1'); localStorage.setItem('gan_react_custom_color', customColor); } catch { /* Keep the choice for this session. */ }
-  }, [theme, customColor]);
   useEffect(() => { try { localStorage.setItem('gan_cube_texture', cubeTexture); } catch { /* Keep the choice for this session. */ } }, [cubeTexture]);
   useEffect(() => { try { localStorage.setItem('cube_hide_time', String(hideTime)); } catch { /* Keep the choice for this session. */ } }, [hideTime]);
   useEffect(() => {
@@ -168,7 +162,7 @@ export function AppView({ timer, solvesState, auth }) {
   }
   return (
     <main className={`app${running ? ' is-solving' : ''}`}>
-      <header className="app-header"><div className="connection-controls"><button onClick={() => timer.status === 'connected' ? setShowDisconnect(true) : setShowCubePicker(true)} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button className="settings-button" aria-label="Settings" onClick={() => setShowSettings(true)}>⚙</button></header>
+      <header className="app-header"><div className="connection-controls"><button onClick={() => timer.status === 'connected' ? setShowDisconnect(true) : setShowCubePicker(true)} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button className="settings-button" aria-label="Settings" onClick={() => { personalization.begin(); setSettingsTab('general'); setShowSettings(true); }}>⚙</button></header>
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
       <section className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button onClick={timer.previousScramble} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Previous scramble">←</button><button onClick={timer.reset} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Reset cube state to solved" title="Solve the physical cube first, then reset its tracked position">Reset cube</button><button onClick={timer.nextScramble} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Next scramble">→</button></div>
@@ -193,9 +187,9 @@ export function AppView({ timer, solvesState, auth }) {
       {showCubePicker && <CubePicker onClose={closeCubePicker} onConnect={id => { setShowCubePicker(false); timer.connect(id ? { expectedDeviceId: id } : {}); }} />}
       {showDisconnect && timer.status === 'connected' && <Modal title="Disconnect cube?" onClose={closeDisconnect} className="disconnect-window"><p>Do you want to disconnect the cube?</p><div className="disconnect-actions"><button onClick={closeDisconnect}>Cancel</button><button className="disconnect-confirm" onClick={() => { closeDisconnect(); timer.disconnect(); }}>Disconnect</button></div></Modal>}
       <section className={`solve-overview${stageChart ? ' has-chart' : ''}`} aria-label="Solve summary">
-        <div className="solve-overview-side">{['Best', 'ao5'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
+        <div className="solve-overview-side">{profile.tiles.order.slice(0, 2).filter(kind => profile.tiles.visible.includes(kind)).map(kind => <button key={kind} className="solve-overview-tile" aria-label={`${kind}: ${summaries[kind].value}`} onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}>{profile.tiles.showName && <span>{kind}</span>}{profile.tiles.showValue && <strong>{summaries[kind].value}</strong>}</button>)}</div>
         {stageChart && <SolveStageChart solve={displayedSolves[0]} chartData={stageChart} onOpen={() => setSelectedId(displayedSolves[0]?.id)} />}
-        <div className="solve-overview-side">{['ao12', 'ao50'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
+        <div className="solve-overview-side">{profile.tiles.order.slice(2).filter(kind => profile.tiles.visible.includes(kind)).map(kind => <button key={kind} className="solve-overview-tile" aria-label={`${kind}: ${summaries[kind].value}`} onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}>{profile.tiles.showName && <span>{kind}</span>}{profile.tiles.showValue && <strong>{summaries[kind].value}</strong>}</button>)}</div>
       </section>
       <section className="recent-solves">
         <div className="section-heading"><h2>Recent solves</h2><button onClick={() => setShowSolves(true)}>Show more</button></div>
@@ -204,7 +198,7 @@ export function AppView({ timer, solvesState, auth }) {
             <li key={`${solve.id ?? 'solve'}-${index}`}><button className="recent-solve-card" onClick={() => setSelectedId(solve.id)}>
               <span className="recent-solve-top">#{displayedSolves.length - index}{hasPendingSolve && index === 0 ? ' · Saving…' : ''}</span>
               <strong className="recent-solve-time">{formatSolveTime(solve)}</strong>
-              <span className="recent-solve-meta"><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></span>
+              <span className="recent-solve-meta">{profile.tiles.showMoves && <span>{solve.manual ? '—' : solve.count ?? 0} moves</span>}{profile.tiles.showTps && <span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span>}</span>
             </button></li>
           ))}</ul>
         )}
@@ -227,7 +221,7 @@ export function AppView({ timer, solvesState, auth }) {
           </>}
         </div>
       </div>}
-      {showSettings && <Modal title="Settings" onClose={closeSettings}><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">3D texture <select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="cubert">Cubert</option><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label><label className="theme-setting"><input type="checkbox" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /> Hide time</label><label className="theme-setting">Page color <select value={theme} onChange={event => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label><label className="theme-setting">Custom color <input type="color" value={customColor} onChange={event => { setCustomColor(event.target.value); setTheme('custom'); }} /></label><div className="csv-actions"><button onClick={() => { setShowSettings(false); setShowAccount(true); }}>Account &amp; sync</button><button onClick={() => { setShowSettings(false); setShowDiagnostics(true); }}>Connection diagnostics</button></div></Modal>}
+      {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal"><div className="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" role="tab" aria-selected={settingsTab === 'general'} onClick={() => setSettingsTab('general')}>General</button><button type="button" role="tab" aria-selected={settingsTab === 'personalization'} onClick={() => setSettingsTab('personalization')}>Personalization</button></div>{settingsTab === 'general' ? <div role="tabpanel"><label className="theme-setting">Simulation <select value={cubeView} onChange={event => setCubeView(event.target.value)}><option>Off</option><option>2D</option><option>3D</option></select></label><label className="theme-setting">3D texture <select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="cubert">Cubert</option><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label><label className="theme-setting"><input type="checkbox" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /> Hide time</label><div className="csv-actions"><button onClick={() => { closeSettings(); setShowAccount(true); }}>Account &amp; sync</button><button onClick={() => { closeSettings(); setShowDiagnostics(true); }}>Connection diagnostics</button></div></div> : <div role="tabpanel"><Personalization model={personalization} onClose={closeSettings} /></div>}</Modal>}
       {showAccount && <Modal title="Account & sync" onClose={() => setShowAccount(false)}><AccountPanel auth={auth} syncStatus={solvesState.syncStatus} onSync={reload} onGuest={() => setShowAccount(false)} /></Modal>}
       {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}
       {backupPreview && <Modal title="Import backup" onClose={() => setBackupPreview(null)}><p>Results in backup: <strong>{backupPreview.length}</strong></p><p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p><p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p><label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label><div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div></Modal>}

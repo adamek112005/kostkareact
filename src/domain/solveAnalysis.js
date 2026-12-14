@@ -56,7 +56,7 @@ export function analyzeTimedSolve(solve) {
   const moves = readTimedMoves(solve);
   if (!moves) return null;
   try {
-    const result = analyzeSteps({ ...solve, moves }, { f2lMetrics: false });
+    const result = analyzeSteps({ ...solve, moves });
     if (!result) return null;
     const complete = isCompleteAnalysis(result, solve, moves);
     return { result: normalizeAnalysisTimes(result, solve, moves), rawResult: result, moves, complete };
