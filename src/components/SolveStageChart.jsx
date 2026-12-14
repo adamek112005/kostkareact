@@ -46,6 +46,7 @@ function Pie({ values, names, fills, patterns, id, onSelect, selectedIndex = nul
           <path className="stage-slice-border" d={d} fill="transparent" stroke="var(--page-bg)" strokeWidth=".5"><title>{names[index]}: {seconds(value)}</title></path>
         </> : <path className="stage-slice-border" d={d} fill={fills[index]} stroke="var(--page-bg)" strokeWidth=".5"><title>{names[index]}: {seconds(value)}</title></path>}
         <text x={60 + radius * Math.cos(middle)} y={60 + radius * Math.sin(middle)} textAnchor="middle" dominantBaseline="central" className="stage-slice-label" style={{ fontSize: `calc(${angle < .3 ? 4 : angle < .6 ? 5 : 6}px * var(--personal-chart-label-size, 1))` }}>{seconds(value)}</text>
+        {angle >= .3 && <text x={60 + radius * Math.cos(middle)} y={60 + radius * Math.sin(middle) + 5.5} textAnchor="middle" dominantBaseline="central" className="stage-slice-label stage-slice-percent" style={{ fontSize: `calc(${angle < .6 ? 3.5 : 4.5}px * var(--personal-chart-label-size, 1))` }}>{`${(value / total * 100).toFixed(0)}%`}</text>}
       </g>;
     })}
   </svg>;

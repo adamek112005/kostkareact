@@ -4,7 +4,8 @@ import { DEFAULT_PROFILE, normalizePersonalization, profileVariables, TILE_IDS }
 
 test('missing and malformed profile fields are safely migrated', () => {
   const p = normalizePersonalization({ theme: 'bad', font: 'unknown', fontSize: Infinity, textColor: 'red;}', chart: { size: 999, colors: { cross: '#f00', pll: '#123456' } }, tiles: { order: ['ao12', 'ao12', 'invalid'], visible: ['ao5', 'ao5', 'invalid'] } });
-  assert.equal(p.theme, 'dark');
+  assert.equal(p.theme, 'night');
+  assert.equal(p.darkMode, true);
   assert.equal(p.font, 'system');
   assert.equal(p.fontSize, 100);
   assert.equal(p.textColor, null);
@@ -16,6 +17,13 @@ test('missing and malformed profile fields are safely migrated', () => {
   assert.deepEqual(normalizePersonalization(null).tiles.visible, [...TILE_IDS]);
 });
 
+test('Night is always dark, old themes migrate and color themes retain their mode', () => {
+  assert.deepEqual([normalizePersonalization({ theme: 'dark' }).theme, normalizePersonalization({ theme: 'dark' }).darkMode], ['night', true]);
+  assert.equal(normalizePersonalization({ theme: 'night', darkMode: false }).darkMode, true);
+  assert.equal(normalizePersonalization({ theme: 'blue' }).darkMode, false);
+  assert.equal(normalizePersonalization({ theme: 'blue', darkMode: true }).darkMode, true);
+});
+
 test('profile variables link chart colors, outline, size and theme overrides', () => {
   const vars = profileVariables({ chart: { colors: { cross: '#aabbcc' }, showLabels: false, size: 125 }, tiles: { size: 80 }, backgroundColor: '#112233' });
   assert.equal(vars['--stage-cross'], '#aabbcc');
@@ -23,4 +31,30 @@ test('profile variables link chart colors, outline, size and theme overrides', (
   assert.equal(vars['--personal-chart-size'], '1.25');
   assert.equal(vars['--personal-tile-size'], '0.8');
   assert.equal(vars['--page-bg'], '#112233');
+});
+
+test('older profiles keep their settings and receive defaults for new controls', () => {
+  const profile = normalizePersonalization({ theme: 'purple', chart: { size: 120 }, tiles: { order: ['ao50', 'Best'] } });
+  assert.equal(profile.theme, 'purple');
+  assert.equal(profile.chart.size, 120);
+  assert.equal(profile.chart.showPercent, false);
+  assert.equal(profile.chart.outlineWidth, 14);
+  assert.equal(profile.timer.font, 'mono');
+  assert.equal(profile.timer.size, 100);
+  assert.equal(profile.tiles.colors.Best, null);
+  assert.deepEqual(profile.tiles.order, ['ao50', 'Best', 'ao5', 'ao12']);
+});
+
+test('new timer, outline and per-tile settings are validated and exposed safely', () => {
+  const profile = normalizePersonalization({ timer: { font: 'verdana', size: 150, color: '#123456' }, chart: { showPercent: true, outlineWidth: 9, labelFont: 'mono' }, tiles: { colors: { Best: '#abcdef', ao5: 'red' } }, buttonTextColor: '#112233' });
+  const vars = profileVariables(profile);
+  assert.equal(profile.timer.size, 130);
+  assert.equal(profile.tiles.colors.Best, '#abcdef');
+  assert.equal(profile.tiles.colors.ao5, null);
+  assert.equal(vars['--personal-timer-size'], '1.3');
+  assert.equal(vars['--personal-timer-color'], '#123456');
+  assert.equal(vars['--personal-chart-outline-width'], '0.9px');
+  assert.equal(vars['--personal-chart-percent-display'], 'block');
+  assert.equal(vars['--personal-button-text'], '#112233');
+  assert.equal(profileVariables({ chart: { showLabels: false, showPercent: true } })['--personal-chart-percent-display'], 'none');
 });

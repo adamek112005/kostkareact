@@ -1,64 +1,69 @@
+import { useState } from 'react';
+import { DEFAULT_PROFILE } from '../domain/personalization.js';
 import SolveStageChart from './SolveStageChart.jsx';
 
 const sampleChart = { crossColor: 'white', stages: [1400, 5100, 2200, 3200], stageDetails: [] };
+const sampleValues = { Best: '8.34', ao5: '11.28', ao12: '12.04', ao50: '12.68' };
 const colorNames = { cross: 'Cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL' };
+const themes = { night: ['#090d16', '#f1f5f9', '#131b2e'], light: ['#f8fafc', '#0f172a', '#ffffff'], blue: ['#dbeafe', '#172554', '#eff6ff'], purple: ['#ede9fe', '#2e1065', '#f5f3ff'], green: ['#dcfce7', '#052e16', '#f0fdf4'], custom: ['#f8fafc', '#101827', '#ffffff'] };
+const darkThemes = { night: themes.night, light: ['#17191f', '#f1f5f9', '#282b32'], blue: ['#071629', '#eff6ff', '#132d4b'], purple: ['#1b102c', '#f5f0ff', '#32204b'], green: ['#071f19', '#edfff5', '#173a2d'], custom: ['#131725', '#f8fafc', '#20293a'] };
+const fonts = [['system', 'System'], ['sans', 'Arial'], ['serif', 'Georgia'], ['mono', 'Monospace'], ['verdana', 'Verdana'], ['trebuchet', 'Trebuchet MS']];
+const sections = [['appearance', 'Theme'], ['text', 'Text & timer'], ['chart', 'Pie chart'], ['tiles', 'Tiles'], ['controls', 'Buttons & colors']];
 
-function Range({ label, value, min, max, onChange, unit = '%' }) {
-  return <label className="personal-range"><span>{label}: {value}{unit}</span><input type="range" min={min} max={max} value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
+function Range({ label, value, min, max, onChange, unit = '%', display = value }) {
+  return <label className="personal-range"><span>{label} <strong>{display}{unit}</strong></span><input type="range" min={min} max={max} value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
 }
 function Color({ label, value, fallback, onChange, optional = false }) {
-  return <div className="personal-color"><label>{label} <input type="color" value={value || fallback} onChange={event => onChange(event.target.value)} /></label>{optional && <button type="button" disabled={!value} onClick={() => onChange(null)}>Use theme</button>}</div>;
+  return <div className="personal-color"><label><span>{label}<small>{value || 'Theme default'}</small></span><input type="color" value={value || fallback} onChange={event => onChange(event.target.value)} /></label>{optional && <button type="button" disabled={!value} onClick={() => onChange(null)}>Use default</button>}</div>;
+}
+function FontSelect({ label, value, onChange }) {
+  return <label className="personal-field">{label}<select value={value} onChange={event => onChange(event.target.value)}>{fonts.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>;
+}
+function Check({ label, checked, onChange }) {
+  return <label className="personal-check"><input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} /> {label}</label>;
+}
+function Preview({ profile }) {
+  const side = kinds => <div className="solve-overview-side">{kinds.filter(kind => profile.tiles.visible.includes(kind)).map(kind => <div key={kind} className="solve-overview-tile" style={profile.tiles.colors[kind] ? { '--individual-tile-bg': profile.tiles.colors[kind] } : undefined}>{profile.tiles.showName && <span>{kind}</span>}{profile.tiles.showValue && <strong>{sampleValues[kind]}</strong>}</div>)}</div>;
+  return <div className="personal-preview" aria-label="Live preview"><div className="personal-preview-top"><strong>Live preview</strong><span>Example solve</span><span className="personal-preview-time">11.90</span></div><div className="solve-overview has-chart">{side(profile.tiles.order.slice(0, 2))}<SolveStageChart chartData={sampleChart} onOpen={() => {}} />{side(profile.tiles.order.slice(2))}</div><div className="personal-preview-controls"><span>Recent solve</span><button type="button" tabIndex={-1}>Button</button></div></div>;
 }
 
 export default function Personalization({ model, onClose }) {
-  const { draft: p, update, reset, save, saving, message } = model;
+  const { draft: p, hasChanges, needsSync, isAccount, update, reset, save, saving, message, hasBackground, backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground } = model;
+  const [section, setSection] = useState('appearance');
+  const [showPreview, setShowPreview] = useState(true);
+  const palettes = p.darkMode ? darkThemes : themes;
+  const palette = palettes[p.theme] || palettes.night;
   const field = (key, value) => update(current => ({ ...current, [key]: value }));
-  const chart = (key, value) => update(current => ({ ...current, chart: { ...current.chart, [key]: value } }));
-  const tile = (key, value) => update(current => ({ ...current, tiles: { ...current.tiles, [key]: value } }));
+  const nested = (name, key, value) => update(current => ({ ...current, [name]: { ...current[name], [key]: value } }));
+  const chart = (key, value) => nested('chart', key, value);
+  const tile = (key, value) => nested('tiles', key, value);
+  const timer = (key, value) => nested('timer', key, value);
   const moveTile = (index, direction) => {
     const order = [...p.tiles.order], next = index + direction;
     if (next < 0 || next >= order.length) return;
     [order[index], order[next]] = [order[next], order[index]];
     tile('order', order);
   };
+  const resetSection = () => { if (section === 'controls') clearBackground(); update(current => {
+    if (section === 'appearance') return { ...current, theme: DEFAULT_PROFILE.theme, darkMode: DEFAULT_PROFILE.darkMode, customColor: DEFAULT_PROFILE.customColor };
+    if (section === 'text') return { ...current, font: DEFAULT_PROFILE.font, fontSize: DEFAULT_PROFILE.fontSize, textColor: null, timer: DEFAULT_PROFILE.timer };
+    if (section === 'chart') return { ...current, chart: DEFAULT_PROFILE.chart };
+    if (section === 'tiles') return { ...current, tiles: DEFAULT_PROFILE.tiles };
+    return { ...current, backgroundColor: null, buttonColor: null, buttonTextColor: null, borderColor: null, accentColor: null, radius: DEFAULT_PROFILE.radius };
+  }); };
   return <div className="personalization">
-    <div className="personal-preview" aria-label="Live preview"><div><strong>Live preview</strong><p>Example solve · 11.90s</p><button type="button">Button</button><div className="personal-preview-tile" style={{ background: 'var(--personal-tile-bg, var(--surface))' }}>Best <strong>8.34</strong></div></div><SolveStageChart chartData={sampleChart} onOpen={() => {}} /></div>
-    <p className="personal-hint">Changes are previewed immediately. Save to keep them, or close settings to discard them.</p>
-    <details open><summary>Text and theme</summary>
-      <label className="personal-field">Theme <select value={p.theme} onChange={event => field('theme', event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="green">Green</option><option value="custom">Custom</option></select></label>
-      {p.theme === 'custom' && <Color label="Theme color" value={p.customColor} fallback="#2563eb" onChange={value => field('customColor', value)} />}
-      <label className="personal-field">Font <select value={p.font} onChange={event => field('font', event.target.value)}><option value="system">System</option><option value="sans">Arial</option><option value="serif">Georgia</option><option value="mono">Monospace</option></select></label>
-      <Range label="Text size" value={p.fontSize} min={85} max={125} onChange={value => field('fontSize', value)} />
-      <Color label="Text color" value={p.textColor} fallback={p.theme === 'dark' ? '#f1f5f9' : '#0f172a'} optional onChange={value => field('textColor', value)} />
-    </details>
-    <details><summary>Pie chart</summary>
-      <Range label="Chart size" value={p.chart.size} min={70} max={140} onChange={value => chart('size', value)} />
-      <Range label="Label size" value={p.chart.labelSize} min={70} max={130} onChange={value => chart('labelSize', value)} />
-      <label className="personal-check"><input type="checkbox" checked={p.chart.showLabels} onChange={event => chart('showLabels', event.target.checked)} /> Show chart labels</label>
-      <Color label="Label color" value={p.chart.labelColor} fallback="#101827" onChange={value => chart('labelColor', value)} />
-      <Color label="Label outline" value={p.chart.outlineColor} fallback="#ffffff" onChange={value => chart('outlineColor', value)} />
-      {Object.entries(colorNames).map(([key, name]) => <Color key={key} label={name} value={p.chart.colors[key]} fallback="#ffffff" onChange={value => chart('colors', { ...p.chart.colors, [key]: value })} />)}
-      <p className="personal-hint">Stage colors also apply to Solve Breakdown. F2L pair recognition is approximate.</p>
-    </details>
-    <details><summary>Tiles</summary>
-      <Range label="Tile size" value={p.tiles.size} min={75} max={135} onChange={value => tile('size', value)} />
-      <Color label="Tile color" value={p.tiles.color} fallback="#131b2e" optional onChange={value => tile('color', value)} />
-      <label className="personal-check"><input type="checkbox" checked={p.tiles.showName} onChange={event => tile('showName', event.target.checked)} /> Show summary names</label>
-      <label className="personal-check"><input type="checkbox" checked={p.tiles.showValue} onChange={event => tile('showValue', event.target.checked)} /> Show summary values</label>
-      <label className="personal-check"><input type="checkbox" checked={p.tiles.showMoves} onChange={event => tile('showMoves', event.target.checked)} /> Show moves in recent solves</label>
-      <label className="personal-check"><input type="checkbox" checked={p.tiles.showTps} onChange={event => tile('showTps', event.target.checked)} /> Show TPS in recent solves</label>
-      <p className="personal-hint">Summary tile order and visibility</p>
-      {p.tiles.order.map((id, index) => <div className="personal-tile-row" key={id}><label><input type="checkbox" checked={p.tiles.visible.includes(id)} onChange={event => tile('visible', event.target.checked ? [...p.tiles.visible, id] : p.tiles.visible.filter(value => value !== id))} /> {id}</label><div><button type="button" onClick={() => moveTile(index, -1)} disabled={index === 0} aria-label={`Move ${id} earlier`}>↑</button><button type="button" onClick={() => moveTile(index, 1)} disabled={index === p.tiles.order.length - 1} aria-label={`Move ${id} later`}>↓</button></div></div>)}
-    </details>
-    <details><summary>Background and buttons</summary>
-      <Color label="Background" value={p.backgroundColor} fallback={p.theme === 'dark' ? '#090d16' : '#f8fafc'} optional onChange={value => field('backgroundColor', value)} />
-      <Color label="Button color" value={p.buttonColor} fallback="#131b2e" optional onChange={value => field('buttonColor', value)} />
-      <Color label="Border color" value={p.borderColor} fallback="#334155" optional onChange={value => field('borderColor', value)} />
-      <Color label="Accent color" value={p.accentColor} fallback="#60a5fa" optional onChange={value => field('accentColor', value)} />
-      <Range label="Corner radius" value={p.radius} min={0} max={24} unit="px" onChange={value => field('radius', value)} />
-      <p className="personal-hint">Choose contrasting colors so text and controls remain readable.</p>
-    </details>
+    <div className="personal-preview-sticky"><div className="personal-preview-bar"><span>{hasChanges ? 'Unsaved changes' : needsSync ? isAccount ? 'Waiting to sync' : 'Save failed' : 'All changes saved'}</span><button type="button" onClick={() => setShowPreview(value => !value)}>{showPreview ? 'Hide preview' : 'Show preview'}</button></div>{showPreview && <Preview profile={p} />}</div>
+    <p className="personal-hint">Changes appear immediately. Save to keep them or cancel to restore the previous settings.</p>
+    <nav className="personal-sections" aria-label="Personalization sections">{sections.map(([key, name]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}>{name}</button>)}</nav>
+    <fieldset className="personal-fields" disabled={saving}>
+      {section === 'appearance' && <section><h3>Choose a theme</h3><p className="personal-hint">Choose a color and switch between light and dark variants.</p><label className="personal-dark-switch"><span>Dark mode <small>{p.theme === 'night' ? 'Always on for Night' : p.darkMode ? 'On' : 'Off'}</small></span><input type="checkbox" role="switch" checked={p.darkMode} disabled={p.theme === 'night'} onChange={event => field('darkMode', event.target.checked)} /></label><div className="personal-theme-grid">{Object.keys(themes).map(key => <button key={key} type="button" className="personal-theme-choice" aria-pressed={p.theme === key} onClick={() => field('theme', key)}><span className="personal-theme-swatch" style={{ background: palettes[key][0], color: palettes[key][1], borderColor: palettes[key][2] }}>Aa</span><span>{key[0].toUpperCase() + key.slice(1)}</span></button>)}</div>{p.theme === 'custom' && <Color label="Theme color" value={p.customColor} fallback="#2563eb" onChange={value => field('customColor', value)} />}</section>}
+      {section === 'text' && <section><h3>Text & timer</h3><p className="personal-hint">The timer can use its own font, size and color.</p><FontSelect label="App font" value={p.font} onChange={value => field('font', value)} /><Range label="App text size" value={p.fontSize} min={85} max={125} onChange={value => field('fontSize', value)} /><Color label="App text color" value={p.textColor} fallback={palette[1]} optional onChange={value => field('textColor', value)} /><hr /><FontSelect label="Timer font" value={p.timer.font} onChange={value => timer('font', value)} /><Range label="Timer size" value={p.timer.size} min={70} max={130} onChange={value => timer('size', value)} /><Color label="Timer color" value={p.timer.color} fallback={p.textColor || palette[1]} optional onChange={value => timer('color', value)} /></section>}
+      {section === 'chart' && <section><h3>Pie chart</h3><p className="personal-hint">Stage colors are shared with Solve Breakdown. F2L pair recognition is approximate.</p><Range label="Chart size" value={p.chart.size} min={70} max={140} onChange={value => chart('size', value)} /><Range label="Label size" value={p.chart.labelSize} min={70} max={130} onChange={value => chart('labelSize', value)} /><label className="personal-field">Label font<select value={p.chart.labelFont} onChange={event => chart('labelFont', event.target.value)}><option value="system">System</option><option value="mono">Monospace</option></select></label><Check label="Show stage times" checked={p.chart.showLabels} onChange={value => chart('showLabels', value)} /><Check label="Show percentages below times" checked={p.chart.showPercent} onChange={value => chart('showPercent', value)} /><Color label="Label color" value={p.chart.labelColor} fallback="#101827" onChange={value => chart('labelColor', value)} /><Color label="Label outline" value={p.chart.outlineColor} fallback="#ffffff" onChange={value => chart('outlineColor', value)} /><Range label="Label outline width" value={p.chart.outlineWidth} display={(p.chart.outlineWidth / 10).toFixed(1)} min={0} max={30} unit="px" onChange={value => chart('outlineWidth', value)} /><h4>Stage colors</h4>{Object.entries(colorNames).map(([key, name]) => <Color key={key} label={name} value={p.chart.colors[key]} fallback={DEFAULT_PROFILE.chart.colors[key]} onChange={value => chart('colors', { ...p.chart.colors, [key]: value })} />)}</section>}
+      {section === 'tiles' && <section><h3>Tiles</h3><p className="personal-hint">The first two summary tiles appear to the left of the chart, the next two to the right.</p><Range label="Tile size" value={p.tiles.size} min={75} max={135} onChange={value => tile('size', value)} /><Color label="All tile backgrounds" value={p.tiles.color} fallback={palette[2]} optional onChange={value => tile('color', value)} /><Color label="Summary tile text" value={p.tiles.textColor} fallback={p.textColor || palette[1]} optional onChange={value => tile('textColor', value)} /><Check label="Show summary names" checked={p.tiles.showName} onChange={value => tile('showName', value)} /><Check label="Show summary values" checked={p.tiles.showValue} onChange={value => tile('showValue', value)} /><Check label="Show moves in recent solves" checked={p.tiles.showMoves} onChange={value => tile('showMoves', value)} /><Check label="Show TPS in recent solves" checked={p.tiles.showTps} onChange={value => tile('showTps', value)} /><h4>Order, visibility and individual colors</h4>{p.tiles.order.map((id, index) => <div className="personal-tile-row" key={id}><label><input type="checkbox" checked={p.tiles.visible.includes(id)} onChange={event => tile('visible', event.target.checked ? [...p.tiles.visible, id] : p.tiles.visible.filter(value => value !== id))} /> {id}</label><div><input aria-label={`${id} background color`} type="color" value={p.tiles.colors[id] || p.tiles.color || palette[2]} onChange={event => tile('colors', { ...p.tiles.colors, [id]: event.target.value })} /><button type="button" aria-label={`Reset ${id} color`} disabled={!p.tiles.colors[id]} onClick={() => tile('colors', { ...p.tiles.colors, [id]: null })}>↺</button><button type="button" onClick={() => moveTile(index, -1)} disabled={index === 0} aria-label={`Move ${id} earlier`}>↑</button><button type="button" onClick={() => moveTile(index, 1)} disabled={index === p.tiles.order.length - 1} aria-label={`Move ${id} later`}>↓</button></div></div>)}</section>}
+      {section === 'controls' && <section><h3>Buttons & colors</h3><p className="personal-hint">Choose contrasting colors so text and controls stay readable.</p><Color label="Background" value={p.backgroundColor} fallback={palette[0]} optional onChange={value => field('backgroundColor', value)} /><div className="personal-background"><label>Background image <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={backgroundLoading || !backgroundAvailable} onChange={event => { const file = event.target.files?.[0]; if (file) chooseBackground(file); event.target.value = ''; }} /></label><button type="button" disabled={backgroundLoading || !hasBackground} onClick={clearBackground}>Remove image</button></div><p className="personal-hint">JPG, PNG, WebP or GIF, up to 8 MB. The image is stored only on this device; choose it separately on other devices.</p>{!backgroundAvailable && <p className="personal-hint" role="status">Image storage is unavailable on this device.</p>}{backgroundError && <p className="cube-picker-error" role="alert">{backgroundError}</p>}<Color label="Button background" value={p.buttonColor} fallback={palette[2]} optional onChange={value => field('buttonColor', value)} /><Color label="Button text" value={p.buttonTextColor} fallback={p.textColor || palette[1]} optional onChange={value => field('buttonTextColor', value)} /><Color label="Border color" value={p.borderColor} fallback="#334155" optional onChange={value => field('borderColor', value)} /><Color label="Accent color" value={p.accentColor} fallback="#60a5fa" optional onChange={value => field('accentColor', value)} /><Range label="Corner radius" value={p.radius} min={0} max={24} unit="px" onChange={value => field('radius', value)} /></section>}
+      <button type="button" className="personal-reset-section" disabled={section === 'controls' && backgroundLoading} onClick={resetSection}>Reset this section</button>
+    </fieldset>
     {message && <p role="status" className="personal-hint">{message}</p>}
-    <div className="csv-actions personal-actions"><button type="button" disabled={saving} onClick={reset}>Reset to default</button><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</button></div>
+    <div className="csv-actions personal-actions"><button type="button" disabled={saving || backgroundLoading} onClick={reset}>Reset all</button><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" disabled={saving || backgroundLoading || (!hasChanges && !needsSync)} onClick={() => void save()}>{saving ? 'Saving…' : needsSync && !hasChanges ? isAccount ? 'Retry sync' : 'Retry save' : 'Save changes'}</button></div>
   </div>;
 }

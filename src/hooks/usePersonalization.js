@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_PROFILE, normalizePersonalization, profileVariables } from '../domain/personalization.js';
+import { createPersonalizationBackgroundStore, validateBackgroundImage } from '../services/personalizationBackground.js';
 
 const keyFor = owner => `cube_personalization_v1:${owner}`;
 function readLocal(owner) {
@@ -22,49 +23,89 @@ export function usePersonalization(auth) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [needsSync, setNeedsSync] = useState(false);
+  const [savedBackground, setSavedBackground] = useState(null);
+  const [draftBackground, setDraftBackground] = useState(null);
+  const [backgroundLoading, setBackgroundLoading] = useState(true);
+  const [backgroundAvailable, setBackgroundAvailable] = useState(true);
+  const [backgroundError, setBackgroundError] = useState('');
+  const backgroundStore = useRef(null);
+  if (!backgroundStore.current) backgroundStore.current = createPersonalizationBackgroundStore();
   const currentOwner = useRef(null);
   useEffect(() => {
     if (auth.loading || currentOwner.current === owner) return;
     currentOwner.current = owner;
+    setSavedBackground(null); setDraftBackground(null); setBackgroundLoading(true); setBackgroundError('');
+    let active = true;
+    backgroundStore.current.read(owner).then(image => {
+      if (!active) return;
+      setSavedBackground(image); setDraftBackground(image); setBackgroundAvailable(true);
+    }).catch(() => { if (active) setBackgroundAvailable(false); }).finally(() => { if (active) setBackgroundLoading(false); });
     const local = readLocal(owner);
     const remote = auth.user?.user_metadata?.cube_personalization;
     const value = normalizePersonalization(local?.dirty ? local.profile : remote || local?.profile || readLocal('guest')?.profile || legacyProfile());
     setSaved(value); setDraft(value); setEditing(false);
+    setNeedsSync(Boolean(auth.user && local?.dirty));
     setMessage(local?.dirty ? 'Saved on this device. Save again to sync this profile.' : '');
     if (!local?.dirty) writeLocal(owner, value, false);
-  }, [auth.loading, owner, auth.user]);
+    return () => { active = false; if (currentOwner.current === owner) currentOwner.current = null; };
+  }, [auth.loading, owner]);
 
   const active = editing ? draft : saved;
   useEffect(() => {
     const root = document.documentElement;
     const vars = profileVariables(active);
     root.dataset.theme = active.theme;
+    root.dataset.dark = String(active.darkMode);
     root.style.setProperty('--custom-color', active.customColor);
     for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value);
     return () => { for (const key of Object.keys(vars)) root.style.removeProperty(key); root.style.removeProperty('--custom-color'); };
   }, [active]);
-  const begin = useCallback(() => { setDraft(saved); setEditing(true); }, [saved]);
-  const cancel = useCallback(() => { setDraft(saved); setEditing(false); }, [saved]);
+  const activeBackground = editing ? draftBackground : savedBackground;
+  useEffect(() => {
+    if (!activeBackground || !globalThis.URL?.createObjectURL) return undefined;
+    const url = URL.createObjectURL(activeBackground);
+    document.documentElement.style.setProperty('--personal-background-image', `url("${url}")`);
+    return () => { document.documentElement.style.removeProperty('--personal-background-image'); URL.revokeObjectURL(url); };
+  }, [activeBackground]);
+  const begin = useCallback(() => { setDraft(saved); setDraftBackground(savedBackground); setBackgroundError(''); setEditing(true); }, [saved, savedBackground]);
+  const cancel = useCallback(() => { setDraft(saved); setDraftBackground(savedBackground); setBackgroundError(''); setEditing(false); }, [saved, savedBackground]);
   const update = useCallback(change => setDraft(value => normalizePersonalization(typeof change === 'function' ? change(value) : change)), []);
-  const reset = useCallback(() => setDraft(normalizePersonalization(DEFAULT_PROFILE)), []);
+  const chooseBackground = useCallback(file => {
+    try { if (!backgroundAvailable) throw new Error('Image storage is unavailable on this device.'); setDraftBackground(validateBackgroundImage(file)); setBackgroundError(''); }
+    catch (error) { setBackgroundError(error.message || 'Could not use that image.'); }
+  }, [backgroundAvailable]);
+  const clearBackground = useCallback(() => { setDraftBackground(null); setBackgroundError(''); }, []);
+  const reset = useCallback(() => { setDraft(normalizePersonalization(DEFAULT_PROFILE)); setDraftBackground(null); setBackgroundError(''); }, []);
   const save = useCallback(async () => {
+    if (backgroundLoading) return;
     const value = normalizePersonalization(draft), userId = auth.user?.id;
     setSaving(true); setMessage('');
+    if (draftBackground !== savedBackground) {
+      try { await backgroundStore.current.write(owner, draftBackground); }
+      catch { if (currentOwner.current === owner) setBackgroundError('Could not save the background on this device. Your other changes are still available to retry.'); setSaving(false); return; }
+      if (currentOwner.current !== owner) { setSaving(false); return; }
+      setSavedBackground(draftBackground); setBackgroundError('');
+    }
     const localOk = writeLocal(owner, value, Boolean(userId));
     setSaved(value);
     if (!userId) {
+      setNeedsSync(!localOk);
       setMessage(localOk ? 'Saved on this device.' : 'Could not save on this device.');
       setSaving(false);
       return;
     }
+    setNeedsSync(true);
     try {
       await auth.updatePersonalization(value);
       if (currentOwner.current !== owner) return;
       writeLocal(owner, value, false);
+      setNeedsSync(false);
       setMessage('Saved and synced to your account.');
     } catch {
       if (currentOwner.current === owner) setMessage(localOk ? 'Saved on this device; sync failed. Save again when online.' : 'Could not save or sync the profile.');
     } finally { setSaving(false); }
-  }, [draft, owner, auth.user?.id, auth.updatePersonalization]);
-  return { profile: active, draft, update, begin, cancel, reset, save, saving, message };
+  }, [draft, draftBackground, savedBackground, backgroundLoading, owner, auth.user?.id, auth.updatePersonalization]);
+  return { profile: active, draft, hasBackground: Boolean(draftBackground), backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground,
+    hasChanges: JSON.stringify(draft) !== JSON.stringify(saved) || draftBackground !== savedBackground, needsSync, isAccount: Boolean(auth.user), update, begin, cancel, reset, save, saving, message };
 }
