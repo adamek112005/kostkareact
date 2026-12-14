@@ -1,12 +1,13 @@
 import { useCallback, useId, useMemo, useState } from 'react';
 import { getSolveStages } from '../domain/solveStages.js';
+import { STAGE_COLORS } from '../domain/stageColors.js';
 import Modal from './Modal.jsx';
 
 const palette = { white: '#fff8df', yellow: '#ffe247', red: '#ff4159', orange: '#ff9e35', green: '#58e54a', blue: '#35a8ff' };
-const stageColors = ['#ffffff', '#884dff', '#fff04a', '#ff4159'];
+const stageColors = [STAGE_COLORS.cross, STAGE_COLORS.oll, STAGE_COLORS.pll];
 const facePalette = { U: palette.white, D: palette.yellow, R: palette.red, L: palette.orange, F: palette.green, B: palette.blue };
 const opposite = { white: 'yellow', yellow: 'white', red: 'orange', orange: 'red', green: 'blue', blue: 'green' };
-const labels = ['Cross', 'F2L', 'OLL', 'PLL'];
+const labels = ['Cross', 'OLL', 'PLL'];
 const seconds = value => `${(value / 1000).toFixed(2)}s`;
 
 function Pie({ values, names, fills, patterns, id, onSelect, selectedIndex = null, large = false }) {
@@ -60,32 +61,21 @@ function StepPanel({ title, duration, total, step }) {
 export default function SolveStageChart({ solve, showUnavailable = false, onOpen, chartData, disabled = false }) {
   const chart = useMemo(() => chartData ?? getSolveStages(solve), [solve, chartData]);
   const id = `stage-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const [open, setOpen] = useState(false), [view, setView] = useState('stages'), [selected, setSelected] = useState(null);
-  const close = useCallback(() => { setOpen(false); setView('stages'); setSelected(null); }, []);
+  const [open, setOpen] = useState(false), [selected, setSelected] = useState(null);
+  const close = useCallback(() => { setOpen(false); setSelected(null); }, []);
   if (!chart) return showUnavailable ? <p>Stage data is not available for this solve.</p> : null;
-  const { crossColor, stages, pairs, stageDetails, pairDetails } = chart;
+  const { crossColor, stages, stageDetails } = chart;
   const total = stages.reduce((sum, value) => sum + value, 0);
   const sides = ['red', 'blue', 'green', 'orange', 'white', 'yellow'].filter(color => color !== crossColor && color !== opposite[crossColor]).map(color => palette[color]);
   const stageFills = stageColors;
-  const pairNames = ['F2L 1', 'F2L 2', 'F2L 3', 'F2L 4'];
-  const pairPatterns = pairNames.map((_, index) => (pairDetails?.[index]?.colors || []).map(color => facePalette[color]).filter(Boolean));
-  const pairFills = pairNames.map((_, index) => pairPatterns[index].length >= 2 ? `pattern:${index}` : sides[index]);
-  const patterns = pairPatterns.map((colors, index) => colors.length >= 2 ? colors : [sides[index], sides[(index + 1) % 4]]);
-  const selectStage = index => { if (index === 1) { setView('pairs'); setSelected(null); } else setSelected(index); };
-  const stageStep = selected === null ? null : stageDetails.find(step => step.kind === ['cross', 'slot', 'oll', 'pll'][selected]);
-  const f2lSummary = pairDetails ? {
-    rec: pairDetails.reduce((sum, step) => sum + (step.rec || 0), 0),
-    exe: pairDetails.reduce((sum, step) => sum + (step.exe || 0), 0),
-    turns: pairDetails.reduce((sum, step) => sum + (step.turns || 0), 0),
-    cum: pairDetails.at(-1)?.cum,
-  } : null;
-  return <section className="stage-chart" aria-label="Solve stages"><div className="stage-chart-content"><button className="stage-chart-button" disabled={disabled} onClick={onOpen || (() => setOpen(true))} aria-label="Open solve breakdown"><Pie values={stages} names={labels} fills={stageFills} patterns={[sides]} id={`${id}-small`} /></button></div>
+  const selectStage = index => setSelected(index);
+  const stageStep = selected === null ? null : stageDetails.find(step => step.kind === ['cross', 'oll', 'pll'][selected]);
+  return <section className="stage-chart" aria-label="Cross, OLL and PLL only; F2L excluded"><div className="stage-chart-content"><button className="stage-chart-button" disabled={disabled} onClick={onOpen || (() => setOpen(true))} aria-label="Open solve breakdown; chart excludes F2L" title="Cross, OLL and PLL only; F2L excluded"><Pie values={stages} names={labels} fills={stageFills} patterns={[sides]} id={`${id}-small`} /></button></div>
     {open && <Modal title="Solve stage details" onClose={close}><div className="stage-chart-content">
-      {view === 'stages' ? <Pie values={stages} names={labels} fills={stageFills} patterns={[sides]} id={`${id}-stages`} large onSelect={selectStage} selectedIndex={selected} /> : pairs && stages[1] > 0 ? <Pie values={pairs} names={pairNames} fills={pairFills} patterns={patterns} id={`${id}-pairs`} large onSelect={setSelected} selectedIndex={selected} /> : <p>Individual F2L pair times are not available for this solve.</p>}
-      {view === 'stages' ? selected === null ? <div className="stage-detail-panel"><h3>Choose a stage</h3><p>Select a slice to see its statistics.</p></div> : <StepPanel title={labels[selected]} duration={stages[selected]} total={total} step={stageStep} /> : selected === null ? <div><StepPanel title="F2L" duration={stages[1]} total={total} step={f2lSummary} />{pairs && <ul className="f2l-summary">{pairs.map((value, index) => <li key={index}>{pairNames[index]}: {seconds(value)}</li>)}</ul>}</div> : <StepPanel title={pairNames[selected]} duration={pairs?.[selected] ?? 0} total={stages[1]} step={pairDetails?.[selected]} />}
-    </div><p>Total timed moves: <strong>{seconds(total)}</strong></p>
-    {view === 'pairs' && <button onClick={() => { setView('stages'); setSelected(null); }}>← All stages</button>}
-    <div className="stage-select-buttons">{(view === 'stages' ? labels : pairNames).map((name, index) => <button key={name} onClick={() => view === 'stages' ? selectStage(index) : setSelected(index)}>{name}</button>)}</div>
+      <Pie values={stages} names={labels} fills={stageFills} patterns={[sides]} id={`${id}-stages`} large onSelect={selectStage} selectedIndex={selected} />
+      {selected === null ? <div className="stage-detail-panel"><h3>Choose a stage</h3><p>Select a slice to see its statistics.</p></div> : <StepPanel title={labels[selected]} duration={stages[selected]} total={total} step={stageStep} />}
+    </div><p>Cross, OLL and PLL only; F2L is excluded.</p>
+    <div className="stage-select-buttons">{labels.map((name, index) => <button key={name} onClick={() => selectStage(index)}>{name}</button>)}</div>
     </Modal>}
   </section>;
 }

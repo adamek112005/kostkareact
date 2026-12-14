@@ -38,7 +38,7 @@ export function buildReconstruction(solve) {
   }
   if (!moves.length) return { error: invalid ? 'The first recorded move is invalid; reconstruction is unavailable.' : 'Move data unavailable for this solve.', moves, stages: [], states };
   let calculated = null;
-  try { calculated = analyzeSteps({ ...solve, scramble: scrambleMoves.map(move => move.m).join(' '), moves: moves.map(move => ({ m: move.m, t: move.t ?? 0 })) }); } catch { /* Show the valid moves without inferred stages. */ }
+  try { calculated = analyzeSteps({ ...solve, scramble: scrambleMoves.map(move => move.m).join(' '), moves: moves.map(move => ({ m: move.m, t: move.t ?? 0 })) }, { f2lMetrics: false }); } catch { /* Show the valid moves without inferred stages. */ }
   const analyzed = combineLastLayerSteps(calculated);
   const stages = [];
   let cursor = 0, pair = 0, invalidRanges = false;
@@ -122,6 +122,21 @@ export function groupStageMoves(moves, start, end, { inferSlices = false, catalo
 
 export function createReplaySteps(moves, stages, options) {
   return stages.flatMap(stage => groupStageMoves(moves, stage.start, stage.end, options));
+}
+
+// Keep the original stage indexes for saved edits, but do not present
+// individual F2L pair boundaries as if they were reliable measurements.
+export function reconstructionDisplayStages(stages) {
+  const result = [];
+  for (const [index, stage] of stages.entries()) {
+    if (stage.kind === 'slot' && result.at(-1)?.kind === 'f2l') {
+      result.at(-1).indices.push(index);
+      result.at(-1).end = stage.end;
+    } else if (stage.kind === 'slot') {
+      result.push({ kind:'f2l', label:'F2L', start:stage.start, end:stage.end, indices:[index] });
+    } else result.push({ ...stage, indices:[index] });
+  }
+  return result;
 }
 
 export function replayStepInterval(moves, steps, index, mode, speed) {

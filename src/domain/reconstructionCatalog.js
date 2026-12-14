@@ -1,9 +1,7 @@
 import { applyCubeRotation, applyFaceletMove } from './cubeEngine.js';
 import { VERIFY_ENGINE } from './diagrams.js';
-import { OLL_CASES, PLL_CASES, F2L_CASES } from './algorithms.js';
+import { OLL_CASES, PLL_CASES } from './algorithms.js';
 import { RECOMMENDED_ALGORITHMS } from './recommendedAlgorithms.js';
-import { SPEEDCUBEDB_CASES } from './speedcubedbCases.js';
-import { advancedCaseKey, advancedKeys } from './algorithmUsage.js';
 import { areMovesNearlySimultaneous } from './sliceInference.js';
 
 const reference = Array.from({ length: 54 }, (_, index) => String.fromCharCode(0x100 + index)).join('');
@@ -23,7 +21,6 @@ const isFaceAndSlice = (first, second) => Boolean(
   (sliceFaces[first.m[0]]?.includes(second.m[0]) || sliceFaces[second.m[0]]?.includes(first.m[0])) &&
   /^[URFDLBMES](?:2|')?$/.test(first.m) && /^[URFDLBMES](?:2|')?$/.test(second.m),
 );
-let advancedCatalog;
 
 export function consensusRotations(matches, stageStart, stageIndex, length) {
   if (!matches.length) return [];
@@ -73,7 +70,17 @@ export function matchRecordedAlgorithm(moves, algorithm, { allowTimedSlices = tr
     const expected = applyFaceletMove(catalogState, label);
     const first = moves[rawIndex], second = moves[rawIndex + 1];
     const options = [1];
-    if (second && token.q === 2 && first.m === second.m && !first.m.endsWith('2')) options.push(2);
+    // Match equivalent repeated quarter turns, including three/four turns,
+    // while still checking the entire resulting position below.
+    if (first && /^[URFDLBMESurfdlb](?:2|')?$/.test(first.m)) {
+      let quarterTurns = first.m.endsWith('2') ? 2 : first.m.endsWith("'") ? 3 : 1;
+      for (let length = 2; length <= 4 && rawIndex + length <= moves.length; length++) {
+        const move = moves[rawIndex + length - 1].m;
+        if (move[0] !== first.m[0] || !/^[URFDLBMESurfdlb](?:2|')?$/.test(move)) break;
+        quarterTurns = (quarterTurns + (move.endsWith('2') ? 2 : move.endsWith("'") ? 3 : 1)) % 4;
+        if (quarterTurns === token.q) options.push(length);
+      }
+    }
     if (allowTimedSlices && second && 'MES'.includes(token.sym) && opposite[first.m[0]] === second.m[0] &&
         areMovesNearlySimultaneous(first, second)) options.push(2);
     // A wide turn may also arrive as a face turn plus its adjacent slice.
@@ -99,17 +106,11 @@ export function catalogInterpretations(moves, stages, options = {}) {
   output.rotations = [];
   output.matchedStages = new Set();
   for (const [stageIndex, stage] of stages.entries()) {
-    const set = stage.kind === 'slot' ? 'F2L' : stage.kind?.toUpperCase();
-    if (!['F2L', 'OLL', 'PLL'].includes(set) || !stage.caseId || stage.caseId === 'skip') continue;
-    const item = ({ F2L: F2L_CASES, OLL: OLL_CASES, PLL: PLL_CASES })[set].find(entry => entry.id === stage.caseId);
-    let advanced = [];
-    if (set === 'F2L' && options.states?.[stage.start]) {
-      advancedCatalog ||= SPEEDCUBEDB_CASES.map(entry => ({ entry, key: advancedCaseKey(entry.setup, true) }));
-      const keys = new Set(advancedKeys(options.states[stage.start], stage.colors, true));
-      advanced = advancedCatalog.filter(candidate => candidate.key && keys.has(candidate.key)).flatMap(candidate => candidate.entry.algs);
-    }
+    const set = stage.kind?.toUpperCase();
+    if (!['OLL', 'PLL'].includes(set) || !stage.caseId || stage.caseId === 'skip') continue;
+    const item = ({ OLL: OLL_CASES, PLL: PLL_CASES })[set].find(entry => entry.id === stage.caseId);
     const recommended = RECOMMENDED_ALGORITHMS[set]?.[stage.caseId] || [];
-    const algorithms = [...new Set([...(recommended.length ? recommended.map(entry => entry.alg) : item?.algs || []), ...advanced])];
+    const algorithms = [...new Set([...recommended.map(entry => entry.alg), ...(item?.algs || [])])];
     const recorded = moves.slice(stage.start, stage.end);
     const matches = algorithms.flatMap(alg => matchRecordedAlgorithm(recorded, alg, { ...options, ignoreBoundaryU: true }));
     if (!matches.length) continue;

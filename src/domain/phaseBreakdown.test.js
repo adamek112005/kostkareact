@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeSteps } from './cubeEngine.js';
+import { analyzeSteps, extractSolveCases } from './cubeEngine.js';
 import { crossPairLabel, fullF2lSummary, preparePhaseBreakdown } from './phaseBreakdown.js';
 import { getSolveStages } from './solveStages.js';
 
@@ -74,4 +74,19 @@ test('complete old solve adjusts all stage boundaries and AUF to the saved time'
   assert.ok(Number.isFinite(analysis.fluency));
   assert.equal(moves[1].t, 1500);
   assert.equal(getSolveStages(solve).stages.reduce((sum, time) => sum + time, 0), 1480);
+});
+
+test('F2L movement is retained for OLL and PLL boundaries without calculating its statistics', () => {
+  const scramble = "R U R' U2 R U R' U' R U R'";
+  const moves = ['R', "U'", "R'", 'U', 'R', "U'", "R'", 'U2', 'R', "U'", "R'"].map((m, index) => ({m, t:(index + 1) * 100}));
+  const solve = { scramble, moves, time:1.1, ms:1100 };
+  const result = analyzeSteps(solve, { f2lMetrics:false });
+  assert.ok(result.steps.some(step => step.kind === 'slot' && step.statsUnavailable));
+  assert.ok(result.steps.filter(step => step.kind === 'slot').every(step => step.caseId === undefined && step.time === undefined && step.turns === undefined));
+  assert.equal(result.total.rec, null);
+  assert.equal(result.total.exe, null);
+  assert.equal(result.total.time, 1100);
+  assert.deepEqual(extractSolveCases(solve).f, []);
+  const chart = getSolveStages(solve);
+  if (chart) { assert.equal(chart.stages.length, 3); assert.equal(chart.pairs, undefined); }
 });

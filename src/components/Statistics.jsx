@@ -59,7 +59,7 @@ function Statistics({ solves, onOpenSet }) {
   return <div className="statistics-dashboard"><ProgressChart solves={solves} />
     <section className="stats-dashboard-section"><div className="stats-section-heading"><h3>At a glance</h3><span className="stats-caption">All solves</span></div><div className="stats-glance-grid">
       <div className="stats-glance stats-glance-turning"><span>Turning</span><strong>{stats.tps === '—' ? '—' : `${stats.tps} TPS`}</strong><small>{stats.moves === '—' ? 'No move data' : `${stats.moves} moves avg.`}</small></div>
-      <div className="stats-glance stats-glance-fluency"><span>Fluency</span><strong>{averageFluency}</strong><small>average</small></div>
+      <div className="stats-glance stats-glance-fluency"><span>Fluency</span><strong>{averageFluency}</strong><small>average of available solves</small></div>
       <div className="stats-glance stats-glance-consistency"><span>Consistency</span><strong>{stats.deviation === '—' ? '—' : `${stats.deviation}s`}</strong><small>standard deviation</small></div>
     </div></section>
     <section className="stats-dashboard-section"><div className="stats-section-heading"><h3>Algorithms</h3><span className="stats-caption">Choose a set</span></div><div className="stats-set-grid">{sets.map(({ name, items, id }) => <button type="button" className="stats-set" key={name} onClick={() => onOpenSet(name)}><span className="stats-set-image"><CaseImage set={name} item={items.find(item => item.id === id)} /></span><strong>{name}</strong><small>{items.length} cases</small></button>)}</div></section>

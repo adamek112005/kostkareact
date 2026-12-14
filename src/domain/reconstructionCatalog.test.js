@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { matchRecordedAlgorithm, catalogInterpretations, consensusRotations } from './reconstructionCatalog.js';
 import { buildReconstruction, createReplaySteps, groupStageMoves } from './reconstruction.js';
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
+import { OLL_CASES, PLL_CASES } from './algorithms.js';
+import { RECOMMENDED_ALGORITHMS } from './recommendedAlgorithms.js';
+import { VERIFY_ENGINE } from './diagrams.js';
 import { SPEEDCUBEDB_CASES } from './speedcubedbCases.js';
 import { buildEditedTimeline } from './reconstructionEdits.js';
 import { rotateReconstructionState } from './reconstructionOrientation.js';
@@ -14,6 +17,25 @@ test('records catalog rotations only when all matching variants agree', () => {
   assert.deepEqual(matches[0].map(group => group.label), ['x', 'R']);
   assert.deepEqual(consensusRotations(matches, 3, 2, 1).map(group => [group.label, group.start, group.stageIndex]), [['x', 3, 2]]);
   assert.deepEqual(consensusRotations([...matches, [{ start: 0, end: 1, label: 'R' }]], 3, 2, 1), []);
+});
+
+test('matches OLL and PLL alternatives even when they are not in the recommended list', () => {
+  for (const [kind, id, catalog] of [['oll', 1, OLL_CASES], ['pll', 'F', PLL_CASES]]) {
+    const item = catalog.find(entry => entry.id === id);
+    const recommended = new Set((RECOMMENDED_ALGORITHMS[kind.toUpperCase()][id] || []).map(entry => entry.alg));
+    const algorithm = item.algs.find(alg => !recommended.has(alg) && VERIFY_ENGINE.parseAlg(alg)?.every(token => !'xyz'.includes(token.sym)));
+    assert.ok(algorithm);
+    const moves = VERIFY_ENGINE.parseAlg(algorithm).map(({sym, q}, index) => ({ m: sym + (q === 2 ? '2' : q === 3 ? "'" : ''), t: index * 100 }));
+    const groups = catalogInterpretations(moves, [{ kind, caseId:id, start:0, end:moves.length }]);
+    assert.equal(groups.matchedStages.has(0), true, `${kind} ${id}`);
+  }
+});
+
+test('matches catalog inverse turns represented by three repeated quarter turns', () => {
+  const moves = [{m:'R',t:0},{m:'R',t:100},{m:'R',t:200},{m:'U',t:300}];
+  const matches = matchRecordedAlgorithm(moves, "R' U");
+  assert.ok(matches.some(match => match[0].start === 0 && match[0].end === 3));
+  assert.equal(matchRecordedAlgorithm(moves, 'R U').length, 0);
 });
 
 test('finds an inferred y rotation in an actual OLL catalog match', () => {
@@ -202,12 +224,12 @@ test('a catalog-matched solve remains consistent after hidden slice rotations', 
   assert.deepEqual(moves.map(move => move.m), raw);
 });
 
-test('also checks the Advanced F2L catalog using the pair and slot position', () => {
+test('does not match Advanced F2L algorithms in reconstruction', () => {
   const item = SPEEDCUBEDB_CASES.find(entry => entry.id === 'scdb-1');
   const state = item.setup.split(' ').reduce(applyFaceletMove, SOLVED_FACELETS);
   const moves = item.algs[0].split(' ').map((m, i) => ({ m, t: i * 100 }));
   const stage = { kind: 'slot', caseId: 'other', start: 0, end: moves.length, colors: [state[13], state[22]] };
   const groups = catalogInterpretations(moves, [stage], { states: [state] });
-  assert.ok(groups.has(0));
+  assert.equal(groups.size, 0);
   assert.equal(catalogInterpretations(moves, [{ ...stage, colors: null }], { states: [state] }).size, 0);
 });

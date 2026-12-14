@@ -59,7 +59,7 @@ test('recognizes a recommended PLL in a complete saved solve', () => {
   assert.ok(countUsage(stages, 'PLL', item).some(Boolean));
 });
 
-test('recognizes a standard F2L algorithm in a complete saved solve', () => {
+test('does not count standard F2L algorithms in saved solves', () => {
   let matched = false;
   for (let id = 1; id <= 41 && !matched; id++) {
     const item = { id, algs: RECOMMENDED_ALGORITHMS.F2L[id].map(choice => choice.alg) };
@@ -69,15 +69,15 @@ test('recognizes a standard F2L algorithm in a complete saved solve', () => {
     const moves = `${alg} ${invert(alg)} ${invert(setup)}`.split(' ').map((m, i) => ({ m, t: i * 100 }));
     matched = countUsage(prepareUsageStages({ scramble: setup, moves }), 'F2L', item).some(Boolean);
   }
-  assert.equal(matched, true);
+  assert.equal(matched, false);
 });
 
-test('matches an advanced F2L case by both the pair position and moves', () => {
+test('does not count advanced F2L cases in saved solves', () => {
   const item = ADVANCED_F2L_CASES.find(caseItem => caseItem.id === 'advanced-Kf');
   const alg = item.algs.find(isRecordedNotation);
   const moves = `${alg} ${invert(alg)} ${invert(item.setup)}`.split(' ').map((m, i) => ({ m, t: i * 100 }));
   const stages = prepareUsageStages({ scramble: item.setup, moves });
-  assert.ok(countUsage(stages, 'F2L', item).some(Boolean));
+  assert.ok(countUsage(stages, 'F2L', item).every(value => value === 0));
   const otherCase = ADVANCED_F2L_CASES.find(caseItem => caseItem.id === 'advanced-Pl');
   assert.ok(countUsage(stages, 'F2L', otherCase).every(value => value === 0));
 });
@@ -100,13 +100,13 @@ test('advanced case counters count positions once per stage independently of alg
   assert.equal(counter([{ ...stage, advancedSpecificKeys: [] }]).size, 0);
 });
 
-test('advanced case counters use recorded F2L stages and ignore incomplete solves', () => {
+test('advanced case counters receive no F2L stages from recorded solves', () => {
   const item = ADVANCED_F2L_CASES.find(caseItem => caseItem.id === 'advanced-Kf');
   const alg = item.algs.find(isRecordedNotation);
   const moves = `${alg} ${invert(alg)} ${invert(item.setup)}`.split(' ').map((m, i) => ({ m, t: i * 100 }));
   const counter = createAdvancedCaseCounter([item]);
   const recorded = { scramble: item.setup, moves };
-  assert.ok(counter(prepareUsageStages(recorded)).get(item.id) > 0);
+  assert.equal(counter(prepareUsageStages(recorded)).size, 0);
   assert.equal(counter(prepareUsageStages({ ...recorded, dnf: true })).size, 0);
   assert.equal(counter(prepareUsageStages({ ...recorded, moves: [] })).size, 0);
 });

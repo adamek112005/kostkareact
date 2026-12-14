@@ -27,6 +27,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   }, []);
   const getDiagnostics = useCallback(() => diagnostics.current.snapshot(), []);
   const clearDiagnostics = useCallback(() => diagnostics.current.clear(), []);
+  const waitForSave = useCallback(id => {
+    const pending = current.current.saveWait;
+    return pending && pending.id === id ? pending.promise : Promise.resolve();
+  }, []);
   onSolveRef.current = onSolve;
   const subscribeMoves = useCallback(listener => { moveListeners.current.add(listener); return () => moveListeners.current.delete(listener); }, []);
   const armScramble = useCallback(now => {
@@ -42,6 +46,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
 
   const chooseScramble = useCallback(scramble => {
     const s = current.current;
+    s.scrambleRequest = (s.scrambleRequest || 0) + 1;
     clearTimeout(s.armTimer); s.armTimer = null;
     const correctionMoves = s.pendingResult?.extraMoves || s.postSolveMoves || [];
     s.postSolveMoves = null; s.pendingResult = null;
@@ -55,8 +60,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     const s = current.current;
     if (s.phase === 'settling' || s.phase === 'saving') return;
     if (s.index + 1 < s.history.length) { s.index++; chooseScramble(s.history[s.index]); return; }
+    const request = s.scrambleRequest = (s.scrambleRequest || 0) + 1;
     s.generating = true; setView(v => ({ ...v, generating: true }));
     const scramble = await generateScrambleFn();
+    if (request !== s.scrambleRequest) return;
     s.history.push(scramble); s.index = s.history.length - 1; chooseScramble(scramble);
   }, [chooseScramble, generateScrambleFn]);
   const previousScramble = useCallback(() => {
@@ -90,6 +97,11 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     // prevent one result overwriting another during synchronization.
     const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const solve = { id, time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf };
+    let resolveSave, rejectSave;
+    const savePromise = new Promise((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });
+    // A caller may never open the temporary result; avoid an unhandled rejection.
+    void savePromise.catch(() => {});
+    s.saveWait = { id, promise: savePromise, reject: rejectSave };
     if (s.manual) solve.manual = true;
     if (!s.manual) solve.timingMethod = calibrated.method;
     if (!s.manual && (calibrated.method === 'cube-calibrated' ? moves.some(move => move.approximate) : s.timingApproximate)) solve.timingApproximate = true;
@@ -102,6 +114,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       if (s.pendingResult !== pendingResult) return;
       if (pendingResult.invalid) {
         s.pendingResult = null; s.phase = 'interrupted'; s.interruptedAt = now; s.needsReset = true;
+        rejectSave(new Error('The solve could not be verified.'));
         setView(v => ({ ...v, phase: 'interrupted', pendingSolve: null, interrupted: 'The cube position differs from the recorded moves. The solve cannot be verified.' }));
         return;
       }
@@ -109,7 +122,8 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       s.phase = 'saving'; setView(v => ({ ...v, phase: 'saving' }));
     }
     try { if (!s.manual) { if (dnf) { try { solve.cases = extractSolveCases(solve); } catch { /* A partial solve may not have complete case data. */ } } else solve.cases = extractSolveCases(solve); } await onSolveRef.current(solve); }
-    catch (error) { s.phase = 'interrupted'; s.interruptedAt = now; setView(v => ({ ...v, phase: 'interrupted', elapsed: ms, pendingSolve: null, interrupted: `Could not save solve: ${error.message}. Try saving as DNF or discard the attempt.` })); return; }
+    catch (error) { rejectSave(error); s.phase = 'interrupted'; s.interruptedAt = now; setView(v => ({ ...v, phase: 'interrupted', elapsed: ms, pendingSolve: null, interrupted: `Could not save solve: ${error.message}. Try saving as DNF or discard the attempt.` })); return; }
+    resolveSave();
     record('solve_finished', { dnf, plus2: Boolean(solve.plus2), manual: Boolean(s.manual), moveCount: moves.length, durationMs: ms });
     s.postSolveMoves = pendingResult?.extraMoves || null;
     s.phase = 'idle'; s.manual = false; s.dataUncertain = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, pendingSolve: null, lastSolve: solve, interrupted: null }));
@@ -118,9 +132,12 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   const resolveInterrupted = useCallback(saveDnf => {
     const s = current.current;
     if (s.phase !== 'interrupted') return;
+    s.saveWait?.reject(new Error('The previous solve was not saved.'));
+    s.saveWait = null;
     if (saveDnf) { s.phase = 'running'; finish(s.interruptedAt, true); }
     else {
       s.phase = 'idle'; s.moves = []; s.manual = false; s.dataUncertain = false; s.pendingResult = null;
+      s.saveWait = null;
       setView(v => ({ ...v, phase: 'idle', elapsed: 0, pendingSolve: null, interrupted: null, manual: false }));
       nextScramble();
     }
@@ -404,5 +421,5 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [view.phase]);
-  return { ...view, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, markDnf: () => finish(performance.now(), true) };
+  return { ...view, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, waitForSave, markDnf: () => finish(performance.now(), true) };
 }

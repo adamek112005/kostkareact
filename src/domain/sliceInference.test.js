@@ -128,7 +128,7 @@ test('successive inferred slices preserve their evolving reference frame', () =>
 
 test('a fast pair crossing a stage boundary is one step, without changing the saved stage data', () => {
   const moves = [{ m:'R',t:100 }, { m:"L'",t:101 }, { m:'U',t:300 }];
-  const stages = [{ kind:'cross', start:0, end:1 }, { kind:'slot', start:1, end:3 }];
+  const stages = [{ kind:'cross', start:0, end:1 }, { kind:'oll', start:1, end:3 }];
   const timeline = buildEditedTimeline({ moves, states:[SOLVED_FACELETS], stages }, new Map(), {}, true);
   assert.equal(timeline.steps.length, 2);
   assert.equal(timeline.steps[0].label, 'M');
@@ -137,6 +137,9 @@ test('a fast pair crossing a stage boundary is one step, without changing the sa
   const raw = moves.reduce((state, move) => applyFaceletMove(state, move.m), SOLVED_FACELETS);
   assert.equal(timeline.steps.at(-1).after, rotateReconstructionState(raw, ["x'"]));
   assert.deepEqual(stages.map(stage => [stage.start, stage.end]), [[0, 1], [1, 3]]);
-  const edited = buildEditedTimeline({ moves, states:[SOLVED_FACELETS], stages }, new Map(), { '1:slot': "L' U" }, true);
+  const edited = buildEditedTimeline({ moves, states:[SOLVED_FACELETS], stages }, new Map(), { '1:oll': "L' U" }, true);
   assert.equal(edited.steps[0].label, 'R');
+  const withF2l = [{ kind:'cross', start:0, end:1 }, { kind:'slot', start:1, end:3 }];
+  const f2lTimeline = buildEditedTimeline({ moves, states:[SOLVED_FACELETS], stages:withF2l }, new Map(), {}, true);
+  assert.deepEqual(f2lTimeline.steps.map(step => step.label), ['R', "L'", 'U']);
 });

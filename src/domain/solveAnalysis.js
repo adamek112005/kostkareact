@@ -45,8 +45,9 @@ export function normalizeAnalysisTimes(result, solve, moves) {
     const rec = first - start, exe = end - first, time = end - start;
     return { ...step, cum: end, rec, exe, time, tps: time > 0 ? (step.turns || 0) / (time / 1000) : 0 };
   });
-  const rec = steps.reduce((sum, step) => sum + (step.rec || 0), 0);
-  const exe = steps.reduce((sum, step) => sum + (step.exe || 0), 0);
+  const unavailable = steps.some(step => step.statsUnavailable);
+  const rec = unavailable ? null : steps.reduce((sum, step) => sum + (step.rec || 0), 0);
+  const exe = unavailable ? null : steps.reduce((sum, step) => sum + (step.exe || 0), 0);
   return { ...result, steps, total: { ...result.total, time: target, rec, exe, tps: result.total.turns / (target / 1000) } };
 }
 
@@ -55,7 +56,7 @@ export function analyzeTimedSolve(solve) {
   const moves = readTimedMoves(solve);
   if (!moves) return null;
   try {
-    const result = analyzeSteps({ ...solve, moves });
+    const result = analyzeSteps({ ...solve, moves }, { f2lMetrics: false });
     if (!result) return null;
     const complete = isCompleteAnalysis(result, solve, moves);
     return { result: normalizeAnalysisTimes(result, solve, moves), rawResult: result, moves, complete };

@@ -60,3 +60,35 @@ test('edited triple and quadruple turns retain their notation and resulting posi
   for (const move of ['U3', 'R4', "M3'"]) state = applyFaceletMove(state, move);
   assert.equal(timeline.steps[3].after, state);
 });
+
+test('omits recorded F2L middle moves without changing saved moves', () => {
+  const originalMoves = ['R', 'M', 'U', 'E2', 'F', "S'", 'L'].map((m, index) => ({m, t:index * 100}));
+  const stages = [{kind:'slot', start:0, end:originalMoves.length}];
+  const f2l = { moves:originalMoves, states:[SOLVED_FACELETS], stages };
+  const timeline = buildEditedTimeline(f2l, new Map(), {}, true);
+  assert.deepEqual(timeline.steps.map(step => step.label), ['R', 'U', 'F', 'L']);
+  assert.equal(timeline.omittedF2lMoves, 3);
+  const expected = ['R','U','F','L'].reduce(applyFaceletMove, SOLVED_FACELETS);
+  assert.equal(timeline.steps.at(-1).after, expected);
+  assert.deepEqual(originalMoves.map(move => move.m), ['R','M','U','E2','F',"S'",'L']);
+});
+
+test('manual F2L middle moves and rotations appear as individual replay steps and change cube state', () => {
+  const originalMoves = [{ m:'R', t:0 }, { m:"L'", t:1 }, { m:'U', t:300 }];
+  const f2l = { moves: originalMoves, states: [SOLVED_FACELETS], stages: [{kind:'slot', start:0, end:3}] };
+  const original = JSON.stringify(originalMoves);
+  const recorded = buildEditedTimeline(f2l, new Map(), {}, true);
+  assert.deepEqual(recorded.steps.map(step => step.label), ['R', "L'", 'U']);
+  const labels = ['M', "E'", 'S2', 'x', 'y2', "z'", 'R'];
+  const edited = buildEditedTimeline(f2l, new Map(), { '0:slot': labels.join(' ') }, true);
+  assert.deepEqual(edited.steps.map(step => step.label), labels);
+  let state = SOLVED_FACELETS;
+  for (const [index, label] of labels.entries()) {
+    state = /^[xyz]/.test(label) ? applyCubeRotation(state, label) : applyFaceletMove(state, label);
+    assert.equal(edited.steps[index].after, state);
+    assert.deepEqual(edited.steps[index].physicalMoves, [label]);
+    assert.equal(Boolean(edited.steps[index].rotation), /^[xyz]/.test(label));
+  }
+  assert.equal(edited.omittedF2lMoves, 0);
+  assert.equal(JSON.stringify(originalMoves), original);
+});

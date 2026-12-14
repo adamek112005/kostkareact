@@ -112,10 +112,9 @@ export function prepareUsageStages(solve) {
   const final = reconstruction.states.at(-1);
   if (!Array.from({ length: 6 }, (_, index) => final.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]))) return null;
   return reconstruction.stages.flatMap(stage => {
-    const set = stage.kind === 'slot' ? 'F2L' : stage.kind?.toUpperCase();
-    if (!['OLL', 'PLL', 'F2L'].includes(set) || !stage.caseId || stage.caseId === 'skip' || stage.end <= stage.start) return [];
-    const state = reconstruction.states[stage.start];
-    return [{ set, caseId: stage.caseId, key: recordedKey(reconstruction.moves.slice(stage.start, stage.end), set), advancedKeys: set === 'F2L' ? advancedKeys(state, stage.colors) : [], advancedSpecificKeys: set === 'F2L' ? advancedKeys(state, stage.colors, true) : [] }];
+    const set = stage.kind?.toUpperCase();
+    if (!['OLL', 'PLL'].includes(set) || !stage.caseId || stage.caseId === 'skip' || stage.end <= stage.start) return [];
+    return [{ set, caseId: stage.caseId, key: recordedKey(reconstruction.moves.slice(stage.start, stage.end), set), advancedKeys: [], advancedSpecificKeys: [] }];
   });
 }
 

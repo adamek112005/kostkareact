@@ -270,7 +270,7 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
       return F2L_SIG_TO_ID[sig] || 'other';
     }
 
-    function analyzeSteps(solve) {
+    function analyzeSteps(solve, { f2lMetrics = true } = {}) {
       const isFace = m => /^[URFDLBurfdlbMES](?:2|4|')?$/.test(m);
       let f = SOLVED_FACELETS;
       for (const t of (solve.scramble || '').trim().split(/\s+/)) if (isFace(t)) f = applyFaceletMove(f, t);
@@ -355,6 +355,17 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
         step.moveStart = prev;
         step.moveEnd = end;
         const seg = mv.slice(prev, end);
+        if (kind === 'slot' && !f2lMetrics) {
+          // Keep the boundaries required by reconstruction and later stages,
+          // but do not classify pairs or calculate their statistics.
+          step.statsUnavailable = seg.length > 0;
+          if (!seg.length) step.skipped = true;
+          if (seg.length) prevT = seg.at(-1).t;
+          step.cum = prevT;
+          prev = end;
+          steps.push(step);
+          return;
+        }
         if (!seg.length) {
           step.skipped = true;
           if (kind === 'oll' || kind === 'pll') step.caseId = 'skip';
@@ -376,12 +387,14 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
         prev = end;
         steps.push(step);
       });
-      return { crossColor: CROSS_COLOR[C], steps, total: { rec: sumRec, exe: sumExe, time: prevT, turns: sumTurns, tps: prevT > 0 ? sumTurns / (prevT / 1000) : 0 } };
+      const totalTurns = f2lMetrics ? sumTurns : computeMoveCount(mv);
+      const incompleteTotals = !f2lMetrics && steps.some(step => step.statsUnavailable);
+      return { crossColor: CROSS_COLOR[C], steps, total: { rec: incompleteTotals ? null : sumRec, exe: incompleteTotals ? null : sumExe, time: prevT, turns: totalTurns, tps: prevT > 0 ? totalTurns / (prevT / 1000) : 0 } };
     }
 
     function extractSolveCases(solve) {
       let res = null;
-      try { res = analyzeSteps(solve); } catch (e) { console.error(e); }
+      try { res = analyzeSteps(solve, { f2lMetrics: false }); } catch (e) { console.error(e); }
       if (!res || !Array.isArray(res.steps)) return { o: null, p: null, f: [] };
       const ollStep = res.steps.find(st => st.kind === 'oll');
       const pllStep = res.steps.find(st => st.kind === 'pll');

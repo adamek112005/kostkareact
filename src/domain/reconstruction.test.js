@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReconstruction, createReplaySteps, groupStageMoves, reconstructionTimeLabel, replayInterval, replayStepInterval } from './reconstruction.js';
+import { buildReconstruction, createReplaySteps, groupStageMoves, reconstructionDisplayStages, reconstructionTimeLabel, replayInterval, replayStepInterval } from './reconstruction.js';
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 import { orientReconstruction, rotateReconstructionState } from './reconstructionOrientation.js';
 import { buildEditedTimeline } from './reconstructionEdits.js';
@@ -34,6 +34,14 @@ test('manual or malformed data is safe', () => {
   assert.match(buildReconstruction({ scramble: 'R', moves: [] }).error, /unavailable/);
   assert.match(buildReconstruction({ scramble: 'R x', moves: ['R'] }).error, /unsupported/);
   assert.match(buildReconstruction({ moves: ['R'] }).error, /Scramble unavailable/);
+});
+test('presents F2L as one section while preserving original indexes for existing edits', () => {
+  const stages = [{ kind:'cross', start:0, end:2 }, ...[0,1,2,3].map(index => ({ kind:'slot', start:index + 2, end:index + 3 })), { kind:'oll', start:6, end:7 }, { kind:'pll', start:7, end:8 }];
+  const displayed = reconstructionDisplayStages(stages);
+  assert.deepEqual(displayed.map(stage => stage.label || stage.kind), ['cross', 'F2L', 'oll', 'pll']);
+  assert.deepEqual(displayed[1].indices, [1,2,3,4]);
+  assert.deepEqual([displayed[1].start, displayed[1].end], [2,6]);
+  assert.equal(stages.length, 7);
 });
 test('original timing uses recorded gaps and falls back per missing segment', () => {
   const moves = [{ t: 0 }, { t: 1200 }, { t: null }, { t: 2000 }];

@@ -77,8 +77,8 @@ export function AppView({ timer, solvesState, auth }) {
     try { return localStorage.getItem('gan_react_custom_color') || '#2563eb'; } catch { return '#2563eb'; }
   });
   const [selectedId, setSelectedId] = useState(null);
-  const selectedSolve = solves.find(solve => solve.id === selectedId);
   const displayedSolves = useMemo(() => withPendingSolve(solves, timer.pendingSolve), [solves, timer.pendingSolve]);
+  const selectedSolve = displayedSolves.find(solve => solve.id === selectedId);
   const hasPendingSolve = displayedSolves !== solves;
   const summaries = useMemo(() => getSummarySelections(displayedSolves), [displayedSolves]);
   const stageChart = useMemo(() => timer.status === 'connected' ? getSolveStages(displayedSolves[0]) : null, [timer.status, displayedSolves]);
@@ -193,15 +193,15 @@ export function AppView({ timer, solvesState, auth }) {
       {showCubePicker && <CubePicker onClose={closeCubePicker} onConnect={id => { setShowCubePicker(false); timer.connect(id ? { expectedDeviceId: id } : {}); }} />}
       {showDisconnect && timer.status === 'connected' && <Modal title="Disconnect cube?" onClose={closeDisconnect} className="disconnect-window"><p>Do you want to disconnect the cube?</p><div className="disconnect-actions"><button onClick={closeDisconnect}>Cancel</button><button className="disconnect-confirm" onClick={() => { closeDisconnect(); timer.disconnect(); }}>Disconnect</button></div></Modal>}
       <section className={`solve-overview${stageChart ? ' has-chart' : ''}`} aria-label="Solve summary">
-        <div className="solve-overview-side">{['Best', 'ao5'].map(kind => <button key={kind} className="solve-overview-tile" disabled={hasPendingSolve} onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
-        {stageChart && <SolveStageChart solve={displayedSolves[0]} chartData={stageChart} disabled={hasPendingSolve} onOpen={() => setSelectedId(displayedSolves[0]?.id)} />}
-        <div className="solve-overview-side">{['ao12', 'ao50'].map(kind => <button key={kind} className="solve-overview-tile" disabled={hasPendingSolve} onClick={() => setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
+        <div className="solve-overview-side">{['Best', 'ao5'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => kind === 'Best' && summaries.Best.items.length ? setSelectedId(summaries.Best.items[0].solve.id) : setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
+        {stageChart && <SolveStageChart solve={displayedSolves[0]} chartData={stageChart} onOpen={() => setSelectedId(displayedSolves[0]?.id)} />}
+        <div className="solve-overview-side">{['ao12', 'ao50'].map(kind => <button key={kind} className="solve-overview-tile" onClick={() => setSummaryKind(kind)}><span>{kind}</span><strong>{summaries[kind].value}</strong></button>)}</div>
       </section>
       <section className="recent-solves">
         <div className="section-heading"><h2>Recent solves</h2><button onClick={() => setShowSolves(true)}>Show more</button></div>
         {displayedSolves.length === 0 ? <p>No solves yet.</p> : (
           <ul className="recent-solves-grid">{displayedSolves.slice(0, 5).map((solve, index) => (
-            <li key={`${solve.id ?? 'solve'}-${index}`}><button className="recent-solve-card" disabled={hasPendingSolve && index === 0} onClick={() => setSelectedId(solve.id)}>
+            <li key={`${solve.id ?? 'solve'}-${index}`}><button className="recent-solve-card" onClick={() => setSelectedId(solve.id)}>
               <span className="recent-solve-top">#{displayedSolves.length - index}{hasPendingSolve && index === 0 ? ' · Saving…' : ''}</span>
               <strong className="recent-solve-time">{formatSolveTime(solve)}</strong>
               <span className="recent-solve-meta"><span>{solve.manual ? '—' : solve.count ?? 0} moves</span><span>{solve.manual ? '—' : solve.tps ?? 0} TPS</span></span>
@@ -212,10 +212,10 @@ export function AppView({ timer, solvesState, auth }) {
       {showSolves && !selectedSolve && <Modal title="All solves" onClose={closeSolves}><Suspense fallback={<p>Loading solves…</p>}><SolveList solves={solves} reload={() => { void reload().catch(() => {}); }} onSelect={setSelectedId} sortBy={solveSort} setSortBy={setSolveSort} direction={solveDirection} setDirection={setSolveDirection} page={solvePage} setPage={setSolvePage} includeDnf={includeDnf} setIncludeDnf={setIncludeDnf} /></Suspense></Modal>}
       {summaryKind && !selectedSolve && <Modal title={`${summaryKind} · ${summaries[summaryKind].value}`} onClose={closeSummary}>
         {summaries[summaryKind].needed > 0 && <p>Need {summaries[summaryKind].needed} more {summaries[summaryKind].needed === 1 ? 'solve' : 'solves'} to calculate {summaryKind}.</p>}
-        {summaries[summaryKind].items.length ? <ul className="summary-solves">{summaries[summaryKind].items.map(({ solve, index, excluded }) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="summary-solve" onClick={() => setSelectedId(solve.id)}><span>#{solves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{excluded ? 'Excluded' : summaryKind === 'Best' ? 'Best' : summaries[summaryKind].needed ? 'Pending' : 'Included'}</span></button></li>)}</ul> : <p>No valid solves yet.</p>}
+        {summaries[summaryKind].items.length ? <ul className="summary-solves">{summaries[summaryKind].items.map(({ solve, index, excluded }) => <li key={`${solve.id ?? 'solve'}-${index}`}><button className="summary-solve" onClick={() => setSelectedId(solve.id)}><span>#{displayedSolves.length - index}</span><strong>{formatSolveTime(solve)}</strong><span>{excluded ? 'Excluded' : summaryKind === 'Best' ? 'Best' : summaries[summaryKind].needed ? 'Pending' : 'Included'}</span></button></li>)}</ul> : <p>No valid solves yet.</p>}
         {summaryKind !== 'Best' && !summaries[summaryKind].needed && <p className="summary-explanation">Fastest and slowest results are excluded from the average.</p>}
       </Modal>}
-      {selectedSolve && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail solve={selectedSolve} texture={cubeTexture} onClose={closeSolveDetail} onUpdate={change => update(selectedId, change)} onDelete={async () => { await remove(selectedId); setSelectedId(null); }} onReuseScramble={() => { timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); setSummaryKind(null); }} /></Suspense></Modal>}
+      {selectedSolve && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail solve={selectedSolve} texture={cubeTexture} onClose={closeSolveDetail} onUpdate={async change => { await timer.waitForSave(selectedId); return update(selectedId, change); }} onDelete={async () => { await timer.waitForSave(selectedId); await remove(selectedId); setSelectedId(null); }} onReuseScramble={async () => { try { await timer.waitForSave(selectedId); timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); setSummaryKind(null); } catch { /* The interrupted-save dialog explains the failure. */ } }} /></Suspense></Modal>}
       <button className="primary-action" onClick={openStatistics}>Statistics</button>
       {showStatistics && <div className="stats-overlay" role="dialog" aria-modal="true" aria-label="Statistics">
         <div className="stats-window">

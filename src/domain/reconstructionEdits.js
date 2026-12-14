@@ -38,8 +38,10 @@ export function parseEditedMoves(text) {
 // times remain those of the original recording; edited move timings are estimates.
 export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
   const steps = [];
+  let omittedF2lMoves = 0;
   for (const [stageIndex, stage] of data.stages.entries()) {
     const key = reconstructionStageKey(stage, stageIndex);
+    const f2l = stage.kind === 'slot';
     if (Object.hasOwn(edits, key)) {
       const moves = parseEditedMoves(edits[key]);
       const length = stage.end - stage.start;
@@ -49,8 +51,10 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
         steps.push({ label, start, end, stageIndex, edited: true, approximate: true, rotation: /^[xyz]/.test(label) });
       });
     } else {
-      const groups = groupStageMoves(data.moves, stage.start, stage.end, { inferSlices, catalogGroups });
-      const rotations = (catalogGroups?.rotations || []).filter(rotation => rotation.stageIndex === stageIndex);
+      const allGroups = groupStageMoves(data.moves, stage.start, stage.end, { inferSlices: inferSlices && !f2l, catalogGroups: f2l ? null : catalogGroups });
+      const groups = f2l ? allGroups.filter(group => !/^[MESxyz]/.test(group.label)) : allGroups;
+      if (f2l) omittedF2lMoves += allGroups.length - groups.length;
+      const rotations = f2l ? [] : (catalogGroups?.rotations || []).filter(rotation => rotation.stageIndex === stageIndex);
       for (const group of groups) {
         steps.push(...rotations.filter(rotation => rotation.start === group.start));
         steps.push({ ...group, stageIndex });
@@ -64,13 +68,14 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
   if (inferSlices) for (let index = 0; index + 1 < steps.length; index++) {
     const first = steps[index], second = steps[index + 1];
     if (first.edited || second.edited || first.rotation || second.rotation || first.stageIndex === second.stageIndex ||
+        data.stages[first.stageIndex]?.kind === 'slot' || data.stages[second.stageIndex]?.kind === 'slot' ||
         first.end - first.start !== 1 || second.end - second.start !== 1 || first.end !== second.start) continue;
     const a = data.moves[first.start], b = data.moves[second.start];
     const slice = inferSlicePair(a, b);
     if (!slice) continue;
     steps.splice(index, 2, { label: slice, start: first.start, end: second.end, stageIndex: first.stageIndex, inferred: true, physicalMoves: [a.m, b.m], crossesStage: true });
   }
-  if (!data.states.length) return { steps, solved: false };
+  if (!data.states.length) return { steps, solved: false, omittedF2lMoves };
   let state = data.states[0];
   const rotations = [];
   for (const step of steps) {
@@ -128,5 +133,5 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
       hiddenRotation: rotation, hiddenRotations: items.map(item => item.hiddenRotation), approximate: items.some(item => item.approximate) });
   }
   const solved = Array.from({ length: 6 }, (_, index) => state.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]));
-  return { steps, solved };
+  return { steps, solved, omittedF2lMoves };
 }
