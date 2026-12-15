@@ -29,15 +29,23 @@ function ThemePicker({ profile: p, onChange, onRestore }) {
     <button type="button" onClick={onRestore}>Restore this theme's defaults</button>
     <label className="personal-dark-switch"><span>Dark mode <small>{modeDescription}</small></span><input type="checkbox" role="switch" checked={p.darkMode} disabled={selected.dark !== null} onChange={event => onChange('darkMode', event.target.checked)} /></label>
     {THEME_GROUPS.map(group => <div key={group.label} className="personal-theme-group"><h4>{group.label}</h4><div className="personal-theme-grid">{group.items.map(key => {
-      const colors = themePreview(key, p.darkMode);
-      return <button key={key} type="button" className="personal-theme-choice" aria-pressed={p.theme === key} onClick={() => onChange('theme', key)}><span className="personal-theme-swatch" style={{ background: colors[0], color: colors[1], borderColor: colors[2] }}>Aa<span className="personal-theme-dot" style={{ background: key === 'neon' ? NEON_VARIANTS[p.neonVariant] : THEMES[key].accent || colors[1] }} /></span><span>{THEMES[key].label}</span></button>;
+      const colors = themePreview(key, p.darkMode, p.neonVariant);
+      const accent = key === 'neon' ? NEON_VARIANTS[p.neonVariant] : THEMES[key].accent || colors[1];
+      return <button key={key} type="button" className="personal-theme-choice" aria-pressed={p.theme === key} onClick={() => onChange('theme', key)}><span className="personal-theme-swatch" style={{ background: colors[0], color: colors[1], borderColor: colors[2] }}><span>Aa</span><span className="personal-theme-colors" aria-hidden="true"><i style={{ background: accent }} /><i style={{ background: colors[2] }} /><i style={{ background: colors[1] }} /></span></span><span>{THEMES[key].label}</span></button>;
     })}</div>{group.label === 'Futuristic' && p.theme === 'neon' && <div className="personal-neon"><h4>Neon accent</h4><div role="group" aria-label="Neon accent" className="personal-neon-options">{Object.entries(NEON_VARIANTS).map(([key, color]) => <button key={key} type="button" aria-pressed={p.neonVariant === key} onClick={() => onChange('neonVariant', key)}><span style={{ background: color }} />{key[0].toUpperCase() + key.slice(1)}</button>)}</div></div>}</div>)}
     {p.theme === 'custom' && <Color label="Theme color" value={p.customColor} fallback="#2563eb" onChange={value => onChange('customColor', value)} />}
   </section>;
 }
 function Preview({ profile }) {
-  const side = kinds => <div className="solve-overview-side">{kinds.filter(kind => profile.tiles.visible.includes(kind)).map(kind => <div key={kind} className="solve-overview-tile" style={profile.tiles.colors[kind] ? { '--individual-tile-bg': profile.tiles.colors[kind] } : undefined}>{profile.tiles.showName && <span>{kind}</span>}{profile.tiles.showValue && <strong>{sampleValues[kind]}</strong>}</div>)}</div>;
-  return <div className="personal-preview" aria-label="Live preview"><div className="personal-preview-top"><strong>Live preview</strong><span>Example solve</span><span className="personal-preview-time">11.90</span></div><div className="solve-overview has-chart">{side(profile.tiles.order.slice(0, 2))}<SolveStageChart chartData={sampleChart} onOpen={() => {}} />{side(profile.tiles.order.slice(2))}</div><div className="personal-preview-controls"><span>Recent solve</span><button type="button" tabIndex={-1}>Button</button></div></div>;
+  const tiles = profile.tiles.order.filter(kind => profile.tiles.visible.includes(kind));
+  return <div className="personal-preview" aria-label="Live preview">
+    <strong className="personal-preview-title">Live preview</strong>
+    <div className="personal-preview-body">
+      <div className="personal-preview-clock"><span>Example solve</span><span className="personal-preview-time">11.90</span></div>
+      <SolveStageChart chartData={sampleChart} onOpen={() => {}} />
+      <div className="personal-preview-tiles">{tiles.map(kind => <div key={kind} className="solve-overview-tile" style={profile.tiles.colors[kind] ? { '--individual-tile-bg': profile.tiles.colors[kind] } : undefined}>{profile.tiles.showName && <span>{kind}</span>}{profile.tiles.showValue && <strong>{sampleValues[kind]}</strong>}</div>)}</div>
+    </div>
+  </div>;
 }
 
 export default function Personalization({ model, onClose }) {
