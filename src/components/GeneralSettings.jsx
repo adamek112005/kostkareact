@@ -1,0 +1,36 @@
+import { lazy, Suspense } from 'react';
+import { SOLVED_FACELETS } from '../domain/cubeEngine.js';
+
+const Cube3D = lazy(() => import('./Cube3D.jsx'));
+const noMoves = () => () => {};
+
+function Icon({ name }) {
+  const paths = {
+    cube: <><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></>,
+    timer: <><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6M12 2v3M18.5 5.5l1-1"/></>,
+    account: <><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z"/></>,
+    diagnostics: <><path d="M2 9a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></>,
+    chevron: <path d="m9 5 7 7-7 7" />,
+  };
+  return <svg className={`settings-icon settings-icon-${name}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+function CubertIcon() {
+  return <div className="settings-cubert" aria-hidden="true"><div className="settings-cubert-model"><Suspense fallback={null}><Cube3D facelets={SOLVED_FACELETS} subscribeMoves={noMoves} texture="cubert" interactive={false} /></Suspense></div></div>;
+}
+
+export default function GeneralSettings({ cubeView, setCubeView, cubeTexture, setCubeTexture, hideTime, setHideTime, inspectionEnabled, setInspectionEnabled, onAccount, onDiagnostics }) {
+  return <div className="general-settings">
+    <section className="settings-group" aria-labelledby="settings-cube-title">
+      <div className="settings-group-heading"><h3 id="settings-cube-title"><Icon name="cube" /> Cube</h3><CubertIcon /></div>
+      <div className="settings-simulation" role="radiogroup" aria-labelledby="settings-simulation-label"><span id="settings-simulation-label">Simulation</span><div className="settings-segmented">{['Off', '2D', '3D'].map(option => <label key={option}><input type="radio" name="cube-simulation" value={option} checked={cubeView === option} onChange={() => setCubeView(option)} /><span>{option}</span></label>)}</div></div>
+      <label className="settings-select-row"><span>3D texture</span><select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="cubert">Cubert</option><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label>
+    </section>
+    <section className="settings-group" aria-labelledby="settings-timer-title">
+      <div className="settings-group-heading"><h3 id="settings-timer-title"><Icon name="timer" /> Timer</h3></div>
+      <label className="settings-toggle-row"><span>Hide time</span><input type="checkbox" role="switch" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /></label>
+      <label className="settings-toggle-row"><span>15-second inspection</span><input type="checkbox" role="switch" checked={inspectionEnabled} onChange={event => setInspectionEnabled(event.target.checked)} /></label>
+    </section>
+    <div className="settings-links"><button type="button" onClick={onAccount}><Icon name="account" /><span>Account &amp; sync</span><Icon name="chevron" /></button><button type="button" onClick={onDiagnostics}><Icon name="diagnostics" /><span>Connection diagnostics</span><Icon name="chevron" /></button></div>
+  </div>;
+}

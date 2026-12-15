@@ -474,3 +474,67 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
   .personal-theme-swatch { padding: .4rem; }
 }
 @media (max-height: 700px) { .personal-preview-sticky { position: static; } }
+
+/* Settings groups keep their colors in step with the user's active theme. */
+.settings-modal > .section-heading h2 { font-size: 1.35rem; margin: .2rem 0; }
+.settings-modal > .section-heading > button { padding: .45rem; border: 0; background: transparent; color: var(--text); font-size: 1.25rem; line-height: 1; }
+.general-settings { display: grid; gap: .85rem; margin-top: 1rem; }
+.settings-group { min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--personal-radius, .8rem); background: color-mix(in srgb, var(--surface) 94%, var(--text)); }
+.settings-group-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-height: 2rem; margin-bottom: .65rem; }
+.settings-group-heading h3 { display: flex; align-items: center; gap: .65rem; margin: 0; font-size: 1.1rem; }
+.settings-icon { display: block; flex: 0 0 auto; width: 1.45rem; height: 1.45rem; }
+.settings-group-heading .settings-icon { color: var(--accent); }
+.settings-cubert { flex: 0 0 auto; width: 3.2rem; height: 3.2rem; }
+.settings-simulation, .settings-select-row { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: .75rem; min-height: 2.8rem; }
+.settings-select-row { margin-top: .5rem; }
+.settings-select-row select { width: 100%; min-width: 0; min-height: 2.6rem; padding: .5rem .65rem; border: 1px solid var(--border); border-radius: var(--personal-radius, .5rem); background: var(--surface); color: var(--text); }
+.settings-segmented { display: flex; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--personal-radius, .5rem); }
+.settings-segmented label { position: relative; flex: 1 1 0; min-width: 0; cursor: pointer; }
+.settings-segmented label + label { border-left: 1px solid var(--border); }
+.settings-segmented input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.settings-segmented span { display: grid; min-height: 2.5rem; place-items: center; padding: .4rem .1rem; color: var(--text); }
+.settings-segmented input:checked + span { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.settings-segmented input:focus-visible + span { outline: 2px solid var(--text); outline-offset: -3px; }
+.settings-toggle-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-height: 3.3rem; cursor: pointer; }
+.settings-toggle-row + .settings-toggle-row { border-top: 1px solid var(--border); }
+.settings-toggle-row input { appearance: none; position: relative; flex: 0 0 auto; width: 2.8rem; height: 1.55rem; margin: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--border); cursor: pointer; }
+.settings-toggle-row input::after { content: ''; position: absolute; top: .15rem; left: .15rem; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: #fff; transition: transform .15s ease; }
+.settings-toggle-row input:checked { background: var(--accent); border-color: var(--accent); }
+.settings-toggle-row input:checked::after { transform: translateX(1.25rem); }
+.settings-toggle-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.settings-links { display: grid; gap: .55rem; }
+.settings-links button { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 3.1rem; text-align: left; }
+.settings-links button span { flex: 1; min-width: 0; }
+.settings-links button .settings-icon-chevron { width: 1.15rem; color: var(--subtle); }
+.settings-links button:focus-visible, .settings-select-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 350px) { .settings-simulation, .settings-select-row { grid-template-columns: 1fr; gap: .35rem; } .settings-group { padding: .8rem; } }
+
+/* A small version of the same Cubert model used by the main cube view. */
+.settings-cubert { position: relative; display: block; width: 3.8rem; height: 3.8rem; overflow: visible; }
+.settings-cubert-model { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 120px; height: 120px; transform: translate(-50%, -50%) scale(.36); transform-origin: center; }
+.settings-cubert-model .cube3d-stage { width: 120px; height: 120px; }
+
+/* Personalization: a compact live preview, clear sections and a visible save bar. */
+.personal-preview-sticky { position: static; padding: 0; }
+.personal-preview-bar { padding: .15rem 0 .45rem; }
+.personal-preview { padding: .9rem; background-color: color-mix(in srgb, var(--surface) 94%, var(--text)); }
+.personal-preview-title { font-size: .85rem; }
+.personal-preview-body { grid-template-columns: minmax(0, 1fr) minmax(65px, .75fr) minmax(0, 1fr); gap: .5rem; }
+.personal-preview-time { font-size: clamp(calc(1.35rem * var(--personal-timer-size, 1)), calc(6vw * var(--personal-timer-size, 1)), calc(2.2rem * var(--personal-timer-size, 1))); }
+.personal-preview-tiles .solve-overview-tile { min-height: calc(2.55rem * var(--personal-tile-size, 1)); }
+.personal-sections { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .2rem; border-bottom: 1px solid var(--border); padding-bottom: .65rem; }
+.personal-sections button { min-width: 0; padding: .45rem .15rem; background: transparent; border-color: transparent; color: var(--text); font-size: clamp(.65rem, 2.8vw, .85rem); }
+.personal-sections [aria-pressed='true'] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.personal-theme-group { margin-top: 1rem; }
+.personal-theme-choice { border-color: transparent; }
+.personal-theme-choice[aria-pressed='true'] { border-color: transparent; }
+.personal-theme-choice[aria-pressed='true'] .personal-theme-swatch { outline: 2px solid var(--accent); outline-offset: 1px; }
+.personal-theme-swatch { min-height: 4.5rem; gap: .55rem; font-size: 1.35rem; }
+.personal-theme-colors i { height: .6rem; }
+.personal-dark-switch { margin-top: 1.2rem; padding: .8rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.personal-restore-theme { width: 100%; margin-top: .8rem; }
+.personal-reset-all { margin-top: 1.1rem; }
+.personal-actions { position: sticky; z-index: 4; bottom: -1.25rem; display: flex; flex-wrap: nowrap; gap: .6rem; margin: 1rem -1.25rem -1.25rem; padding: .75rem 1.25rem max(.75rem, env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); background: var(--surface); }
+.personal-actions button { flex: 1 1 0; min-width: 0; }
+@media (max-width: 350px) { .personal-sections { gap: .05rem; } .personal-sections button { font-size: .65rem; } .personal-theme-swatch { min-height: 4rem; } }
+@media (max-height: 550px) { .personal-actions { position: static; margin-top: 1rem; } }

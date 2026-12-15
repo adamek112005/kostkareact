@@ -7,7 +7,7 @@ const sampleChart = { crossColor: 'white', stages: [1400, 5100, 2200, 3200], sta
 const sampleValues = { Best: '8.34', ao5: '11.28', ao12: '12.04', ao50: '12.68' };
 const colorNames = { cross: 'Cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL' };
 const fonts = [['system', 'System'], ['sans', 'Arial'], ['serif', 'Georgia'], ['mono', 'Monospace'], ['verdana', 'Verdana'], ['trebuchet', 'Trebuchet MS']];
-const sections = [['appearance', 'Theme'], ['text', 'Text & timer'], ['chart', 'Pie chart'], ['tiles', 'Tiles'], ['controls', 'Buttons & colors']];
+const sections = [['appearance', 'Theme'], ['text', 'Text'], ['chart', 'Pie chart'], ['tiles', 'Tiles'], ['controls', 'Colors']];
 
 function Range({ label, value, min, max, onChange, unit = '%', display = value }) {
   return <label className="personal-range"><span>{label} <strong>{display}{unit}</strong></span><input type="range" min={min} max={max} value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
@@ -25,15 +25,15 @@ function ThemePicker({ profile: p, onChange, onRestore }) {
   const selected = THEMES[p.theme];
   const modeDescription = selected.dark === null ? p.darkMode ? 'On' : 'Off' : `Always ${p.darkMode ? 'on' : 'off'} for ${selected.label}`;
   return <section><h3>Choose a theme</h3>
-    <p className="personal-hint">Choosing a theme loads its colors, typography and background. You can edit them afterwards or cancel to undo.</p>
-    <button type="button" onClick={onRestore}>Restore this theme's defaults</button>
-    <label className="personal-dark-switch"><span>Dark mode <small>{modeDescription}</small></span><input type="checkbox" role="switch" checked={p.darkMode} disabled={selected.dark !== null} onChange={event => onChange('darkMode', event.target.checked)} /></label>
+    <p className="personal-hint">Choose a theme, then adjust it to your liking.</p>
     {THEME_GROUPS.map(group => <div key={group.label} className="personal-theme-group"><h4>{group.label}</h4><div className="personal-theme-grid">{group.items.map(key => {
       const colors = themePreview(key, p.darkMode, p.neonVariant);
       const accent = key === 'neon' ? NEON_VARIANTS[p.neonVariant] : THEMES[key].accent || colors[1];
       return <button key={key} type="button" className="personal-theme-choice" aria-pressed={p.theme === key} onClick={() => onChange('theme', key)}><span className="personal-theme-swatch" style={{ background: colors[0], color: colors[1], borderColor: colors[2] }}><span>Aa</span><span className="personal-theme-colors" aria-hidden="true"><i style={{ background: accent }} /><i style={{ background: colors[2] }} /><i style={{ background: colors[1] }} /></span></span><span>{THEMES[key].label}</span></button>;
     })}</div>{group.label === 'Futuristic' && p.theme === 'neon' && <div className="personal-neon"><h4>Neon accent</h4><div role="group" aria-label="Neon accent" className="personal-neon-options">{Object.entries(NEON_VARIANTS).map(([key, color]) => <button key={key} type="button" aria-pressed={p.neonVariant === key} onClick={() => onChange('neonVariant', key)}><span style={{ background: color }} />{key[0].toUpperCase() + key.slice(1)}</button>)}</div></div>}</div>)}
     {p.theme === 'custom' && <Color label="Theme color" value={p.customColor} fallback="#2563eb" onChange={value => onChange('customColor', value)} />}
+    <label className="personal-dark-switch"><span>Dark mode <small>{modeDescription}</small></span><input type="checkbox" role="switch" checked={p.darkMode} disabled={selected.dark !== null} onChange={event => onChange('darkMode', event.target.checked)} /></label>
+    <button className="personal-restore-theme" type="button" onClick={onRestore}>Restore theme defaults</button>
   </section>;
 }
 function Preview({ profile }) {
@@ -73,7 +73,7 @@ export default function Personalization({ model, onClose }) {
   }); };
   return <div className="personalization">
     <div className="personal-preview-sticky"><div className="personal-preview-bar"><span>{hasChanges ? 'Unsaved changes' : needsSync ? isAccount ? 'Waiting to sync' : 'Save failed' : 'All changes saved'}</span><button type="button" onClick={() => setShowPreview(value => !value)}>{showPreview ? 'Hide preview' : 'Show preview'}</button></div>{showPreview && <Preview profile={p} />}</div>
-    <p className="personal-hint">Changes appear immediately. Save to keep them or cancel to restore the previous settings.</p>
+    <p className="personal-hint">Preview changes before saving.</p>
     <nav className="personal-sections" aria-label="Personalization sections">{sections.map(([key, name]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}>{name}</button>)}</nav>
     <fieldset className="personal-fields" disabled={saving}>
       {section === 'appearance' && <ThemePicker profile={p} onChange={field} onRestore={() => update(current => applyThemePreset(current, current.theme))} />}
@@ -86,6 +86,7 @@ export default function Personalization({ model, onClose }) {
       {section !== 'appearance' && <button type="button" className="personal-reset-section" disabled={section === 'controls' && backgroundLoading} onClick={resetSection}>Reset this section</button>}
     </fieldset>
     {message && <p role="status" className="personal-hint">{message}</p>}
-    <div className="csv-actions personal-actions"><button type="button" disabled={saving || backgroundLoading} onClick={reset}>Reset all</button><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" disabled={saving || backgroundLoading || (!hasChanges && !needsSync)} onClick={() => void save()}>{saving ? 'Saving…' : needsSync && !hasChanges ? isAccount ? 'Retry sync' : 'Retry save' : 'Save changes'}</button></div>
+    <button className="personal-reset-all" type="button" disabled={saving || backgroundLoading} onClick={reset}>Reset all</button>
+    <div className="csv-actions personal-actions"><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" disabled={saving || backgroundLoading || (!hasChanges && !needsSync)} onClick={() => void save()}>{saving ? 'Saving…' : needsSync && !hasChanges ? isAccount ? 'Retry sync' : 'Retry save' : 'Save changes'}</button></div>
   </div>;
 }
