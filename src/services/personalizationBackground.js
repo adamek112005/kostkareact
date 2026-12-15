@@ -1,9 +1,8 @@
-const MAX_BACKGROUND_BYTES = 8 * 1024 * 1024;
-const SUPPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_BACKGROUND_BYTES = 25 * 1024 * 1024;
 
 export function validateBackgroundImage(file) {
-  if (!file || !SUPPORTED_IMAGE_TYPES.has(file.type)) throw new Error('Choose a JPG, PNG, WebP or GIF image.');
-  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_BACKGROUND_BYTES) throw new Error('Choose an image smaller than 8 MB.');
+  if (!file || !/^image\/[a-z0-9.+-]+$/i.test(file.type)) throw new Error('Choose an image file supported by your browser.');
+  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_BACKGROUND_BYTES) throw new Error('Choose an image up to 25 MB.');
   return file;
 }
 

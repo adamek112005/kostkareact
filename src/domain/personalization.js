@@ -1,8 +1,11 @@
+import { THEMES, NEON_VARIANTS, themeVariables, themeDesign } from './themes.js';
+
 export const TILE_IDS = Object.freeze(['Best', 'ao5', 'ao12', 'ao50']);
 export const STAGE_DEFAULTS = Object.freeze({ cross: '#ffffff', f2l: '#a855f7', oll: '#fff04a', pll: '#ff4159' });
 export const DEFAULT_PROFILE = Object.freeze({
-  version: 1, theme: 'night', darkMode: true, customColor: '#2563eb', font: 'system', fontSize: 100,
-  textColor: null, backgroundColor: null, buttonColor: null, borderColor: null, accentColor: null, radius: 8,
+  version: 1, theme: 'night', darkMode: true, neonVariant: 'pink', customColor: '#2563eb', font: 'system', fontSize: 100,
+  fontWeight: 400, letterSpacing: 0, backgroundMode: 'theme', lastBackgroundMode: 'theme', backgroundOverlay: 82,
+  textColor: null, subtleColor: null, backgroundColor: null, surfaceColor: null, buttonColor: null, borderColor: null, accentColor: null, onAccentColor: null, radius: 8,
   buttonTextColor: null,
   timer: { size: 100, color: null, font: 'mono' },
   chart: { size: 100, labelSize: 100, showLabels: true, showPercent: false, labelColor: '#101827', outlineColor: '#ffffff', outlineWidth: 14, labelFont: 'system', colors: STAGE_DEFAULTS },
@@ -17,17 +20,23 @@ const choice = (value, options, fallback) => options.includes(value) ? value : f
 
 export function normalizePersonalization(input) {
   const source = object(input), chart = object(source.chart), colors = object(chart.colors), tiles = object(source.tiles), timer = object(source.timer), tileColors = object(tiles.colors);
-  const theme = choice(source.theme === 'dark' ? 'night' : source.theme, ['night', 'light', 'blue', 'purple', 'green', 'custom'], 'night');
+  const legacyTheme = source.theme === 'dark' ? 'night' : source.theme === 'daylight' ? 'light' : source.theme;
+  const theme = choice(legacyTheme, Object.keys(THEMES), 'night');
   const order = Array.isArray(tiles.order) ? [...new Set(tiles.order.filter(id => TILE_IDS.includes(id)))] : [];
   for (const id of TILE_IDS) if (!order.includes(id)) order.push(id);
   return {
     version: 1,
-    theme, darkMode: theme === 'night' || bool(source.darkMode, false),
+    theme, darkMode: THEMES[theme].dark === null ? bool(source.darkMode, false) : THEMES[theme].dark,
+    neonVariant: choice(source.neonVariant, Object.keys(NEON_VARIANTS), 'pink'),
     customColor: hex(source.customColor, '#2563eb'),
     font: choice(source.font, ['system', 'sans', 'serif', 'mono', 'verdana', 'trebuchet'], 'system'),
-    fontSize: bounded(source.fontSize, 100, 85, 125),
-    textColor: hex(source.textColor), backgroundColor: hex(source.backgroundColor), buttonColor: hex(source.buttonColor),
-    borderColor: hex(source.borderColor), accentColor: hex(source.accentColor), buttonTextColor: hex(source.buttonTextColor), radius: bounded(source.radius, 8, 0, 24),
+    fontSize: bounded(source.fontSize, 100, 85, 125), fontWeight: choice(source.fontWeight, [400, 500, 600, 700], 400),
+    letterSpacing: bounded(source.letterSpacing, 0, -2, 10),
+    backgroundMode: choice(source.backgroundMode, ['theme', 'custom', 'none'], 'custom'),
+    lastBackgroundMode: choice(source.lastBackgroundMode, ['theme', 'custom'], source.backgroundMode === 'custom' || !Object.hasOwn(source, 'backgroundMode') ? 'custom' : 'theme'),
+    backgroundOverlay: bounded(source.backgroundOverlay, Object.hasOwn(source, 'backgroundMode') ? 82 : 0, 0, 95),
+    textColor: hex(source.textColor), subtleColor: hex(source.subtleColor), backgroundColor: hex(source.backgroundColor), surfaceColor: hex(source.surfaceColor), buttonColor: hex(source.buttonColor),
+    borderColor: hex(source.borderColor), accentColor: hex(source.accentColor), onAccentColor: hex(source.onAccentColor), buttonTextColor: hex(source.buttonTextColor), radius: bounded(source.radius, 8, 0, 24),
     timer: { size: bounded(timer.size, 100, 70, 130), color: hex(timer.color), font: choice(timer.font, ['system', 'sans', 'serif', 'mono', 'verdana', 'trebuchet'], 'mono') },
     chart: { size: bounded(chart.size, 100, 70, 140), labelSize: bounded(chart.labelSize, 100, 70, 130),
       showLabels: bool(chart.showLabels, true), showPercent: bool(chart.showPercent, false), labelColor: hex(chart.labelColor, '#101827'), outlineColor: hex(chart.outlineColor, '#ffffff'),
@@ -40,10 +49,28 @@ export function normalizePersonalization(input) {
   };
 }
 
+// Selecting a theme replaces appearance overrides, while keeping layout and
+// existing uploaded images; an unsaved preview can always be cancelled.
+export function applyThemePreset(input, id) {
+  const current = normalizePersonalization(input);
+  const theme = Object.hasOwn(THEMES, id) ? id : 'night';
+  const design = themeDesign(theme);
+  return normalizePersonalization({ ...current, theme,
+    font: design.font, fontSize: design.fontSize, fontWeight: design.fontWeight, letterSpacing: design.letterSpacing,
+    textColor: null, subtleColor: null, backgroundColor: null, surfaceColor: null, buttonColor: null, buttonTextColor: null, borderColor: null, accentColor: null, onAccentColor: null,
+    radius: DEFAULT_PROFILE.radius, backgroundMode: 'theme', lastBackgroundMode: 'theme', backgroundOverlay: design.backgroundOverlay,
+    timer: { ...current.timer, font: design.timerFont, size: design.timerSize, color: null },
+    chart: { ...current.chart, colors: design.chartColors, labelColor: DEFAULT_PROFILE.chart.labelColor, outlineColor: DEFAULT_PROFILE.chart.outlineColor },
+    tiles: { ...current.tiles, color: null, textColor: null, colors: {} },
+  });
+}
+
 export function profileVariables(profile) {
   const p = normalizePersonalization(profile);
   const fonts = { system: 'system-ui, sans-serif', sans: 'Arial, sans-serif', serif: 'Georgia, serif', mono: 'monospace', verdana: 'Verdana, sans-serif', trebuchet: 'Trebuchet MS, sans-serif' };
-  return { '--personal-font': fonts[p.font], '--personal-font-size': `${p.fontSize}%`, '--personal-radius': `${p.radius}px`,
+  return { ...themeVariables(p.theme, p.neonVariant, { backgroundMode: p.backgroundMode, backgroundOverlay: p.backgroundOverlay }),
+    '--personal-font': fonts[p.font], '--personal-font-size': `${p.fontSize}%`, '--personal-font-weight': p.fontWeight,
+    '--personal-letter-spacing': `${p.letterSpacing / 10}px`, '--personal-radius': `${p.radius}px`,
     '--personal-chart-size': `${p.chart.size / 100}`, '--personal-chart-label-size': `${p.chart.labelSize / 100}`,
     '--personal-chart-label-display': p.chart.showLabels ? 'block' : 'none', '--personal-chart-label-color': p.chart.labelColor,
     '--personal-chart-percent-display': p.chart.showLabels && p.chart.showPercent ? 'block' : 'none',
@@ -51,10 +78,10 @@ export function profileVariables(profile) {
     '--personal-chart-outline-color': p.chart.outlineColor, '--personal-chart-outline-width': `${p.chart.outlineWidth / 10}px`,
     '--personal-chart-label-font': fonts[p.chart.labelFont], '--personal-tile-size': `${p.tiles.size / 100}`,
     '--personal-timer-size': `${p.timer.size / 100}`, '--personal-timer-font': fonts[p.timer.font],
-    ...(p.textColor && { '--text': p.textColor }), ...(p.backgroundColor && { '--page-bg': p.backgroundColor }),
+    ...(p.textColor && { '--text': p.textColor }), ...(p.subtleColor && { '--subtle': p.subtleColor }), ...(p.backgroundColor && { '--page-bg': p.backgroundColor }), ...(p.surfaceColor && { '--surface': p.surfaceColor }),
     ...(p.buttonColor && { '--personal-button-bg': p.buttonColor }), ...(p.buttonTextColor && { '--personal-button-text': p.buttonTextColor }),
     ...(p.timer.color && { '--personal-timer-color': p.timer.color }), ...(p.tiles.textColor && { '--personal-tile-text': p.tiles.textColor }),
     ...(p.borderColor && { '--border': p.borderColor }),
-    ...(p.accentColor && { '--accent': p.accentColor }), ...(p.tiles.color && { '--personal-tile-bg': p.tiles.color }),
+    ...(p.accentColor && { '--accent': p.accentColor }), ...(p.onAccentColor && { '--on-accent': p.onAccentColor }), ...(p.tiles.color && { '--personal-tile-bg': p.tiles.color }),
     ...Object.fromEntries(Object.entries(p.chart.colors).map(([key, value]) => [`--stage-${key}`, value])) };
 }

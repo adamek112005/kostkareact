@@ -4,6 +4,7 @@ import React, { act } from 'react';
 import { create } from 'react-test-renderer';
 import { IDBFactory } from 'fake-indexeddb';
 import { usePersonalization } from './usePersonalization.js';
+import { applyThemePreset } from '../domain/personalization.js';
 
 async function setup(auth) {
   const keys = ['document', 'localStorage', 'indexedDB', 'IS_REACT_ACT_ENVIRONMENT'];
@@ -57,12 +58,21 @@ test('background preview can be cancelled or saved separately from other account
     await act(async () => { app.model.begin(); });
     await act(async () => { app.model.chooseBackground(image); });
     assert.equal(app.model.hasBackground, true);
-    assert.match(app.css.get('--personal-background-image'), /^url\("blob:/);
+    assert.match(app.css.get('--personal-background-image'), /linear-gradient\(.*url\("blob:/);
     await act(async () => { app.model.cancel(); });
     assert.equal(app.model.hasBackground, false);
     await act(async () => { app.model.begin(); app.model.chooseBackground(image); });
     await act(async () => { await app.model.save(); });
     assert.equal(app.model.hasBackground, true);
+    await act(async () => { app.model.update(profile => applyThemePreset(profile, 'ocean')); });
+    assert.equal(app.model.hasBackground, true);
+    assert.equal(app.model.profile.backgroundMode, 'theme');
+    assert.equal(app.css.has('--personal-background-image'), false);
+    assert.match(app.css.get('--theme-background'), /ocean\.jpg/);
+    await act(async () => { app.model.update(profile => ({ ...profile, backgroundMode: 'custom' })); });
+    assert.match(app.css.get('--personal-background-image'), /url\("blob:/);
+    await act(async () => { app.model.cancel(); });
+    assert.equal(app.model.profile.backgroundMode, 'custom');
     await app.rerender({ loading: false, user: { id: 'alice', user_metadata: {} }, updatePersonalization: async () => {} });
     assert.equal(app.model.hasBackground, false);
     await app.rerender({ loading: false, user: null });
@@ -78,9 +88,11 @@ test('signed-in profile syncs on save and keeps failed updates locally for retry
   try {
     assert.equal(app.model.profile.fontSize, 120);
     await act(async () => { app.model.begin(); });
-    await act(async () => { app.model.update(p => ({ ...p, fontSize: 105 })); });
+    await act(async () => { app.model.update(p => ({ ...p, fontSize: 105, theme: 'neon', neonVariant: 'green' })); });
     await act(async () => { await app.model.save(); });
     assert.equal(remote.fontSize, 105);
+    assert.equal(remote.theme, 'neon');
+    assert.equal(remote.neonVariant, 'green');
     assert.equal(JSON.parse(app.values.get('cube_personalization_v1:alice')).dirty, false);
     shouldFail = true;
     await act(async () => { app.model.update(p => ({ ...p, fontSize: 125 })); });
@@ -98,6 +110,7 @@ test('signed-in profile syncs on save and keeps failed updates locally for retry
     shouldFail = false;
     await act(async () => { await app.model.save(); });
     assert.equal(remote.fontSize, 125);
+    assert.equal(remote.neonVariant, 'green');
     assert.equal(app.model.needsSync, false);
   } finally { await app.dispose(); }
 });

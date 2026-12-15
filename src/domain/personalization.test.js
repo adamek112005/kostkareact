@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PROFILE, normalizePersonalization, profileVariables, TILE_IDS } from './personalization.js';
+import { DEFAULT_PROFILE, normalizePersonalization, profileVariables, applyThemePreset, TILE_IDS } from './personalization.js';
 
 test('missing and malformed profile fields are safely migrated', () => {
   const p = normalizePersonalization({ theme: 'bad', font: 'unknown', fontSize: Infinity, textColor: 'red;}', chart: { size: 999, colors: { cross: '#f00', pll: '#123456' } }, tiles: { order: ['ao12', 'ao12', 'invalid'], visible: ['ao5', 'ao5', 'invalid'] } });
@@ -20,6 +20,7 @@ test('missing and malformed profile fields are safely migrated', () => {
 test('Night is always dark, old themes migrate and color themes retain their mode', () => {
   assert.deepEqual([normalizePersonalization({ theme: 'dark' }).theme, normalizePersonalization({ theme: 'dark' }).darkMode], ['night', true]);
   assert.equal(normalizePersonalization({ theme: 'night', darkMode: false }).darkMode, true);
+  assert.equal(normalizePersonalization({ theme: 'light', darkMode: true }).darkMode, false);
   assert.equal(normalizePersonalization({ theme: 'blue' }).darkMode, false);
   assert.equal(normalizePersonalization({ theme: 'blue', darkMode: true }).darkMode, true);
 });
@@ -57,4 +58,37 @@ test('new timer, outline and per-tile settings are validated and exposed safely'
   assert.equal(vars['--personal-chart-percent-display'], 'block');
   assert.equal(vars['--personal-button-text'], '#112233');
   assert.equal(profileVariables({ chart: { showLabels: false, showPercent: true } })['--personal-chart-percent-display'], 'none');
+});
+
+test('theme presets replace appearance overrides but keep tile layout and allow later edits', () => {
+  const old = normalizePersonalization({ font: 'mono', textColor: '#123456', surfaceColor: '#abcdef', backgroundMode: 'custom', chart: { size: 125, colors: { f2l: '#111111' } }, tiles: { order: ['ao50', 'Best'], visible: ['ao50'], colors: { Best: '#123456' } } });
+  const preset = applyThemePreset(old, 'ocean');
+  assert.equal(preset.theme, 'ocean');
+  assert.equal(preset.font, 'sans');
+  assert.equal(preset.backgroundMode, 'theme');
+  assert.equal(preset.textColor, null);
+  assert.equal(preset.surfaceColor, null);
+  assert.equal(preset.chart.size, 125);
+  assert.equal(preset.chart.colors.f2l, '#22a6c1');
+  assert.deepEqual(preset.tiles.visible, ['ao50']);
+  assert.deepEqual(preset.tiles.order, ['ao50', 'Best', 'ao5', 'ao12']);
+  assert.equal(preset.tiles.colors.Best, null);
+  assert.equal(old.textColor, '#123456');
+  const edited = normalizePersonalization({ ...preset, font: 'serif', surfaceColor: '#332211', fontWeight: 600, letterSpacing: 4 });
+  assert.equal(edited.font, 'serif');
+  assert.equal(profileVariables(edited)['--surface'], '#332211');
+  assert.equal(profileVariables(edited)['--personal-font-weight'], 600);
+  assert.equal(profileVariables(edited)['--personal-letter-spacing'], '0.4px');
+});
+
+test('legacy profiles preserve their existing uploaded background preference', () => {
+  assert.equal(normalizePersonalization({ theme: 'ocean' }).backgroundMode, 'custom');
+  assert.equal(normalizePersonalization({ theme: 'ocean' }).backgroundOverlay, 0);
+  assert.equal(normalizePersonalization(DEFAULT_PROFILE).backgroundMode, 'theme');
+  assert.equal(normalizePersonalization(DEFAULT_PROFILE).backgroundOverlay, 82);
+  assert.equal(normalizePersonalization({ backgroundMode: 'custom' }).lastBackgroundMode, 'custom');
+  assert.equal(normalizePersonalization({ backgroundMode: 'none', lastBackgroundMode: 'custom' }).lastBackgroundMode, 'custom');
+  assert.equal(normalizePersonalization({ backgroundMode: 'none', lastBackgroundMode: 'invalid' }).lastBackgroundMode, 'theme');
+  assert.equal(normalizePersonalization({ backgroundMode: 'invalid', backgroundOverlay: -1 }).backgroundMode, 'custom');
+  assert.equal(normalizePersonalization({ backgroundOverlay: -1 }).backgroundOverlay, 0);
 });

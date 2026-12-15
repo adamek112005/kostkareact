@@ -18,7 +18,8 @@ test('background images persist independently for each account', async () => {
 });
 
 test('invalid and oversized image files are rejected', () => {
-  assert.throws(() => validateBackgroundImage(new Blob(['x'], { type: 'text/html' })), /JPG/);
-  assert.throws(() => validateBackgroundImage(new Blob([], { type: 'image/png' })), /8 MB/);
-  assert.throws(() => validateBackgroundImage(new Blob([new Uint8Array(8 * 1024 * 1024 + 1)], { type: 'image/png' })), /8 MB/);
+  assert.throws(() => validateBackgroundImage(new Blob(['x'], { type: 'text/html' })), /image file/);
+  assert.throws(() => validateBackgroundImage(new Blob([], { type: 'image/png' })), /25 MB/);
+  assert.throws(() => validateBackgroundImage(new Blob([new Uint8Array(25 * 1024 * 1024 + 1)], { type: 'image/png' })), /25 MB/);
+  assert.equal(validateBackgroundImage(new Blob(['x'], { type: 'image/avif' })).type, 'image/avif');
 });

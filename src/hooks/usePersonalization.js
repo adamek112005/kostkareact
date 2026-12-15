@@ -12,7 +12,12 @@ function writeLocal(owner, profile, dirty) {
   catch { return false; }
 }
 function legacyProfile() {
-  try { return normalizePersonalization({ theme: localStorage.getItem('cube_dark_default_v1') === '1' ? localStorage.getItem('gan_react_theme') : 'dark', customColor: localStorage.getItem('gan_react_custom_color') }); }
+  try {
+    const hasLegacyTheme = localStorage.getItem('cube_dark_default_v1') === '1';
+    const customColor = localStorage.getItem('gan_react_custom_color');
+    if (!hasLegacyTheme && !customColor) return normalizePersonalization(DEFAULT_PROFILE);
+    return normalizePersonalization({ theme: hasLegacyTheme ? localStorage.getItem('gan_react_theme') : 'dark', customColor });
+  }
   catch { return normalizePersonalization(DEFAULT_PROFILE); }
 }
 
@@ -63,19 +68,21 @@ export function usePersonalization(auth) {
   }, [active]);
   const activeBackground = editing ? draftBackground : savedBackground;
   useEffect(() => {
-    if (!activeBackground || !globalThis.URL?.createObjectURL) return undefined;
+    if (active.backgroundMode !== 'custom' || !activeBackground || !globalThis.URL?.createObjectURL) return undefined;
     const url = URL.createObjectURL(activeBackground);
-    document.documentElement.style.setProperty('--personal-background-image', `url("${url}")`);
+    const color = active.darkMode ? '0, 0, 0' : '255, 255, 255';
+    const opacity = active.backgroundOverlay / 100;
+    document.documentElement.style.setProperty('--personal-background-image', `linear-gradient(rgba(${color}, ${opacity}), rgba(${color}, ${opacity})), url("${url}")`);
     return () => { document.documentElement.style.removeProperty('--personal-background-image'); URL.revokeObjectURL(url); };
-  }, [activeBackground]);
+  }, [activeBackground, active.backgroundMode, active.backgroundOverlay, active.darkMode]);
   const begin = useCallback(() => { setDraft(saved); setDraftBackground(savedBackground); setBackgroundError(''); setEditing(true); }, [saved, savedBackground]);
   const cancel = useCallback(() => { setDraft(saved); setDraftBackground(savedBackground); setBackgroundError(''); setEditing(false); }, [saved, savedBackground]);
   const update = useCallback(change => setDraft(value => normalizePersonalization(typeof change === 'function' ? change(value) : change)), []);
   const chooseBackground = useCallback(file => {
-    try { if (!backgroundAvailable) throw new Error('Image storage is unavailable on this device.'); setDraftBackground(validateBackgroundImage(file)); setBackgroundError(''); }
+    try { if (!backgroundAvailable) throw new Error('Image storage is unavailable on this device.'); setDraftBackground(validateBackgroundImage(file)); setDraft(value => normalizePersonalization({ ...value, backgroundMode: 'custom', lastBackgroundMode: 'custom' })); setBackgroundError(''); }
     catch (error) { setBackgroundError(error.message || 'Could not use that image.'); }
   }, [backgroundAvailable]);
-  const clearBackground = useCallback(() => { setDraftBackground(null); setBackgroundError(''); }, []);
+  const clearBackground = useCallback(() => { setDraftBackground(null); setDraft(value => normalizePersonalization({ ...value, backgroundMode: value.backgroundMode === 'custom' ? 'theme' : value.backgroundMode, lastBackgroundMode: 'theme' })); setBackgroundError(''); }, []);
   const reset = useCallback(() => { setDraft(normalizePersonalization(DEFAULT_PROFILE)); setDraftBackground(null); setBackgroundError(''); }, []);
   const save = useCallback(async () => {
     if (backgroundLoading) return;
