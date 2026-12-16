@@ -70,7 +70,7 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
         request.onerror = () => reject(request.error);
       });
     },
-    initialize(remote, guest) {
+    initialize(remote, guest, syncCursor = null) {
       return transaction(state => {
         if (state?.initialized) return { state, value: state.solves };
         const server = sorted(remote.filter(visible));
@@ -82,7 +82,16 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
         const importedWithOrder = imported.map(solve => ({ ...solve, [ORDER]: nextOrder-- }));
         const pending = Object.fromEntries(importedWithOrder.map(solve => [keyOf(solve), { token: token(), solve }]));
         const solves = [...server, ...importedWithOrder];
-        return { state: { initialized: true, solves, pending, guestSeen: guest.map(keyOf), remoteDeleted: [...deletedIds] }, value: solves };
+        return { state: { initialized: true, solves, pending, guestSeen: guest.map(keyOf), remoteDeleted: [...deletedIds], syncCursor }, value: solves };
+      });
+    },
+    async syncCursor() {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('accounts', 'readonly');
+        const request = tx.objectStore('accounts').get(userId);
+        request.onsuccess = () => { try { resolve(requireState(request.result).syncCursor ?? null); } catch (error) { reject(error); } };
+        request.onerror = () => reject(request.error);
       });
     },
     importNewGuest(guest) {
@@ -148,6 +157,28 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
         for (const operation of Object.values(state.pending)) all.set(keyOf(operation.solve), operation.solve);
         const solves = sorted([...all.values()].filter(visible));
         return { state: { ...state, solves, remoteDeleted: [...all.values()].filter(solve => !visible(solve)).map(keyOf) }, value: solves };
+      });
+    },
+    mergeRemoteChanges(remote, nextCursor, expectedCursor) {
+      if (typeof nextCursor !== 'string' || !/^(0|[1-9]\d*)$/.test(nextCursor)) throw new Error('Invalid synchronization cursor.');
+      return transaction(current => {
+        const state = requireState(current);
+        if ((state.syncCursor ?? null) !== expectedCursor) return { state, value: null };
+        const all = new Map(state.solves.map(solve => [keyOf(solve), solve]));
+        const deleted = new Set(state.remoteDeleted || []);
+        for (const solve of remote) {
+          const id = keyOf(solve);
+          if (visible(solve)) { all.set(id, solve); deleted.delete(id); }
+          else { all.delete(id); deleted.add(id); }
+        }
+        // Unsynchronized edits always win locally until their upload is acknowledged.
+        for (const operation of Object.values(state.pending)) {
+          const id = keyOf(operation.solve);
+          if (visible(operation.solve)) all.set(id, operation.solve);
+          else all.delete(id);
+        }
+        const solves = sorted([...all.values()]);
+        return { state: { ...state, solves, remoteDeleted: [...deleted], syncCursor: nextCursor }, value: solves };
       });
     },
   };

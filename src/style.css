@@ -99,7 +99,17 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .solve-list-window .solve-dnf-filter input:checked { background: var(--accent); }
 .solve-list-window .solve-dnf-filter input:checked::before { transform: translateX(1rem); }
 .solve-list-window .solve-dnf-filter input:focus-visible, .solve-list-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.solve-list-scroll { min-height: 3rem; max-height: min(50vh, 32rem); max-height: min(50dvh, 32rem); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.solve-list-scroll-wrap { display: flex; min-height: 0; }
+.solve-list-scroll { flex: 1 1 auto; min-width: 0; min-height: 3rem; max-height: min(50vh, 32rem); max-height: min(50dvh, 32rem); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.solve-list-scroll::-webkit-scrollbar { display: none; }
+.solve-scrollbar { position: relative; z-index: 1; flex: 0 0 12px; cursor: pointer; touch-action: none; user-select: none; }
+.solve-scrollbar[hidden] { display: none; }
+.solve-scrollbar::before { content: ''; position: absolute; top: 0; bottom: 0; right: 1px; width: 4px; border-radius: 999px; background: color-mix(in srgb, var(--border) 45%, transparent); pointer-events: none; }
+.solve-scrollbar-thumb { position: absolute; top: 0; left: -32px; right: 0; min-height: 44px; }
+.solve-scrollbar-thumb::after { content: ''; position: absolute; top: var(--solve-thumb-visible-offset, 0); right: 0; width: 6px; height: var(--solve-thumb-visible-height, 10px); border-radius: 999px; background: var(--accent); pointer-events: none; }
+.solve-scrollbar.is-active::before { right: 3px; width: 8px; }
+.solve-scrollbar.is-active .solve-scrollbar-thumb::after { top: 0; width: 14px; height: 100%; }
+.solve-scrollbar:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: .5rem; }
 .solve-list-window .solves { display: grid; gap: .45rem; padding: .15rem .3rem .15rem 0; }
 .solve-list-window .solves li { border: 0; font-size: .85rem; }
 .solve-list-window .solve-button { grid-template-columns: minmax(2.6rem, .75fr) minmax(3.2rem, 1fr) minmax(3.5rem, 1fr) minmax(3rem, 1fr) auto; align-items: center; gap: .4rem; padding: .8rem; border: 1px solid var(--border); border-radius: .65rem; background: var(--personal-tile-bg, var(--surface)); color: var(--text); }
@@ -393,9 +403,17 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .stats-ranges { display: flex; gap: .2rem; }
 .stats-ranges button { border: 0; padding: .35rem .55rem; background: transparent; color: var(--subtle); font-size: .75rem; }
 .stats-ranges button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.stats-chart-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin-top: .8rem; }
+.stats-chart-controls label { display: flex; flex-direction: column; gap: .3rem; min-width: 0; color: var(--subtle); font-size: .75rem; }
+.stats-chart-controls select, .stats-chart-controls input { width: 100%; min-width: 0; padding: .5rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: var(--text); font: inherit; }
+.stats-chart-controls select:disabled { opacity: .7; }
+.stats-chart-zoom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .8rem; color: var(--subtle); font-size: .72rem; }
+.stats-chart-zoom > div { display: flex; gap: .3rem; }
+.stats-chart-zoom button { min-width: 2rem; padding: .3rem .5rem; font-size: .8rem; }
 .stats-graph { display: flex; gap: .5rem; height: 190px; margin-top: 1rem; }
 .stats-y-labels { display: flex; width: 3rem; flex-shrink: 0; flex-direction: column; justify-content: space-between; padding: .2rem 0; text-align: right; color: var(--subtle); font-size: .7rem; }
-.stats-graph svg { flex: 1 1 0; min-width: 0; width: 0; height: 100%; overflow: hidden; touch-action: manipulation; }
+.stats-graph svg { flex: 1 1 0; min-width: 0; width: 0; height: 100%; overflow: hidden; touch-action: pan-y; cursor: grab; }
+.stats-graph svg:active { cursor: grabbing; }
 .stats-grid-line { stroke: var(--border); stroke-width: 1; }
 .stats-chart-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .stats-chart-point { fill: var(--accent); }

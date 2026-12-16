@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createIndexedSolveStorage } from '../services/indexedSolveStorage.js';
 import { createAccountSolveStorage } from '../services/accountSolveStorage.js';
-import { readCloudSolves } from '../services/cloudSolves.js';
+import { readCloudSnapshot } from '../services/cloudSolves.js';
 import { syncAccount } from '../services/syncAccount.js';
 import { supabase } from '../services/supabaseClient.js';
 import { planBackupImport } from '../domain/backup.js';
@@ -20,12 +20,12 @@ export function useSolves(auth) {
       else {
         solves = await context.store.existing();
         if (solves === null) {
-          const remote = await readCloudSolves(supabase, context.userId);
+          const remote = await readCloudSnapshot(supabase, context.userId);
           if (!active(context)) throw new Error('Account changed.');
           const canImport = await guest.current.claimAccount(context.userId);
           if (!active(context)) throw new Error('Account changed.');
           const local = canImport ? await guest.current.read() : [];
-          solves = await context.store.initialize(remote, local);
+          solves = await context.store.initialize(remote.solves, local, remote.cursor);
         } else if (await guest.current.claimAccount(context.userId)) {
           if (!active(context)) throw new Error('Account changed.');
           solves = await context.store.importNewGuest(await guest.current.read());
