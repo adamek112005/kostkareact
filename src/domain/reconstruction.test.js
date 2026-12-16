@@ -35,13 +35,18 @@ test('manual or malformed data is safe', () => {
   assert.match(buildReconstruction({ scramble: 'R x', moves: ['R'] }).error, /unsupported/);
   assert.match(buildReconstruction({ moves: ['R'] }).error, /Scramble unavailable/);
 });
-test('presents F2L as one section while preserving original indexes for existing edits', () => {
+test('presents four F2L pairs separately without changing move ranges or edit indexes', () => {
   const stages = [{ kind:'cross', start:0, end:2 }, ...[0,1,2,3].map(index => ({ kind:'slot', start:index + 2, end:index + 3 })), { kind:'oll', start:6, end:7 }, { kind:'pll', start:7, end:8 }];
   const displayed = reconstructionDisplayStages(stages);
-  assert.deepEqual(displayed.map(stage => stage.label || stage.kind), ['cross', 'F2L', 'oll', 'pll']);
-  assert.deepEqual(displayed[1].indices, [1,2,3,4]);
-  assert.deepEqual([displayed[1].start, displayed[1].end], [2,6]);
+  assert.deepEqual(displayed.map(stage => stage.label || stage.kind), ['cross', 'Pair 1', 'Pair 2', 'Pair 3', 'Pair 4', 'oll', 'pll']);
+  assert.deepEqual(displayed.map(stage => stage.indices), [[0], [1], [2], [3], [4], [5], [6]]);
+  assert.deepEqual(displayed.map(stage => [stage.start, stage.end]), stages.map(stage => [stage.start, stage.end]));
   assert.equal(stages.length, 7);
+});
+test('a skipped F2L pair keeps its own empty range and existing stage label', () => {
+  const stages = [{ kind:'slot', label:'Pair 1', start:0, end:0 }, { kind:'slot', label:'Pair 2', start:0, end:2 }];
+  const displayed = reconstructionDisplayStages(stages);
+  assert.deepEqual(displayed.map(stage => [stage.label, stage.start, stage.end, stage.indices[0]]), [['Pair 1', 0, 0, 0], ['Pair 2', 0, 2, 1]]);
 });
 test('original timing uses recorded gaps and falls back per missing segment', () => {
   const moves = [{ t: 0 }, { t: 1200 }, { t: null }, { t: 2000 }];

@@ -124,19 +124,14 @@ export function createReplaySteps(moves, stages, options) {
   return stages.flatMap(stage => groupStageMoves(moves, stage.start, stage.end, options));
 }
 
-// Keep the original stage indexes for saved edits, but do not present
-// individual F2L pair boundaries as if they were reliable measurements.
+// Preserve the original stage indexes and move ranges used by saved edits.
+// Pair boundaries are an approximate interpretation of the recorded states.
 export function reconstructionDisplayStages(stages) {
-  const result = [];
-  for (const [index, stage] of stages.entries()) {
-    if (stage.kind === 'slot' && result.at(-1)?.kind === 'f2l') {
-      result.at(-1).indices.push(index);
-      result.at(-1).end = stage.end;
-    } else if (stage.kind === 'slot') {
-      result.push({ kind:'f2l', label:'F2L', start:stage.start, end:stage.end, indices:[index] });
-    } else result.push({ ...stage, indices:[index] });
-  }
-  return result;
+  let pair = 0;
+  return stages.map((stage, index) => {
+    if (stage.kind === 'slot') pair++;
+    return { ...stage, label: stage.kind === 'slot' ? stage.label || `Pair ${pair}` : stage.label, indices: [index] };
+  });
 }
 
 export function replayStepInterval(moves, steps, index, mode, speed) {

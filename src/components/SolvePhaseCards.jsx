@@ -46,11 +46,9 @@ export function PhaseCards({ analysis }) {
   const displayTime = analysis.displayTime || time(total.time);
   const totalStats = [['Time', displayTime], ['Recognition', time(total.rec)], ['Execution', time(total.exe)], ['Turns', Number.isFinite(total.turns) ? String(total.turns) : '—'], ['TPS', number(total.tps)], ['Fluency', Number.isFinite(analysis.fluency) ? `${analysis.fluency}%` : '—']];
   return <section className="phase-overview" aria-label="Solve stage statistics">
-    <div className="phase-heading"><div><span className="phase-eyebrow">SOLVE BREAKDOWN</span><h3>Explore your solve</h3></div><span className="phase-total-time">{displayTime}</span></div>
-    <div className="phase-total-stats" aria-label="Total statistics">{totalStats.map(([name, value]) => <div key={name}><span>{name}</span><strong>{value}</strong></div>)}</div>
+    <div className="phase-total-stats" aria-label="Total statistics">{[totalStats.slice(0, 3), totalStats.slice(3)].map((column, index) => <div className="phase-total-column" key={index}>{column.map(([name, value]) => <div className="phase-total-row" key={name}><span>{name}</span><strong>{value}</strong></div>)}</div>)}</div>
     {Number.isFinite(analysis.timeDifference) && Math.abs(analysis.timeDifference) >= 10 && <p className="phase-time-note">Timed stages: {time(total.time)}; the saved solve time differs from the recorded stage times.</p>}
     {analysis.plus2 && <p className="phase-time-note">The displayed solve time includes the +2 penalty; stage times do not.</p>}
-    <p className="phase-time-note">F2L pair recognition is approximate without cube orientation tracking.</p>
     <div className="phase-grid" aria-label="Choose a stage">{steps.map((step, index) => {
       const color = colorFor(step, index);
       const name = step.kind === 'slot' ? `Pair ${index - 1}` : step.label;

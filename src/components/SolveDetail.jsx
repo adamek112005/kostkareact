@@ -1,5 +1,4 @@
 import { lazy, Suspense, useState } from 'react';
-import { formatSolveTime } from '../domain/statistics.js';
 import Notice from './Notice.jsx';
 import SolvePhaseCards from './SolvePhaseCards.jsx';
 import Modal from './Modal.jsx';
@@ -16,8 +15,8 @@ function decodeMoves(moves) {
 
 export function SolveDetailHeader({ solve, onClose, onReuseScramble }) {
   return <>
-    <div className="section-heading"><h2>{formatSolveTime(solve)} {solve.manual ? '(Manual)' : `(${solve.count} moves, ${solve.tps} TPS)`}</h2><button aria-label="Close solve analysis" onClick={onClose}>✕</button></div>
-    <p>Scramble: <code>{solve.scramble || '—'}</code> {solve.scramble && <button onClick={onReuseScramble} title="Repeat this scramble" aria-label="Repeat this scramble">↩</button>}</p>
+    <div className="section-heading"><h2>Solve breakdown</h2><button aria-label="Close solve analysis" onClick={onClose}>✕</button></div>
+    <div className="solve-scramble"><span>Scramble: <code>{solve.scramble || '—'}</code></span>{solve.scramble && <button className="repeat-scramble-button" onClick={onReuseScramble} title="Repeat this scramble" aria-label="Repeat this scramble">↺</button>}</div>
   </>;
 }
 
