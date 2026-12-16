@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+
+test('temporary transfer is removed only after all recipients and preserves newer legacy edits', async () => {
+  const db = new PGlite();
+  const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const id = '11111111-1111-4111-8111-111111111111';
+  try {
+    await db.exec(`create role anon; create role authenticated; create schema auth;
+      create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user', true), '')::uuid $$;
+      grant usage on schema auth to authenticated;
+      create table auth.users (id uuid primary key); insert into auth.users values ('${a}'), ('${b}');`);
+    for (const script of ['schema.sql', 'incremental_sync.sql', 'device_transfers.sql']) await db.exec(await readFile(new URL(`../../supabase/${script}`, import.meta.url), 'utf8'));
+    await db.exec('set role authenticated');
+    await db.query("select set_config('test.user', $1, false)", [a]);
+    await db.exec(`insert into public.cube_solves (user_id, solve_id, solve) values ('${a}', 'old', '{"id":"old","time":10}'), ('${a}', 'changed', '{"id":"changed","time":12}');`);
+    const revisions = (await db.query('select solve_id, sync_revision::text from public.cube_solves')).rows;
+    const payload = JSON.stringify({ solves: [{ id: 'old', time: 10 }, { id: 'changed', time: 12 }], deleted: [], legacy: revisions.map(row => ({ id: row.solve_id, revision: row.sync_revision })) });
+    await db.query(`insert into public.cube_transfer_devices (user_id, device_id, name) values ($1,'sender','sender'),($1,'phone','phone'),($1,'pc','pc')`, [a]);
+    const invalid = '22222222-2222-4222-8222-222222222222';
+    await db.query(`insert into public.cube_transfers (user_id,id,sender_device,part_count,status) values ($1,$2,'sender',1,'ready')`, [a, invalid]);
+    await db.query(`insert into public.cube_transfer_recipients (user_id,transfer_id,device_id) values ($1,$2,'phone')`, [a, invalid]);
+    await db.query('insert into public.cube_transfer_parts (user_id,transfer_id,part_index,payload) values ($1,$2,0,$3::jsonb)', [a, invalid, JSON.stringify({ solves: [], deleted: [], legacy: [{ id: 'old', revision: '1' }] })]);
+    await assert.rejects(db.query('select public.cube_acknowledge_transfer($1,$2)', [invalid, 'phone']), /does not cover/);
+    assert.equal((await db.query('select count(*)::int as n from public.cube_solves')).rows[0].n, 2);
+    await db.query('delete from public.cube_transfers where id = $1', [invalid]);
+    await db.query(`insert into public.cube_transfers (user_id,id,sender_device,part_count,status) values ($1,$2,'sender',1,'ready')`, [a, id]);
+    await db.query(`insert into public.cube_transfer_recipients (user_id,transfer_id,device_id) values ($1,$2,'phone'),($1,$2,'pc')`, [a, id]);
+    await db.query('insert into public.cube_transfer_parts (user_id,transfer_id,part_index,payload) values ($1,$2,0,$3::jsonb)', [a, id, payload]);
+    await db.exec(`update public.cube_solves set solve = '{"id":"changed","time":13}' where solve_id = 'changed'`);
+    assert.equal((await db.query('select public.cube_acknowledge_transfer($1,$2) as done', [id, 'phone'])).rows[0].done, false);
+    assert.equal((await db.query('select count(*)::int as n from public.cube_solves')).rows[0].n, 2);
+    await db.query("select set_config('test.user', $1, false)", [b]);
+    assert.equal((await db.query('select public.cube_acknowledge_transfer($1,$2) as done', [id, 'pc'])).rows[0].done, false);
+    assert.equal((await db.query('select count(*)::int as n from public.cube_transfers')).rows[0].n, 0);
+    await db.query("select set_config('test.user', $1, false)", [a]);
+    assert.equal((await db.query('select public.cube_acknowledge_transfer($1,$2) as done', [id, 'pc'])).rows[0].done, true);
+    assert.deepEqual((await db.query('select solve_id from public.cube_solves')).rows.map(row => row.solve_id), ['changed']);
+    assert.equal((await db.query('select count(*)::int as n from public.cube_transfers')).rows[0].n, 0);
+    assert.equal((await db.query('select count(*)::int as n from public.cube_transfer_parts')).rows[0].n, 0);
+    await db.exec('reset role');
+    assert.equal((await db.query('select count(*)::int as n from public.cube_sync_deletions')).rows[0].n, 0);
+    await db.exec(`delete from public.cube_solves where user_id = '${a}' and solve_id = 'changed'`);
+    assert.equal((await db.query('select count(*)::int as n from public.cube_sync_deletions')).rows[0].n, 1);
+    await db.exec(`delete from auth.users where id = '${a}'`);
+    assert.equal((await db.query('select count(*)::int as n from public.cube_sync_deletions')).rows[0].n, 0);
+  } finally { await db.close(); }
+});

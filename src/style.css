@@ -118,6 +118,10 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .solve-list-window .solve-button.is-dnf strong { color: #ef5c70; }
 .solve-row-chevron { color: var(--subtle); font-size: 1.4rem; line-height: 1; }
 .solve-list-window .solve-pagination { flex: none; margin: .8rem 0 0; }
+.transfer-devices { display: grid; gap: .55rem; margin: 1rem 0; padding: .8rem; border: 1px solid var(--border); border-radius: .65rem; }
+.transfer-devices legend { padding: 0 .25rem; font-weight: 700; }
+.transfer-devices label { display: flex; align-items: center; gap: .5rem; min-height: 2rem; }
+.transfer-devices p { margin: .3rem 0; color: var(--subtle); }
 @media (max-width: 430px) {
   .solve-list-window .solve-list-controls { gap: .5rem; padding: .65rem; }
   .solve-list-window .solve-button { grid-template-columns: minmax(2.3rem, .7fr) minmax(3rem, 1fr) minmax(3rem, 1fr) minmax(2.8rem, 1fr) auto; gap: .2rem; padding: .7rem .45rem; font-size: .75rem; }
