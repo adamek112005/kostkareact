@@ -7,6 +7,9 @@ export const MAX_CUBE_PAIR_GAP_MS = 25;
 
 export function areMovesNearlySimultaneous(first, second) {
   if (!first || !second || first.approximate || second.approximate) return false;
+  const offset = Number.isInteger(first.recordedIndex) && Number.isInteger(second.recordedIndex) ? second.recordedIndex - first.recordedIndex : 1;
+  if (offset === 1 && typeof first.simultaneousWithNext === 'boolean') return first.simultaneousWithNext;
+  if (offset === 2 && typeof first.simultaneousWithSecondNext === 'boolean') return first.simultaneousWithSecondNext;
   const hasTimes = Number.isFinite(first.t) && Number.isFinite(second.t);
   const gap = hasTimes ? second.t - first.t : null;
   if (hasTimes && gap < 0) return false;

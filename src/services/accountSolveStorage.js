@@ -1,8 +1,10 @@
-import { accountStateNeedsCompaction, decodeAccountState, encodeAccountState } from './solveCodec.js';
+import { decodeAccountState, encodeAccountState } from './solveCodec.js';
+import { readSolveRecords, writeSolveRecords } from './solveRecords.js';
 
 const TOMBSTONE = '__cube_deleted';
 const ORDER = '__cube_order';
 const CLOCK = '__cube_clock';
+const RECORD_KEYS = '__cubert_solve_keys_v2';
 const token = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
 const keyOf = solve => String(solve.id);
 const visible = solve => solve && !solve[TOMBSTONE];
@@ -64,11 +66,15 @@ function prepareGuestImports(guest, existing, deletedIds) {
 // A separate bucket for each account prevents cross-account data disclosure.
 export function createAccountSolveStorage(userId, { indexedDB = globalThis.indexedDB, name = 'cube_account_history_v1' } = {}) {
   if (!userId) throw new Error('An account is required.');
-  let opening, compactionChecked = false;
+  let opening;
   const open = () => opening ||= new Promise((resolve, reject) => {
     if (!indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
-    const request = indexedDB.open(name, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('accounts');
+    const request = indexedDB.open(name, 2);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('accounts')) db.createObjectStore('accounts');
+      if (!db.objectStoreNames.contains('solve_records')) db.createObjectStore('solve_records');
+    };
     request.onsuccess = () => { const db = request.result; db.onversionchange = () => { db.close(); opening = null; }; resolve(db); };
     request.onerror = () => reject(request.error || new Error('Could not open account history.'));
     request.onblocked = () => reject(new Error('Account history is blocked by another tab.'));
@@ -76,18 +82,32 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
   async function transaction(fn) {
     const db = await open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('accounts', 'readwrite');
+      const tx = db.transaction(['accounts', 'solve_records'], 'readwrite');
       const store = tx.objectStore('accounts');
+      const records = tx.objectStore('solve_records');
       const request = store.get(userId);
       let output, failure;
+      const fail = error => { if (!failure) { failure = error; try { tx.abort(); } catch { /* Already aborted. */ } } };
       request.onsuccess = () => {
-        try {
-          const result = fn(decodeAccountState(request.result));
-          if (!result || !result.state) throw new Error('Invalid account history update.');
-          output = result.value;
-          store.put(encodeAccountState(result.state), userId);
-        } catch (error) { failure = error; tx.abort(); }
+        const raw = request.result;
+        const apply = entries => {
+          try {
+            const state = raw && Object.hasOwn(raw, RECORD_KEYS) ? decodeAccountState({ ...raw, solves: entries.map(entry => entry.solve) }) : decodeAccountState(raw);
+            if (state && Object.hasOwn(state, RECORD_KEYS)) delete state[RECORD_KEYS];
+            const result = fn(state);
+            if (!result || !result.state || !Array.isArray(result.state.solves)) throw new Error('Invalid account history update.');
+            output = result.value;
+            const keys = writeSolveRecords(records, String(userId), entries, result.state.solves);
+            const encoded = encodeAccountState(result.state, { includeSolves: false });
+            delete encoded.solves;
+            encoded[RECORD_KEYS] = keys;
+            store.put(encoded, userId);
+          } catch (error) { fail(error); }
+        };
+        if (raw && Object.hasOwn(raw, RECORD_KEYS)) readSolveRecords(records, String(userId), raw[RECORD_KEYS], apply, fail);
+        else apply([]);
       };
+      request.onerror = () => fail(request.error);
       tx.oncomplete = () => resolve(output);
       tx.onabort = () => reject(failure || tx.error || new Error('Could not save account history.'));
       tx.onerror = () => {};
@@ -97,22 +117,23 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
   return {
     async existing() {
       const db = await open();
-      const raw = await new Promise((resolve, reject) => {
-        const tx = db.transaction('accounts', 'readonly'); const request = tx.objectStore('accounts').get(userId);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+      const result = await new Promise((resolve, reject) => {
+        const tx = db.transaction(['accounts', 'solve_records'], 'readonly'); const request = tx.objectStore('accounts').get(userId);
+        let output, failure;
+        const fail = error => { failure = error; try { tx.abort(); } catch { /* Already aborted. */ } };
+        request.onsuccess = () => {
+          const raw = request.result;
+          if (!raw?.initialized) { output = { solves: null }; return; }
+          if (!Object.hasOwn(raw, RECORD_KEYS)) { output = { legacy: true }; return; }
+          readSolveRecords(tx.objectStore('solve_records'), String(userId), raw[RECORD_KEYS], entries => { output = { solves: entries.map(entry => entry.solve) }; }, fail);
+        };
+        request.onerror = () => fail(request.error);
+        tx.oncomplete = () => resolve(output);
+        tx.onabort = () => reject(failure || tx.error || new Error('Could not read account history.'));
+        tx.onerror = () => {};
       });
-      if (!raw?.initialized) return null;
-      const state = decodeAccountState(raw);
-      if (!compactionChecked && accountStateNeedsCompaction(raw, state)) {
-        try {
-          const solves = await transaction(current => { const latest = requireState(current); return { state: latest, value: latest.solves }; });
-          compactionChecked = true;
-          return solves;
-        } catch (error) { compactionChecked = false; throw error; }
-      }
-      compactionChecked = true;
-      return state.solves;
+      if (result.legacy) return transaction(current => { const latest = requireState(current); return { state: latest, value: latest.solves }; });
+      return result.solves;
     },
     initialize(remote, guest, syncCursor = null) {
       return transaction(state => {

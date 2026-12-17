@@ -1,3 +1,5 @@
+import { NEW_SOLVE_MOVE_FORMAT } from '../domain/newSolveMoves.js';
+
 // Only known, plain move objects are packed. Other historical or future
 // representations are preserved verbatim so no metadata is discarded.
 const FIELDS = ['m', 't', 'localTimestamp', 'cubeTimestamp', 'approximate'];
@@ -5,7 +7,7 @@ const MARKER = '__cubert_compact_moves_v1';
 const DELTA_MARKER = '__cubert_compact_moves_v2';
 const PENDING_REF = '__cubert_pending_solve_ref_v1';
 
-function equalPlainData(a, b, seen = new WeakMap()) {
+export function equalPlainData(a, b, seen = new WeakMap()) {
   if (Object.is(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
   if (Array.isArray(a) && a.length !== b.length) return false;
@@ -17,6 +19,16 @@ function equalPlainData(a, b, seen = new WeakMap()) {
 }
 
 export function encodeSolve(solve) {
+  if (solve?.moveFormat === NEW_SOLVE_MOVE_FORMAT && Array.isArray(solve.moves) && solve.moves.every(move => move && !Array.isArray(move) && typeof move === 'object' && typeof move.m === 'string' && Number.isFinite(move.t) && move.t >= 0 && Object.keys(move).every(key => ['m', 't', 'approximate', 'simultaneousWithNext', 'simultaneousWithSecondNext'].includes(key)) && (move.approximate === undefined || move.approximate === true) && (move.simultaneousWithNext === undefined || typeof move.simultaneousWithNext === 'boolean') && (move.simultaneousWithSecondNext === undefined || typeof move.simultaneousWithSecondNext === 'boolean'))) {
+    const moves = solve.moves.map(move => {
+      const row = [move.m, move.t];
+      if (move.approximate || typeof move.simultaneousWithNext === 'boolean' || typeof move.simultaneousWithSecondNext === 'boolean') row.push(Boolean(move.approximate));
+      if (typeof move.simultaneousWithNext === 'boolean' || typeof move.simultaneousWithSecondNext === 'boolean') row.push(move.simultaneousWithNext ?? null);
+      if (typeof move.simultaneousWithSecondNext === 'boolean') row.push(move.simultaneousWithSecondNext);
+      return row;
+    });
+    return { ...solve, moves };
+  }
   if (!solve || typeof solve !== 'object' || !Array.isArray(solve.moves) || solve.moves.length < 2) return solve;
   const rows = [];
   for (const move of solve.moves) {
@@ -65,6 +77,13 @@ export function encodeSolve(solve) {
 
 export function decodeSolve(solve) {
   const packed = solve?.moves;
+  if (solve?.moveFormat === NEW_SOLVE_MOVE_FORMAT && Array.isArray(packed) && packed.some(Array.isArray)) {
+    const moves = packed.map(row => {
+      if (!Array.isArray(row) || row.length < 2 || row.length > 5 || typeof row[0] !== 'string' || !Number.isFinite(row[1]) || row[1] < 0 || (row.length >= 3 && typeof row[2] !== 'boolean') || (row.length >= 4 && row[3] !== null && typeof row[3] !== 'boolean') || (row.length === 5 && typeof row[4] !== 'boolean')) throw new Error('Invalid timed move data.');
+      return { m: row[0], t: row[1], ...(row[2] ? { approximate: true } : {}), ...(typeof row[3] === 'boolean' ? { simultaneousWithNext: row[3] } : {}), ...(row.length === 5 ? { simultaneousWithSecondNext: row[4] } : {}) };
+    });
+    return { ...solve, moves };
+  }
   if (!packed || typeof packed !== 'object' || Array.isArray(packed) || (!Object.hasOwn(packed, MARKER) && !Object.hasOwn(packed, DELTA_MARKER))) return solve;
   const delta = Object.hasOwn(packed, DELTA_MARKER) ? packed[DELTA_MARKER] : null;
   if (delta && (!Number.isInteger(delta.mask) || delta.mask < 0 || delta.mask > 14 || (delta.mask & ~14) !== 0)) throw new Error('Invalid compressed move data.');
@@ -93,7 +112,7 @@ export function decodeSolve(solve) {
 export const encodeSolves = solves => solves.map(encodeSolve);
 export const decodeSolves = solves => solves.map(decodeSolve);
 
-export function encodeAccountState(state) {
+export function encodeAccountState(state, { includeSolves = true } = {}) {
   if (!state || typeof state !== 'object') return state;
   const byId = new Map((state.solves || []).map(solve => [String(solve.id), solve]));
   const pending = state.pending && Object.fromEntries(Object.entries(state.pending).map(([id, entry]) => {
@@ -105,7 +124,7 @@ export function encodeAccountState(state) {
     }
     return [id, { ...entry, solve: encodeSolve(entry.solve) }];
   }));
-  return { ...state, ...(Array.isArray(state.solves) ? { solves: encodeSolves(state.solves) } : {}), ...(pending ? { pending } : {}) };
+  return { ...state, ...(includeSolves && Array.isArray(state.solves) ? { solves: encodeSolves(state.solves) } : {}), ...(pending ? { pending } : {}) };
 }
 
 export function decodeAccountState(state) {

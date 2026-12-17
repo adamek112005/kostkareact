@@ -1,7 +1,7 @@
 import { effectiveTime } from './statistics.js';
 import { parseBackup } from './backup.js';
 
-function parseRows(text) {
+export function parseRows(text, delimiter = ',') {
   const rows = [];
   let row = [], field = '', quoted = false;
   text = text.replace(/^\uFEFF/, '');
@@ -12,7 +12,7 @@ function parseRows(text) {
       else if (ch === '"') quoted = false;
       else field += ch;
     } else if (ch === '"' && field === '') quoted = true;
-    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === delimiter) { row.push(field); field = ''; }
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
       row.push(field); field = '';

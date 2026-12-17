@@ -114,6 +114,7 @@ export function useSolves(auth) {
   const add = useCallback(solve => mutate(existing => ({ solves: [solve, ...existing] })), [mutate]);
   const update = useCallback((id, change) => mutate(existing => ({ solves: existing.map(solve => solve.id === id ? { ...solve, ...change } : solve) })), [mutate]);
   const remove = useCallback(id => mutate(existing => ({ solves: existing.filter(solve => solve.id !== id) })), [mutate]);
+  const removeAll = useCallback(() => mutate(() => ({ solves: [] })), [mutate]);
 
   const sendTransfer = useCallback(async recipients => {
     const context = current.current;
@@ -188,5 +189,5 @@ export function useSolves(auth) {
     return () => { context.active = false; clearInterval(interval); window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); channel.current?.close(); channel.current = null; };
   }, [auth.loading, auth.user?.id, auth.localOnly, prepare, startSync]);
 
-  return { ...snapshot, reload, append, importBackup, add, update, remove, devices, outgoingTransfers, transferMessage, transferWarnings, sendTransfer, cancelTransfer, clearTransferWarnings };
+  return { ...snapshot, reload, append, importBackup, add, update, remove, removeAll, devices, outgoingTransfers, transferMessage, transferWarnings, sendTransfer, cancelTransfer, clearTransferWarnings };
 }

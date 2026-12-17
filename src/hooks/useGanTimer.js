@@ -11,6 +11,7 @@ import { normalizeCubeEventMove } from '../domain/cubeEventMove.js';
 import { scheduleFaceletsRefresh } from '../domain/faceletsRefresh.js';
 import { isValidCubeSnapshot } from '../domain/cubeSnapshot.js';
 import { SCRAMBLE_WAIT_MS, POST_SOLVE_PENALTY_MS, POST_SOLVE_PACKET_GRACE_MS, cubeScrambleProgress } from '../domain/cubeTiming.js';
+import { NEW_SOLVE_MOVE_FORMAT, prepareNewSolveMoves } from '../domain/newSolveMoves.js';
 
 export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleFn = generateScramble) {
   const [view, setView] = useState({ status: 'disconnected', battery: null, facelets: SOLVED_FACELETS, phase: 'idle', elapsed: 0, scramble: '', message: '' });
@@ -91,12 +92,12 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     const hostMs = Math.max(0, Math.round(now - s.start));
     const calibrated = !s.manual && !dnf ? calibrateSolveMoves(s.moves, hostMs) : { moves: s.moves.map(move => ({ ...move })), duration: null, method: 'host' };
     const ms = calibrated.duration ?? hostMs;
-    const moves = calibrated.moves;
+    const moves = prepareNewSolveMoves(calibrated.moves);
     const count = computeMoveCount(moves);
     // Independent devices can finish in the same millisecond; unique IDs
     // prevent one result overwriting another during synchronization.
     const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const solve = { id, time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf };
+    const solve = { id, time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf, moveFormat: NEW_SOLVE_MOVE_FORMAT };
     let resolveSave, rejectSave;
     const savePromise = new Promise((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });
     // A caller may never open the temporary result; avoid an unhandled rejection.

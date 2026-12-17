@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { decodeAccountState, decodeSolve, encodeAccountState, encodeSolve } from './solveCodec.js';
 import { buildReconstruction } from '../domain/reconstruction.js';
 import { reconstructionSource } from '../domain/reconstructionEdits.js';
+import { NEW_SOLVE_MOVE_FORMAT, prepareNewSolveMoves } from '../domain/newSolveMoves.js';
+import { areMovesNearlySimultaneous } from '../domain/sliceInference.js';
+import { groupStageMoves } from '../domain/reconstruction.js';
 
 const moves = Array.from({ length: 70 }, (_, index) => ({
   m: index % 2 ? "R'" : 'U', t: index * 157.25,
@@ -68,4 +71,32 @@ test('packing an old solve preserves reconstruction, recorded clocks and edit so
   assert.deepEqual(restored, solve);
   assert.equal(reconstructionSource(restored), reconstructionSource(solve));
   assert.deepEqual(buildReconstruction(restored), buildReconstruction(solve));
+});
+
+test('new results store timed pairs and retain approximate and slice-detection information', () => {
+  const raw = [{ m: 'R', t: 0, localTimestamp: 10, cubeTimestamp: 100 }, { m: "L'", t: 20, localTimestamp: 11, cubeTimestamp: 120 }, { m: 'U', t: 200, localTimestamp: 210, cubeTimestamp: 300, approximate: true }];
+  const solve = { id: 'new', time: 0.2, scramble: "U'", moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: prepareNewSolveMoves(raw), cases: { o: [22, 200, 3] } };
+  const packed = encodeSolve(solve);
+  assert.deepEqual(packed.moves, [['R', 0, false, true], ["L'", 20], ['U', 200, true]]);
+  const restored = decodeSolve(structuredClone(packed));
+  assert.deepEqual(restored, solve);
+  assert.equal(areMovesNearlySimultaneous(restored.moves[0], restored.moves[1]), areMovesNearlySimultaneous(raw[0], raw[1]));
+  assert.ok(!JSON.stringify(packed).includes('localTimestamp'));
+  assert.ok(!JSON.stringify(packed).includes('cubeTimestamp'));
+});
+
+test('two clocks can veto a misleading short t gap after the clocks are removed', () => {
+  const raw = [{ m: 'R', t: 0, localTimestamp: 10, cubeTimestamp: 100 }, { m: "L'", t: 1, localTimestamp: 200, cubeTimestamp: 200 }];
+  const moves = prepareNewSolveMoves(raw);
+  assert.equal(moves[0].simultaneousWithNext, false);
+  assert.equal(areMovesNearlySimultaneous(moves[0], moves[1]), false);
+});
+
+test('double slice inference retains the original clock decision across grouped moves', () => {
+  const raw = [{ m: 'R', t: 0, localTimestamp: 10, cubeTimestamp: 100 }, { m: 'R', t: 1, localTimestamp: 10, cubeTimestamp: 101 }, { m: "L'", t: 15, localTimestamp: 11, cubeTimestamp: 115 }, { m: "L'", t: 16, localTimestamp: 11, cubeTimestamp: 116 }];
+  const before = groupStageMoves(raw, 0, raw.length, { inferSlices: true });
+  const solve = { moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: prepareNewSolveMoves(raw) };
+  const restored = decodeSolve(encodeSolve(solve)).moves.map((move, recordedIndex) => ({ ...move, recordedIndex }));
+  const after = groupStageMoves(restored, 0, restored.length, { inferSlices: true });
+  assert.deepEqual(after.map(step => [step.label, step.start, step.end]), before.map(step => [step.label, step.start, step.end]));
 });

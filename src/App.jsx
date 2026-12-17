@@ -4,7 +4,8 @@ import { useLocalIdentity } from './hooks/useLocalIdentity.js';
 import { formatSolveTime } from './domain/statistics.js';
 import { getSummarySelections, withPendingSolve } from './domain/summarySelections.js';
 import { getSolveStages } from './domain/solveStages.js';
-import { exportSolves, importSolves } from './domain/csv.js';
+import { importSolves } from './domain/csv.js';
+import { parseCsTimer, parseCsTimerCsv, parseTwistyTimer } from './domain/foreignSolves.js';
 import { exportBackup, parseBackup, planBackupImport } from './domain/backup.js';
 import { useGanTimer } from './hooks/useGanTimer.js';
 import Cube2D from './components/Cube2D.jsx';
@@ -48,7 +49,7 @@ export default function App() {
 }
 
 export function AppView({ timer, solvesState, auth }) {
-  const { solves, error, reload, append, importBackup, update, remove } = solvesState;
+  const { solves, error, reload, importBackup, update, remove, removeAll } = solvesState;
   const personalization = usePersonalization(auth);
   const profile = personalization.profile;
   const [cubeView, setCubeView] = useState(() => {
@@ -63,7 +64,11 @@ export function AppView({ timer, solvesState, auth }) {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const [backupPreview, setBackupPreview] = useState(null);
+  const [importInfo, setImportInfo] = useState(null);
   const [skipBackupDuplicates, setSkipBackupDuplicates] = useState(true);
+  const [showDeleteAll, setShowDeleteAll] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [deleteAllError, setDeleteAllError] = useState('');
   const [showCubePicker, setShowCubePicker] = useState(false);
   const closeCubePicker = useCallback(() => setShowCubePicker(false), []);
   const [showDisconnect, setShowDisconnect] = useState(false);
@@ -107,7 +112,7 @@ export function AppView({ timer, solvesState, auth }) {
   const inactivity = useCubeInactivity(timer.status === 'connected', timer.subscribeMoves, () => disconnectInactiveCube());
   const latestSolve = timer.pendingSolve || timer.lastSolve;
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
-  const { holding, ready } = useManualTimerInput(timer, solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
+  const { holding, ready } = useManualTimerInput(timer, solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
 
   function openMenuSection(section) {
     setShowMainMenu(false);
@@ -136,32 +141,29 @@ export function AppView({ timer, solvesState, auth }) {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      const imported = importSolves(await file.text(), solves.map(s => s.id));
-      await append(imported);
-      setMessage(`Imported ${imported.length} solves.`);
+      const text = await file.text();
+      const trimmed = text.replace(/^\uFEFF/, '').trimStart();
+      let result;
+      if (trimmed.startsWith('{') || /\.json$/i.test(file.name)) {
+        let parsed;
+        try { parsed = JSON.parse(trimmed); } catch { throw new Error('The JSON file is not valid.'); }
+        result = parseCsTimer(parsed) || { solves: parseBackup(trimmed), source: 'Cubert', skipped: 0 };
+      } else {
+        result = parseTwistyTimer(text) || parseCsTimerCsv(text) || { solves: importSolves(text), source: 'Cubert CSV', skipped: 0 };
+      }
+      setImportInfo({ source: result.source, skipped: result.skipped });
+      setBackupPreview(result.solves);
+      setSkipBackupDuplicates(true);
     } catch (err) {
       setMessage(err.message || 'Could not import the file.');
     } finally { event.target.value = ''; }
   }
 
-  async function handleExport() {
-    try {
-      const saved = await saveTextFile(exportSolves(solves), { fileName: `cube_solves_${new Date().toISOString().slice(0, 10)}.csv`, mimeType: 'text/csv' });
-      if (saved) setMessage('CSV export ready.');
-    } catch { setMessage('Could not export CSV. Please try again.'); }
-  }
-  async function handleBackupFile(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try { setBackupPreview(parseBackup(await file.text())); setSkipBackupDuplicates(true); }
-    catch (err) { setMessage(err.message || 'Could not read the backup.'); }
-    finally { event.target.value = ''; }
-  }
   async function handleBackupExport() {
     try {
-      const saved = await saveTextFile(exportBackup(solves), { fileName: `cube_backup_${new Date().toISOString().slice(0, 10)}.json`, mimeType: 'application/json' });
-      if (saved) setMessage('Backup export ready.');
-    } catch { setMessage('Could not export the backup. Please try again.'); }
+      const saved = await saveTextFile(exportBackup(solves), { fileName: `cubert_solves_${new Date().toISOString().slice(0, 10)}.json`, mimeType: 'application/json' });
+      if (saved) setMessage('Solves export ready.');
+    } catch { setMessage('Could not export solves. Please try again.'); }
   }
   async function confirmBackupImport() {
     try {
@@ -169,6 +171,19 @@ export function AppView({ timer, solvesState, auth }) {
       setBackupPreview(null);
       setMessage(`Imported ${result.imported.length} solves. ${result.duplicates} possible duplicates detected${skipBackupDuplicates ? ' and skipped' : ''}.`);
     } catch (err) { setMessage(err.message || 'Could not save the backup. Nothing was imported.'); setBackupPreview(null); }
+  }
+  async function confirmDeleteAll() {
+    if (deletingAll || ['running', 'settling', 'saving'].includes(timer.phase)) return;
+    setDeletingAll(true);
+    setDeleteAllError('');
+    try {
+      await removeAll();
+      setSelectedId(null);
+      setSummaryKind(null);
+      setShowDeleteAll(false);
+      setMessage('All solves were deleted.');
+    } catch { setDeleteAllError('Could not delete the solves. Please try again.'); }
+    finally { setDeletingAll(false); }
   }
   useEffect(() => { try { localStorage.setItem('gan_cube_texture', cubeTexture); } catch { /* Keep the choice for this session. */ } }, [cubeTexture]);
   useEffect(() => { try { localStorage.setItem('cube_simulation_view', cubeView); } catch { /* Keep the choice for this session. */ } }, [cubeView]);
@@ -255,7 +270,7 @@ export function AppView({ timer, solvesState, auth }) {
           {message && <Notice key={message}>{message}</Notice>}
           {showAlgorithms ? <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} /></Suspense> : <>
             <Suspense fallback={<p>Loading statistics…</p>}><Statistics solves={solves} onOpenSet={name => { history.pushState({ screen: 'statistics', algorithms: { set: name } }, ''); setAlgorithmInitialSet(name); setShowAlgorithms(true); }} /></Suspense>
-            <div className="csv-actions"><label className="file-button">Import CSV<input type="file" accept=".csv,text/csv" onChange={handleImport} /></label><button onClick={handleExport} disabled={!solves.length}>Export CSV</button><label className="file-button">Import backup<input type="file" accept=".json,application/json" onChange={handleBackupFile} /></label><button onClick={handleBackupExport} disabled={!solves.length}>Export backup</button></div>
+            <div className="csv-actions"><label className="file-button">Import solves<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" onChange={handleImport} /></label><button onClick={handleBackupExport} disabled={!solves.length}>Export solves</button><button className="disconnect-confirm" disabled={!solves.length || solvesState.loading || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={() => { setDeleteAllError(''); setShowDeleteAll(true); }}>Delete all solves</button></div>
           </>}
         </div>
       </div>}
@@ -264,7 +279,8 @@ export function AppView({ timer, solvesState, auth }) {
       {showPersonalization && <Modal title="Personalization" onClose={closePersonalization} className="settings-modal"><Personalization model={personalization} onClose={closePersonalization} /></Modal>}
       {showAccount && <Modal title="Account & sync" onClose={() => setShowAccount(false)}><AccountPanel auth={auth} syncStatus={solvesState.syncStatus} onSync={reload} onGuest={() => setShowAccount(false)} devices={solvesState.devices} outgoingTransfers={solvesState.outgoingTransfers} transferMessage={solvesState.transferMessage} transferWarnings={solvesState.transferWarnings} onSend={solvesState.sendTransfer} onCancelTransfer={solvesState.cancelTransfer} onClearWarnings={solvesState.clearTransferWarnings} /></Modal>}
       {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}
-      {backupPreview && <Modal title="Import backup" onClose={() => setBackupPreview(null)}><p>Results in backup: <strong>{backupPreview.length}</strong></p><p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p><p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p><label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label><div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div></Modal>}
+      {backupPreview && <Modal title="Import solves" onClose={() => setBackupPreview(null)}><p>Source: <strong>{importInfo?.source}</strong></p><p>Results in file: <strong>{backupPreview.length}</strong></p>{importInfo?.skipped > 0 && <p>Skipped unsupported puzzle results: <strong>{importInfo.skipped}</strong></p>}<p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p><p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p><label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label><div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div></Modal>}
+      {showDeleteAll && <Modal title="Delete all solves?" className="disconnect-window" onClose={() => { if (!deletingAll) setShowDeleteAll(false); }}><p>Permanently delete all {solves.length} solves in this history? This cannot be undone.</p><p>Export solves first if you want to keep a copy.</p>{deleteAllError && <p role="alert" className="error">{deleteAllError}</p>}<div className="disconnect-actions"><button disabled={deletingAll} onClick={() => setShowDeleteAll(false)}>Cancel</button><button className="disconnect-confirm" disabled={deletingAll || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={confirmDeleteAll}>{deletingAll ? 'Deleting…' : 'Delete all solves'}</button></div></Modal>}
       {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} onDisconnect={() => disconnectInactiveCube('user')} running={running} />}
     </main>

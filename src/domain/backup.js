@@ -1,22 +1,26 @@
+import { decodeSolve, encodeSolve } from '../services/solveCodec.js';
+import { NEW_SOLVE_MOVE_FORMAT } from './newSolveMoves.js';
+
 const FORMAT = 'smart-cube-timer-backup';
 const VERSION = 1;
 
 export function exportBackup(solves) {
-  return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), solves }, null, 2);
+  return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), solves: solves.map(solve => solve.moveFormat === NEW_SOLVE_MOVE_FORMAT ? encodeSolve(solve) : solve) }, null, 2);
 }
 
 export function parseBackup(text) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('The JSON file is not valid.'); }
   if (!data || data.format !== FORMAT || data.version !== VERSION || !Array.isArray(data.solves)) throw new Error('Unsupported backup format or version.');
-  for (const solve of data.solves) {
+  const solves = data.solves.map(decodeSolve);
+  for (const solve of solves) {
     const nonnegative = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value)) && Number(value) >= 0;
     if (!solve || typeof solve !== 'object' || Array.isArray(solve) || !nonnegative(solve.time) || (solve.moves != null && typeof solve.moves !== 'string' && !Array.isArray(solve.moves))) throw new Error('The backup contains an invalid solve. Nothing was imported.');
     if ((solve.ms != null && !nonnegative(solve.ms)) || (solve.scramble != null && typeof solve.scramble !== 'string') || ['dnf', 'plus2', 'manual'].some(key => solve[key] != null && ![true, false, 0, 1].includes(solve[key])) || ['count', 'tps'].some(key => solve[key] != null && !nonnegative(solve[key]))) throw new Error('The backup contains invalid solve details. Nothing was imported.');
     if (solve.cases != null && (typeof solve.cases !== 'object' || Array.isArray(solve.cases) || ['o', 'p', 'f'].some(key => solve.cases[key] != null && !Array.isArray(solve.cases[key])))) throw new Error('The backup contains invalid case data. Nothing was imported.');
     if (Array.isArray(solve.moves) && solve.moves.some(move => typeof move !== 'string' && (!move || typeof move !== 'object' || typeof move.m !== 'string' || (move.t != null && (!Number.isFinite(move.t) || move.t < 0))))) throw new Error('The backup contains invalid move data. Nothing was imported.');
   }
-  return data.solves;
+  return solves;
 }
 
 // IDs and derived statistics are excluded: only solve data identifies a possible duplicate.

@@ -3,6 +3,7 @@ import { combineLastLayerSteps } from './stepStats.js';
 import { normalizeFaceMove } from './faceMove.js';
 import { orientReconstruction } from './reconstructionOrientation.js';
 import { inferSlicePair } from './sliceInference.js';
+import { NEW_SOLVE_MOVE_FORMAT } from './newSolveMoves.js';
 
 const tokenPattern = /^((?:[URFDLB]w|[URFDLBurfdlbMESmes])(?:[1234]'?|')?)(?:@(\d+(?:\.\d+)?))?$/;
 function parseToken(item) {
@@ -15,6 +16,8 @@ function parseToken(item) {
   const turnBase = repeated ? normalizeFaceMove(repeated[1] + (repeated[3] || '')) : null;
   const move = repeated?.[2] === '4' ? `${turnBase[0]}4` : normalizeFaceMove(match[1]);
   return { m: move, t: time, approximate: Boolean(item?.approximate),
+    ...(typeof item?.simultaneousWithNext === 'boolean' ? { simultaneousWithNext: item.simultaneousWithNext } : {}),
+    ...(typeof item?.simultaneousWithSecondNext === 'boolean' ? { simultaneousWithSecondNext: item.simultaneousWithSecondNext } : {}),
     ...(repeated ? { turnBase, turnCount: Number(repeated[2]) } : {}),
     ...(Number.isFinite(item?.localTimestamp) ? { localTimestamp: item.localTimestamp } : {}),
     ...(Number.isFinite(item?.cubeTimestamp) ? { cubeTimestamp: item.cubeTimestamp } : {}) };
@@ -32,6 +35,7 @@ export function buildReconstruction(solve) {
   for (const raw of rawMoves) {
     const move = parseToken(raw);
     if (!move) { invalid = true; break; }
+    if (solve.moveFormat === NEW_SOLVE_MOVE_FORMAT) move.recordedIndex = moves.length;
     moves.push(move);
     initial = applyFaceletMove(initial, move.m);
     states.push(initial);

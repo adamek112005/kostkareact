@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportBackup, parseBackup, planBackupImport } from './backup.js';
+import { NEW_SOLVE_MOVE_FORMAT } from './newSolveMoves.js';
 
 const original = { id: 1, time: 12.34, ms: 12340, scramble: "R U'", moves: [{ m: 'R', t: 0 }, { m: "U'", t: 930 }], dnf: false, plus2: true, cases: { o: [22, 400, 6] } };
 test('backup preserves timed moves and all solve fields', () => {
@@ -18,4 +19,14 @@ test('invalid backup is rejected before import', () => {
   assert.throws(() => parseBackup('{'));
   assert.throws(() => parseBackup(JSON.stringify({ format: 'smart-cube-timer-backup', version: 1, solves: [{time: 3, moves: [{m: 'R', t: -1}]}] })));
   assert.throws(() => parseBackup(JSON.stringify({ format: 'smart-cube-timer-backup', version: 2, solves: [] })));
+});
+
+test('JSON export contains new timed pairs, preserves old records and imports both', () => {
+  const newer = { id: 'new', time: 1, ms: 1000, moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: [{ m: 'R', t: 0 }, { m: 'U', t: 500, approximate: true }], dnf: false, cases: { o: [22, 500, 2] } };
+  const older = { ...original, moves: [{ m: 'R', t: 0, localTimestamp: 10, cubeTimestamp: 100 }] };
+  const exported = exportBackup([newer, older]);
+  const data = JSON.parse(exported);
+  assert.deepEqual(data.solves[0].moves, [['R', 0], ['U', 500, true]]);
+  assert.deepEqual(data.solves[1], older);
+  assert.deepEqual(parseBackup(exported), [newer, older]);
 });
