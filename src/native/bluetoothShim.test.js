@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { installBluetoothLowEnergyShim } from './bluetoothShim.js';
+import { serializeBluetooth } from './serializeBluetooth.js';
+
+test('native chooser accepts manufacturer filters and connects the selected cube', async () => {
+  const oldDocument = globalThis.document;
+  class Element {
+    constructor() { this.style = {}; this.children = []; this.handlers = {}; this.textContent = ''; }
+    setAttribute() {}
+    append(...children) { this.children.push(...children); }
+    addEventListener(type, handler) { this.handlers[type] = handler; }
+    remove() { this.removed = true; }
+  }
+  const body = new Element(); globalThis.document = { body, createElement: () => new Element() };
+  const listeners = {}, calls = [];
+  const plugin = {
+    async initialize() {}, async addListener(name, fn) { listeners[name] = fn; return {}; },
+    async isAvailable() { return { available: true }; }, async isEnabled() { return { enabled: true }; },
+    async requestPermissions() { return { bluetooth: 'granted', location: 'prompt' }; },
+    async stopScan() {}, async startScan() {}, async connect(options) { calls.push(options.deviceId); },
+    async discoverServices() {}, async getServices() { return { services: [{ uuid: '0000180a-0000-1000-8000-00805f9b34fb', characteristics: [{ uuid: '00002a29-0000-1000-8000-00805f9b34fb', properties: {}, descriptors: [] }] }] }; },
+    async readCharacteristic() { return { value: [1, 200] }; }, async disconnect() {},
+  };
+  const root = { navigator: { userAgent: 'Android 14' } };
+  try {
+    installBluetoothLowEnergyShim(plugin, { root, isNativePlatform: true, isPluginAvailable: true });
+    const pending = root.navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'GAN' }, { manufacturerData: [{ companyIdentifier: 0x1234 }] }] });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    listeners.deviceScanned({ device: { deviceId: 'aa:bb:cc:dd:ee:01', name: 'GAN first', manufacturerData: '0000' } });
+    listeners.deviceScanned({ device: { deviceId: 'aa:bb:cc:dd:ee:02', name: 'Other', manufacturerData: '341200' } });
+    const panel = body.children[0].children[0], list = panel.children[2];
+    assert.equal(list.children.length, 2);
+    list.children[1].handlers.click();
+    const device = await pending;
+    assert.equal(device.id, 'aa:bb:cc:dd:ee:02');
+    let advertisement;
+    device.addEventListener('advertisementreceived', event => { advertisement = event.manufacturerData; });
+    await device.watchAdvertisements();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(advertisement.get(0x1234).getUint8(0), 0);
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService('180a');
+    const characteristic = await service.getCharacteristic('2a29');
+    assert.deepEqual([...new Uint8Array((await characteristic.readValue()).buffer)], [1, 200]);
+    assert.deepEqual(calls, ['aa:bb:cc:dd:ee:02']);
+    assert.equal(body.children[0].removed, true);
+  } finally { globalThis.document = oldDocument; }
+});
+
+test('native Bluetooth serializes characteristic operations', async () => {
+  let active = 0, maximum = 0;
+  const plugin = { async writeCharacteristic() { maximum = Math.max(maximum, ++active); await new Promise(resolve => setTimeout(resolve, 5)); active--; }, async disconnect() {} };
+  const wrapped = serializeBluetooth(plugin);
+  await Promise.all([wrapped.writeCharacteristic({ deviceId: 'cube' }), wrapped.writeCharacteristic({ deviceId: 'cube' })]);
+  assert.equal(maximum, 1);
+});
+
+test('a stuck GATT operation rejects subsequent operations and disconnects', async () => {
+  let disconnected = false, writes = 0;
+  const plugin = { writeCharacteristic() { writes++; return new Promise(() => {}); }, async disconnect() { disconnected = true; } };
+  const wrapped = serializeBluetooth(plugin, { timeoutMs: 5 });
+  const first = wrapped.writeCharacteristic({ deviceId: 'cube' });
+  const second = wrapped.writeCharacteristic({ deviceId: 'cube' });
+  const results = await Promise.allSettled([first, second]);
+  assert.deepEqual(results.map(result => result.status), ['rejected', 'rejected']);
+  assert.equal(writes, 1);
+  assert.equal(disconnected, true);
+});

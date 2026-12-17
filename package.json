@@ -10,12 +10,16 @@
     "test:algorithms": "node tests/algorithmCatalog.test.js"
   },
   "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capgo/capacitor-bluetooth-low-energy": "9.0.0",
     "@supabase/supabase-js": "^2.120.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "smartcube-web-bluetooth": "git+https://github.com/poliva/smartcube-web-bluetooth.git#2077416d6c828ec926dee424cf1bbfe4c0f25a47"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.2.0",
     "@electric-sql/pglite": "^0.6.3",
     "fake-indexeddb": "^6.2.9",
     "react-test-renderer": "^19.2.0",
