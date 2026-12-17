@@ -71,6 +71,8 @@ test('out-of-order snapshots wait for moves and old or invalid snapshots cannot 
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 675)); });
     assert.equal(app.saves.length, 1);
     assert.equal(app.saves[0].moves.length, 3);
+    assert.ok(Number.isFinite(Date.parse(app.saves[0].solvedAt)));
+    assert.equal(Object.hasOwn(app.saves[0], 'timingMethod'), false);
     assert.equal(app.timer.facelets, SOLVED_FACELETS);
   } finally { await app.dispose(); }
 });

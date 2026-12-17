@@ -97,14 +97,14 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     // Independent devices can finish in the same millisecond; unique IDs
     // prevent one result overwriting another during synchronization.
     const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const solve = { id, time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf, moveFormat: NEW_SOLVE_MOVE_FORMAT };
+    const solvedAt = new Date(Date.now() - Math.max(0, performance.now() - now)).toISOString();
+    const solve = { id, time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, scramble: s.scramble, moves, dnf, moveFormat: NEW_SOLVE_MOVE_FORMAT, solvedAt };
     let resolveSave, rejectSave;
     const savePromise = new Promise((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });
     // A caller may never open the temporary result; avoid an unhandled rejection.
     void savePromise.catch(() => {});
     s.saveWait = { id, promise: savePromise, reject: rejectSave };
     if (s.manual) solve.manual = true;
-    if (!s.manual) solve.timingMethod = calibrated.method;
     if (!s.manual && (calibrated.method === 'cube-calibrated' ? moves.some(move => move.approximate) : s.timingApproximate)) solve.timingApproximate = true;
     const pendingResult = !s.manual && !dnf ? { endedAt: now, extraMoves: [], plus2: false } : null;
     s.pendingResult = pendingResult;

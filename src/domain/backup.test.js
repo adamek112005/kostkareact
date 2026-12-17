@@ -22,11 +22,22 @@ test('invalid backup is rejected before import', () => {
 });
 
 test('JSON export contains new timed pairs, preserves old records and imports both', () => {
-  const newer = { id: 'new', time: 1, ms: 1000, moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: [{ m: 'R', t: 0 }, { m: 'U', t: 500, approximate: true }], dnf: false, cases: { o: [22, 500, 2] } };
-  const older = { ...original, moves: [{ m: 'R', t: 0, localTimestamp: 10, cubeTimestamp: 100 }] };
+  const newer = { id: 'new', time: 1, ms: 1000, solvedAt: '2026-12-17T15:22:13.123Z', moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: [{ m: 'R', t: 0 }, { m: 'U', t: 500, approximate: true }], dnf: false, cases: { o: [22, 500, 2] } };
+  const older = { ...original, timingMethod: 'cube-calibrated', moves: [{ m: 'R', t: 0, localTimestamp: 10, cubeTimestamp: 100 }] };
   const exported = exportBackup([newer, older]);
   const data = JSON.parse(exported);
   assert.deepEqual(data.solves[0].moves, [['R', 0], ['U', 500, true]]);
   assert.deepEqual(data.solves[1], older);
   assert.deepEqual(parseBackup(exported), [newer, older]);
+});
+
+test('each solve occupies one line without losing old data, exact times or edits', () => {
+  const old = { ...original, note: 'Line one\nLine two', moves: [{ m: 'R', t: 0.125, localTimestamp: 12.25, cubeTimestamp: 204 }], reconstructionEdits: { version: 1, source: 'keep', stages: { cross: 'R U' } } };
+  const newer = { id: 'new', time: 1, ms: 1000, solvedAt: '2026-12-17T15:22:13.123Z', moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: [{ m: 'R', t: 0 }, { m: 'U', t: 500.125, approximate: true }], dnf: false };
+  const exported = exportBackup([old, newer]);
+  const data = JSON.parse(exported);
+  assert.deepEqual(parseBackup(exported), [old, newer]);
+  assert.equal(exported.split('\n').filter(line => /^\s*\{"id":/.test(line)).length, 2);
+  assert.ok(Buffer.byteLength(exported) < Buffer.byteLength(JSON.stringify(data, null, 2)));
+  assert.deepEqual(parseBackup(exportBackup([])), []);
 });

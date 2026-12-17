@@ -5,7 +5,9 @@ const FORMAT = 'smart-cube-timer-backup';
 const VERSION = 1;
 
 export function exportBackup(solves) {
-  return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), solves: solves.map(solve => solve.moveFormat === NEW_SOLVE_MOVE_FORMAT ? encodeSolve(solve) : solve) }, null, 2);
+  const rows = solves.map(solve => JSON.stringify(solve?.moveFormat === NEW_SOLVE_MOVE_FORMAT ? encodeSolve(solve) : solve) ?? 'null');
+  const items = rows.length ? `\n    ${rows.join(',\n    ')}\n  ` : '';
+  return `{\n  "format": ${JSON.stringify(FORMAT)},\n  "version": ${VERSION},\n  "exportedAt": ${JSON.stringify(new Date().toISOString())},\n  "solves": [${items}]\n}`;
 }
 
 export function parseBackup(text) {

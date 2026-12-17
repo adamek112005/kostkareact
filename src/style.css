@@ -73,6 +73,7 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .disconnect-confirm { background: #b91c1c; border-color: #b91c1c; color: #fff; font-weight: 700; }
 .solve-analysis-window { padding: 0; border: 0; background: transparent; }
 .solve-analysis-window > .card { margin: 0; }
+.solve-recorded-date { color: var(--subtle); font-size: .85rem; margin: .5rem 0; }
 .modal-window input[type='color'] { width: 3rem; height: 2rem; padding: 0; border: 1px solid var(--border); border-radius: .25rem; background: var(--surface); }
 .section-heading { display: flex; justify-content: space-between; align-items: center; }
 .solves { list-style: none; padding: 0; margin: 0; }

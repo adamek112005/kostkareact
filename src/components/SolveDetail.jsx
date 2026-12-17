@@ -6,8 +6,11 @@ import Modal from './Modal.jsx';
 const Reconstruction = lazy(() => import('./Reconstruction.jsx'));
 
 export function SolveDetailHeader({ solve, onClose, onReuseScramble }) {
+  const date = typeof solve.solvedAt === 'string' ? new Date(solve.solvedAt) : null;
+  const dateLabel = date && Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null;
   return <>
     <div className="section-heading"><h2>Solve breakdown</h2><button aria-label="Close solve analysis" onClick={onClose}>✕</button></div>
+    {dateLabel && <p className="solve-recorded-date">Solved: <time dateTime={solve.solvedAt}>{dateLabel}</time></p>}
     <div className="solve-scramble"><span>Scramble: <code>{solve.scramble || '—'}</code></span>{solve.scramble && <button className="repeat-scramble-button" onClick={onReuseScramble} title="Repeat this scramble" aria-label="Repeat this scramble">↺</button>}</div>
   </>;
 }
