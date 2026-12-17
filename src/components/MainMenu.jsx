@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { UPDATE_APK_URL } from '../domain/appUpdates.js';
 
 export function SlidersIcon({ className = '' }) {
@@ -5,10 +6,10 @@ export function SlidersIcon({ className = '' }) {
 }
 
 function MenuIcon({ name }) {
-  if (name === 'personalization') return <SlidersIcon className="main-menu-icon" />;
+  if (name === 'personalization') return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 0 1 0-20c5.5 0 10 3.8 10 8.5a5 5 0 0 1-5 5h-2.3a1.8 1.8 0 0 0-1.4 2.9l.3.4A1.8 1.8 0 0 1 12.2 22z"/><circle cx="7.5" cy="10" r=".8" fill="currentColor" stroke="none"/><circle cx="10.5" cy="6.8" r=".8" fill="currentColor" stroke="none"/><circle cx="14.7" cy="7" r=".8" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.2" r=".8" fill="currentColor" stroke="none"/></svg>;
   if (name === 'account') return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z"/></svg>;
   if (name === 'download') return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>;
-  return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.2 13.4a7.7 7.7 0 0 0 0-2.8l1.5-1.2-1.5-2.6-1.8.7a8.3 8.3 0 0 0-2.4-1.4l-.3-1.9h-3l-.3 1.9a8.3 8.3 0 0 0-2.4 1.4l-1.8-.7-1.5 2.6 1.5 1.2a7.7 7.7 0 0 0 0 2.8l-1.5 1.2 1.5 2.6 1.8-.7a8.3 8.3 0 0 0 2.4 1.4l.3 1.9h3l.3-1.9a8.3 8.3 0 0 0 2.4-1.4l1.8.7 1.5-2.6z" transform="translate(-1.5 -1.5) scale(1.13)"/></svg>;
+  return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.7"/><circle cx="12" cy="12" r="2.7"/><path d="M12 2.7v2.6M12 18.7v2.6M2.7 12h2.6M18.7 12h2.6M5.42 5.42l1.84 1.84m9.48 9.48 1.84 1.84M18.58 5.42l-1.84 1.84m-9.48 9.48-1.84 1.84" strokeWidth="2.6"/></svg>;
 }
 
 const items = [
@@ -19,7 +20,10 @@ const items = [
 ];
 
 export default function MainMenu({ onSelect }) {
-  return <div className="main-menu-grid">{items.map(item => {
+  const isInstalled = Capacitor.isNativePlatform()
+    || globalThis.window?.matchMedia?.('(display-mode: standalone)').matches
+    || globalThis.navigator?.standalone === true;
+  return <div className="main-menu-grid">{items.filter(item => item.id !== 'download' || !isInstalled).map(item => {
     const Tile = item.href ? 'a' : 'button';
     const props = item.href ? { href: item.href } : { type: 'button', onClick: () => onSelect(item.id) };
     return <Tile {...props} className="main-menu-tile" key={item.id}><span className="main-menu-icon-wrap"><MenuIcon name={item.id} /></span><span className="main-menu-copy"><strong>{item.title}</strong><span>{item.description}</span></span><svg className="main-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></Tile>;
