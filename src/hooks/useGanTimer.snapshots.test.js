@@ -5,7 +5,7 @@ import { create } from 'react-test-renderer';
 import { useGanTimer } from './useGanTimer.js';
 import { applyFaceletMove, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
-async function setup({ resetGate, saveGate, generateScramble } = {}) {
+async function setup({ resetGate, saveGate, generateScramble, requestHistory } = {}) {
   const originals = Object.fromEntries(['window', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
   let time = 10000;
@@ -17,7 +17,7 @@ async function setup({ resetGate, saveGate, generateScramble } = {}) {
   let latest, renderer, emit;
   const saves = [];
   const commands = [];
-  const connect = async listener => { emit = listener; return { deviceName: 'Test', send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
+  const connect = async listener => { emit = listener; return { deviceName: 'Test', requestHistory, send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
   const generate = generateScramble || (async () => 'R U F');
   function Harness() { latest = useGanTimer(solve => { saves.push(solve); return saveGate; }, connect, generate); return null; }
   await act(async () => { renderer = create(React.createElement(Harness)); });
@@ -283,7 +283,7 @@ test('unrecovered position ahead of moves interrupts rather than saving a solve'
     await app.send(move(5, "F'"));
     const actual = applyFaceletMove(app.timer.facelets, 'L');
     await app.send(facelets(7, actual));
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1550)); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 3600)); });
     assert.equal(app.timer.phase, 'interrupted');
     assert.equal(app.timer.facelets, actual);
     assert.equal(app.saves.length, 0);
@@ -292,5 +292,172 @@ test('unrecovered position ahead of moves interrupts rather than saving a solve'
     assert.equal(app.timer.facelets, actual, 'late moves already included in the checkpoint are ignored');
     await app.send(move(8, 'R'));
     assert.equal(app.timer.facelets, applyFaceletMove(actual, 'R'));
+  } finally { await app.dispose(); }
+});
+
+async function startFromRuf(app) {
+  await app.send(facelets(251, SOLVED_FACELETS));
+  for (const [i, token] of ['R', 'U', 'F'].entries()) await app.send(move(252 + i, token));
+  app.advance(1100);
+  await app.send(move(255, "F'"));
+  app.advance(120);
+}
+
+test('a stale position arriving just after the move at rollover cannot rewind it', async () => {
+  const app = await setup();
+  try {
+    await startFromRuf(app);
+    const before = app.timer.facelets;
+    await app.send(move(0, "U'"));
+    app.advance(1);
+    await app.send(facelets(0, before));
+    assert.equal(app.timer.phase, 'running');
+    assert.equal(app.timer.facelets, applyFaceletMove(before, "U'"));
+    await app.send(facelets(0, app.timer.facelets));
+    assert.equal(app.timer.phase, 'running');
+  } finally { await app.dispose(); }
+});
+
+test('a gap can recover after 1550 ms and complete the solve once with exact order', async () => {
+  const requests = [];
+  const app = await setup({ requestHistory: async (...args) => requests.push(args) });
+  try {
+    await startFromRuf(app);
+    const delayed = move(0, "U'");
+    app.advance(130);
+    await app.send(move(1, "R'"));
+    await app.send(move(1, "R'"));
+    app.advance(1550);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1550)); });
+    assert.equal(requests[0][0], 0);
+    assert.ok(requests.length <= 5);
+    await app.send(delayed);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.equal(app.saves.length, 1);
+    assert.deepEqual(app.saves[0].moves.map(x => x.m), ["F'", "U'", "R'"]);
+    assert.equal(app.saves[0].ms, 250);
+    assert.equal(app.timer.status, 'connected');
+  } finally { await app.dispose(); }
+});
+
+test('queued live turns win over history, padded history cannot invent a turn', async () => {
+  const app = await setup({ requestHistory: async () => {} });
+  try {
+    await startFromRuf(app);
+    await app.send(move(1, "R'"));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 110)); });
+    const history = serial => ({ type: 'MOVE', serial, move: "U'", localTimestamp: null, cubeTimestamp: null, fromHistory: true });
+    await app.send(history(1));
+    await app.send(history(0));
+    await app.send(history(2));
+    assert.equal(app.timer.phase, 'settling');
+    assert.equal(app.timer.facelets, SOLVED_FACELETS);
+    assert.deepEqual(app.timer.pendingSolve.moves.map(x => x.m), ["F'", "U'", "R'"]);
+    assert.ok(app.timer.pendingSolve.moves[1].approximate);
+    assert.ok(!app.timer.pendingSolve.plus2);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 670)); });
+  } finally { await app.dispose(); }
+});
+
+test('a late live copy restores a clock after history without repeating the turn or changing the raw storage format', async () => {
+  const app = await setup({ requestHistory: async () => {} });
+  try {
+    await act(async () => app.timer.reuseScramble('R U F L'));
+    await app.send(facelets(5, SOLVED_FACELETS));
+    for (const [i, token] of ['R', 'U', 'F', 'L'].entries()) await app.send(move(6 + i, token));
+    app.advance(1100);
+    await app.send({ ...move(10, "L'"), cubeTimestamp: 1000 });
+    app.advance(600);
+    await app.send({ ...move(12, "U'"), cubeTimestamp: 1600 });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 110)); });
+    await app.send({ type: 'MOVE', serial: 11, move: "F'", fromHistory: true });
+    app.advance(300);
+    await app.send({ ...move(13, "R'"), cubeTimestamp: 1900 });
+    assert.equal(app.timer.pendingSolve.moves[1].approximate, true);
+    await app.send({ ...move(11, "F'"), cubeTimestamp: 1200 });
+    assert.equal(app.timer.facelets, SOLVED_FACELETS);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 675)); });
+    assert.equal(app.saves.length, 1);
+    assert.deepEqual(app.saves[0].moves.map(m => m.t), [0, 200, 600, 900]);
+    assert.equal(app.saves[0].moves[1].approximate, undefined);
+    assert.equal(app.saves[0].moves[1].serial, undefined);
+    assert.equal(app.timer.getDiagnostics().summary.restoredClocks, 1);
+  } finally { await app.dispose(); }
+});
+
+test('an extra turn received before the finishing turn is still a penalty, not part of the solve', async () => {
+  const app = await setup();
+  try {
+    await startFromRuf(app);
+    await app.send(move(0, "U'"));
+    app.advance(100);
+    const final = move(1, "R'");
+    app.advance(200);
+    await app.send(move(2, 'U'));
+    await app.send(final);
+    assert.equal(app.timer.phase, 'settling');
+    assert.equal(app.timer.pendingSolve.plus2, true);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 675)); });
+    assert.equal(app.saves.length, 1);
+    assert.equal(app.saves[0].plus2, true);
+    assert.equal(app.saves[0].ms, 220);
+    assert.deepEqual(app.saves[0].moves.map(x => x.m), ["F'", "U'", "R'"]);
+    assert.deepEqual(app.timer.scrambleProgress.undo, ["U'"]);
+  } finally { await app.dispose(); }
+});
+
+test('silent last turn can be recovered from a confirmed checkpoint and is marked approximate', async () => {
+  const requests = [];
+  const app = await setup({ requestHistory: async (...args) => requests.push(args) });
+  try {
+    await startFromRuf(app);
+    await app.send(move(0, "U'"));
+    app.advance(1500);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1540)); });
+    assert.deepEqual(app.commands, ['REQUEST_FACELETS']);
+    await app.send(facelets(1, SOLVED_FACELETS));
+    app.advance(100);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 110)); });
+    assert.deepEqual(requests, [[1, 1]]);
+    await app.send({ type: 'MOVE', serial: 1, move: "R'", fromHistory: true });
+    assert.equal(app.timer.pendingSolve.ms, 1620);
+    assert.equal(app.timer.pendingSolve.moves.at(-1).approximate, true);
+    assert.equal(app.timer.pendingSolve.timingApproximate, true);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 670)); });
+    assert.equal(app.saves.length, 1);
+  } finally { await app.dispose(); }
+});
+
+test('disconnecting while waiting for history cancels retries and immediately offers DNF or discard', async () => {
+  const requests = [];
+  const app = await setup({ requestHistory: async (...args) => requests.push(args) });
+  try {
+    await startFromRuf(app);
+    await app.send(move(1, "R'"));
+    await act(async () => app.timer.disconnect());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 110)); });
+    assert.equal(requests.length, 0);
+    assert.equal(app.timer.phase, 'interrupted');
+    assert.equal(app.timer.status, 'disconnected');
+    await app.send(move(0, "U'"));
+    assert.equal(app.saves.length, 0);
+    await act(async () => app.timer.resolveInterrupted(true));
+    assert.equal(app.saves.length, 1);
+    assert.equal(app.saves[0].dnf, true);
+  } finally { await app.dispose(); }
+});
+
+test('an unrecoverable move gap never leaves the timer running, even without a checkpoint', async () => {
+  const app = await setup();
+  try {
+    await startFromRuf(app);
+    await app.send(move(1, "R'"));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 3600)); });
+    assert.equal(app.timer.phase, 'interrupted');
+    assert.equal(app.timer.status, 'connected');
+    assert.equal(app.saves.length, 0);
+    await act(async () => app.timer.resolveInterrupted(false));
+    await act(async () => app.timer.reset());
+    assert.equal(app.timer.phase, 'scrambling');
   } finally { await app.dispose(); }
 });

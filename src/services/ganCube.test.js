@@ -92,6 +92,30 @@ test('diagnostics distinguish a library disconnect request from an app close', a
   }
 });
 
+test('Gen1 snapshots have no move serial, battery failure is not a disconnect', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });
+  const observed = [], records = [];
+  let listener, adapter;
+  try {
+    const connection = {
+      chrMoves: {}, chrState: {},
+      events$: { subscribe(value) { listener = value; return { unsubscribe() {} }; } },
+      async sendCubeCommand(command) { if (command.type === 'REQUEST_BATTERY') throw new Error('unavailable'); },
+      disconnect() {},
+    };
+    adapter = await connectGan(event => observed.push(event), {
+      onDiagnostic: (type, details) => records.push({ type, ...details }),
+      loadModule: async () => ({ connectGanCube: async () => connection }),
+    });
+    listener.next({ type: 'FACELETS', serial: 0 });
+    listener.next({ type: 'MOVE', serial: 79, move: 'F2' });
+    assert.deepEqual(observed.map(e => e.serial), [null, 79]);
+    assert.ok(records.some(e => e.type === 'protocol' && e.generation === 1));
+    assert.equal(adapter.requestHistory, undefined);
+  } finally { adapter?.close(); if (original) Object.defineProperty(globalThis, 'navigator', original); else delete globalThis.navigator; }
+});
+
 test('command failure and disconnect diagnostics include context without device identifiers', async () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });
@@ -126,6 +150,39 @@ test('command failure and disconnect diagnostics include context without device 
     assert.ok(!JSON.stringify(diagnostics).includes(device.name));
     assert.ok(!JSON.stringify(diagnostics).includes(connection.deviceMAC));
   } finally {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  }
+});
+
+test('a missing startup reply is retried and a native link loss is reported once before driver cleanup', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });
+  const records = [], observed = [], commands = [];
+  const device = Object.assign(new EventTarget(), { id: 'hidden', gatt: { connected: true } });
+  let observer, adapter;
+  const connection = {
+    device, driver: { createCommandMessage: () => [4] },
+    events$: { subscribe(value) { observer = value; return { unsubscribe() {} }; } },
+    async sendCubeCommand(command) { commands.push(command.type); },
+    disconnect() {},
+  };
+  try {
+    adapter = await connectGan(event => observed.push(event), {
+      onDiagnostic: (type, details) => records.push({ type, ...details }),
+      loadModule: async () => ({ connectGanCube: async () => connection }),
+    });
+    await new Promise(resolve => setTimeout(resolve, 625));
+    assert.deepEqual(commands, ['REQUEST_FACELETS', 'REQUEST_BATTERY', 'REQUEST_FACELETS']);
+    observer.next({ type: 'FACELETS', serial: 1 });
+    device.gatt.connected = false;
+    device.dispatchEvent(Object.assign(new Event('gattserverdisconnected'), { status: 8 }));
+    assert.equal(observed.at(-1).type, 'DISCONNECT');
+    observer.next({ type: 'DISCONNECT' });
+    assert.equal(observed.filter(e => e.type === 'DISCONNECT').length, 1);
+    assert.equal(records.find(e => e.type === 'gatt_disconnect_event').gattStatus, 8);
+  } finally {
+    adapter?.close();
     if (original) Object.defineProperty(globalThis, 'navigator', original);
     else delete globalThis.navigator;
   }

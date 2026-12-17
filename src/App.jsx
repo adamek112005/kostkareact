@@ -40,6 +40,22 @@ const SolveDetail = lazy(() => import('./components/SolveDetail.jsx'));
 const SolveList = lazy(() => import('./components/SolveList.jsx'));
 const Cube3D = lazy(() => import('./components/Cube3D.jsx'));
 
+// Keep display ticks local. Bluetooth processing, lists and the 3D view
+// should not need a React render for each hundredth of a second.
+function RunningTime({ startedAt }) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    let frame;
+    const tick = () => {
+      setNow(performance.now());
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (Math.max(0, now - startedAt) / 1000).toFixed(2);
+}
+
 export default function App() {
   const auth = useLocalIdentity();
   const solvesState = useSolves(auth);
@@ -97,7 +113,7 @@ export function AppView({ timer, solvesState, auth }) {
   const [hasCompletedSolve, setHasCompletedSolve] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const displayedSolves = useMemo(() => withPendingSolve(solves, timer.pendingSolve), [solves, timer.pendingSolve]);
-  const selectedSolve = displayedSolves.find(solve => solve.id === selectedId);
+  const selectedSolve = selectedId ? displayedSolves.find(solve => solve.id === selectedId) : null;
   const hasPendingSolve = displayedSolves !== solves;
   const summaries = useMemo(() => getSummarySelections(displayedSolves), [displayedSolves]);
   const stageChart = useMemo(() => timer.status === 'connected' ? getSolveStages(displayedSolves[0]) : null, [timer.status, displayedSolves]);
@@ -222,7 +238,13 @@ export function AppView({ timer, solvesState, auth }) {
         {cubeView === '2D' && <Cube2D facelets={timer.facelets} />}
         {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
         <div className={`timer-result${showTimerMetrics ? ' has-metrics' : ''}`}>
-          <div className={`timer-display ${timer.phase}`} aria-label={inspection.active ? 'Inspection time remaining' : running && hideTime ? 'Time hidden' : undefined}>{inspection.active ? (inspection.remaining / 1000).toFixed(2) : running && hideTime ? '\u00a0' : !running && latestSolve?.plus2 && !latestSolve.dnf ? formatSolveTime(latestSolve) : (timer.elapsed / 1000).toFixed(2)}</div>
+          <div className={`timer-display ${timer.phase}`} aria-label={inspection.active ? 'Inspection time remaining' : running && hideTime ? 'Time hidden' : undefined}>
+            {inspection.active ? (inspection.remaining / 1000).toFixed(2)
+              : running && hideTime ? '\u00a0'
+              : running && Number.isFinite(timer.startedAt) ? <RunningTime startedAt={timer.startedAt} />
+              : !running && latestSolve?.plus2 && !latestSolve.dnf ? formatSolveTime(latestSolve)
+              : (timer.elapsed / 1000).toFixed(2)}
+          </div>
           {showTimerMetrics && <TimerMetrics solve={latestSolve} />}
           {showTimerMetrics && Array.isArray(latestSolve.moves) && latestSolve.moves.length > 0 && Number.isFinite(latestSolve.count) && <div className="timer-moves">{latestSolve.count} moves</div>}
         </div>

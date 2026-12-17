@@ -11,6 +11,7 @@ export default function CubeDiagnostics({ getDiagnostics, clearDiagnostics }) {
     return () => clearInterval(timer);
   }, [getDiagnostics]);
   const contents = JSON.stringify(snapshot, null, 2);
+  const stats = snapshot.summary;
   async function copy() {
     try { await copyText(contents); setMessage('Diagnostic log copied.'); }
     catch { setMessage('Could not copy the log. Download it instead.'); }
@@ -26,6 +27,25 @@ export default function CubeDiagnostics({ getDiagnostics, clearDiagnostics }) {
     } finally { setSaving(false); }
   }
   return <section className="cube-diagnostics">
+    {stats && <dl className="diagnostic-totals">
+      <div><dt>Protocol</dt><dd>{stats.generation ? `Gen ${stats.generation}` : '—'}</dd></div>
+      <div><dt>Moves processed</dt><dd>{stats.processed}</dd></div>
+      <div><dt>Recovered moves</dt><dd>{stats.recovered}</dd></div>
+      <div><dt>Missing both clocks</dt><dd>{stats.missingBothClocks}</dd></div>
+      <div><dt>Gaps resolved / lost</dt><dd>{stats.resolvedGaps} / {stats.unresolvedGaps}</dd></div>
+      <div><dt>Rejected packets</dt><dd>{stats.rejectedPackets}</dd></div>
+      <div><dt>Peak queue</dt><dd>{stats.maxQueue} moves</dd></div>
+      <div><dt>Longest queue delay</dt><dd>{stats.maxQueueDelayMs} ms</dd></div>
+      <div><dt>Estimated move times</dt><dd>{stats.estimatedSolveTimes}</dd></div>
+      <div><dt>Recovered timestamps</dt><dd>{stats.restoredClocks}</dd></div>
+      <div><dt>History write errors</dt><dd>{stats.historyWriteFailures}</dd></div>
+      {stats.generation === 1 && <div><dt>Polling errors</dt><dd>{stats.pollFailures}</dd></div>}
+      <div><dt>Peak bridge delay</dt><dd>{snapshot.transport?.maxBridgeDelayMs ?? stats.lastBridgeDelayMs ?? 0} ms</dd></div>
+      <div><dt>Auto reconnects / failed</dt><dd>{stats.reconnects} / {stats.reconnectFailures}</dd></div>
+      <div><dt>Last disconnect</dt><dd>{stats.lastDisconnect || '—'}</dd></div>
+      <div><dt>Last GATT status</dt><dd>{stats.lastGattStatus ?? '—'}</dd></div>
+      {stats.lastSignalGapMs != null && <div><dt>Silence before disconnect</dt><dd>{stats.lastSignalGapMs} ms</dd></div>}
+    </dl>}
     <p>Records recent connection events, move notation, timing and cube states. MAC addresses and device IDs are not included. The log stays in memory until the page is reloaded.</p>
     <div className="csv-actions"><button onClick={copy} disabled={!snapshot.entries.length}>Copy log</button><button onClick={download} disabled={!snapshot.entries.length || saving}>Download JSON</button><button onClick={() => { clearDiagnostics(); setSnapshot(getDiagnostics()); setMessage('Log cleared.'); }}>Clear</button></div>
     {message && <p role="status">{message}</p>}

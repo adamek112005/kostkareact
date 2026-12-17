@@ -149,6 +149,11 @@ class NativeWebBluetoothShim {
             .filter((device) => typeof device !== 'undefined');
     }
     async requestDevice(options) {
+        if (this.cachedReconnect) {
+            const cached = this.deviceCache.get(this.preferredDeviceId);
+            if (!cached || !this.exposedDeviceIds.has(cached.id)) throw createBluetoothError('NotFoundError', 'Reconnect using Connect.');
+            return cached;
+        }
         var _a;
         if (!options || (options.acceptAllDevices !== true && (!options.filters || options.filters.length === 0))) {
             throw new TypeError('requestDevice requires filters or acceptAllDevices: true.');
@@ -219,6 +224,7 @@ class NativeWebBluetoothShim {
         await this.ensureInitialized();
         await this.ensureListeners();
         await this.plugin.connect({ deviceId: device.id });
+        device.bridgeOffset = Infinity;
         device.gatt.setConnected(true);
         device.setServices(null);
         return device.gatt;
@@ -376,12 +382,22 @@ class NativeWebBluetoothShim {
     }
     handleDeviceDisconnected(event) {
         const device = this.deviceCache.get(event.deviceId);
-        device === null || device === void 0 ? void 0 : device.notifyDisconnected();
+        if (device?.gatt.connected) device.notifyDisconnected(event);
     }
     handleCharacteristicChanged(event) {
         const key = createCharacteristicKey(event.deviceId, event.service, event.characteristic);
         const characteristic = this.characteristicCache.get(key);
-        characteristic === null || characteristic === void 0 ? void 0 : characteristic.handleValueChange(event.value);
+        if (!characteristic?.device.gatt.connected) return;
+        const now = performance.now();
+        let receipt = null;
+        if (Number.isFinite(event.receivedMs)) {
+            // Android elapsedRealtime and performance.now have different origins.
+            // Track the minimum observed bridge delay, never move into the future.
+            const device = characteristic.device;
+            device.bridgeOffset = Math.min(device.bridgeOffset ?? Infinity, now - event.receivedMs);
+            receipt = event.receivedMs + device.bridgeOffset;
+        }
+        characteristic.handleValueChange(event.value, receipt, receipt === null ? null : now - receipt);
     }
     async ensureScanPrerequisites() {
         if (!(await this.getAvailability())) {
@@ -485,10 +501,10 @@ class BluetoothDeviceShim extends ShimEventEmitter {
     setServices(services) {
         this.services = services;
     }
-    notifyDisconnected() {
+    notifyDisconnected(event) {
         this.gatt.setConnected(false);
         this.services = null;
-        this.dispatchShimEvent('gattserverdisconnected', this);
+        this.dispatchShimEvent('gattserverdisconnected', this, { status: event.status, source: event.source });
     }
     async watchAdvertisements(options = {}) {
         // The native scan already captured the advertisement selected by the
@@ -599,9 +615,10 @@ class BluetoothRemoteGATTCharacteristicShim extends ShimEventEmitter {
         await this.shim.stopNotifications(this.device, this.serviceUuid, this.uuid);
         return this;
     }
-    handleValueChange(value) {
+    handleValueChange(value, receipt, bridgeDelayMs) {
+        this.nativeReceiptTime = receipt;
         this.value = toDataView(value);
-        this.dispatchShimEvent('characteristicvaluechanged', this);
+        this.dispatchShimEvent('characteristicvaluechanged', this, { bridgeDelayMs });
     }
 }
 class BluetoothRemoteGATTDescriptorShim {
@@ -639,7 +656,9 @@ class BluetoothShimFacade extends ShimEventEmitter {
     async requestDevice(options) {
         return this.shim.requestDevice(options);
     }
-    setPreferredDevice(deviceId) {
+    get supportsCachedReconnect() { return true; }
+    setPreferredDevice(deviceId, reconnect = false) {
+        this.shim.cachedReconnect = reconnect;
         this.shim.preferredDeviceId = typeof deviceId === 'string' ? deviceId : null;
     }
 }

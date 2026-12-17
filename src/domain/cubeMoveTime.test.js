@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { moveEventTime } from './cubeMoveTime.js';
+import { moveEventTime, queuedMoveTime } from './cubeMoveTime.js';
+
+test('a late live notification uses the next measured cube time instead of collapsing two turns together', () => {
+  const state = { lastMoveAt: 1000, lastCubeTimestamp: 250, pendingMoves: new Map([[4, { cubeTimestamp: 450, localTimestamp: 1200 }]]) };
+  const time = queuedMoveTime({ serial: 3, at: 1450, localTimestamp: 1450, cubeTimestamp: 330 }, state);
+  assert.equal(time.at, 1080);
+  assert.ok(time.approximate);
+});
 
 test('uses real host timestamp for normal moves', () => {
   assert.deepEqual(moveEventTime({ localTimestamp: 1010, cubeTimestamp: 60 }, 1020, 1000, 50), { at: 1010, cubeTime: 60, approximate: false });

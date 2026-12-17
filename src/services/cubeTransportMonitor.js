@@ -1,19 +1,33 @@
 // Inspect metadata only: no packets, device names, IDs or MAC addresses are logged.
 // Some models expose neither characteristic nor raw command method; their
 // existing transport remains untouched in that case.
-export function monitorCubeTransport(connection, device, record, now = () => performance.now()) {
+export function monitorCubeTransport(connection, device, record, now = () => performance.now(), onDisconnect = () => {}) {
   let notifications = 0, lastNotification = null, historyStarted = 0, historyFailed = 0, historyCoalesced = 0;
-  let lastHistory = null, closed = false;
+  let lastHistory = null, closed = false, maxBridgeDelayMs = 0, gattStatus = null, linkSource = null;
   const pendingHistory = new Map();
   const snapshot = () => ({
     rawNotifications: notifications,
+    maxBridgeDelayMs, gattStatus, linkSource,
     sinceRawNotificationMs: lastNotification === null ? null : Math.max(0, Math.round(now() - lastNotification)),
     historyStarted, historyFailed, historyCoalesced, historyInFlight: pendingHistory.size,
     sinceHistoryMs: lastHistory === null ? null : Math.max(0, Math.round(now() - lastHistory)),
   });
-  const notify = () => { notifications++; lastNotification = now(); };
-  const disconnected = () => { if (!closed) record('bluetooth_link_disconnected', snapshot()); };
-  const characteristic = connection?.stateCharacteristic;
+  const notify = event => {
+    notifications++; lastNotification = now();
+    const delay = event?.bridgeDelayMs;
+    if (Number.isFinite(delay)) maxBridgeDelayMs = Math.max(maxBridgeDelayMs, Math.round(delay));
+    if (event?.target?.value?.byteLength < 16) record('packet_rejected', { reason: 'short_frame' });
+  };
+  const disconnected = event => {
+    gattStatus = Number.isInteger(event?.status) ? event.status : null;
+    linkSource = event?.source === 'local' ? 'local' : 'bluetooth';
+    if (closed) return;
+    record('bluetooth_link_disconnected', snapshot());
+    // Driver teardown may be waiting on an outstanding GATT operation.
+    // Notify the timer immediately, without awaiting that callback.
+    onDisconnect();
+  };
+  const characteristic = connection?.stateCharacteristic || connection?.chrGyroNotify;
   try { characteristic?.addEventListener?.('characteristicvaluechanged', notify); } catch { /* Optional diagnostics. */ }
   try { device?.addEventListener?.('gattserverdisconnected', disconnected); } catch { /* Optional diagnostics. */ }
 
@@ -36,8 +50,10 @@ export function monitorCubeTransport(connection, device, record, now = () => per
         lastHistory = now();
         let result;
         try { result = originalSend.call(this, message, ...args); }
-        catch (error) { historyFailed++; throw error; }
-        const promise = Promise.resolve(result).catch(error => { historyFailed++; throw error; }).finally(() => {
+        catch (error) { historyFailed++; record('history_write_failed', snapshot()); throw error; }
+        const promise = Promise.resolve(result).catch(error => {
+          historyFailed++; record('history_write_failed', snapshot()); throw error;
+        }).finally(() => {
           if (pendingHistory.get(key) === promise) pendingHistory.delete(key);
         });
         pendingHistory.set(key, promise);

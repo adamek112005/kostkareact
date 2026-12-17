@@ -19,7 +19,7 @@ export function compareCubeSerial(snapshot, lastMove) {
 export function shouldRebaseInitialSerial(state, facelets, snapshotSerial, solvedFacelets) {
   if (state.phase !== 'scrambling' || state.needsReset || state.resetting ||
       state.facelets !== solvedFacelets || facelets !== solvedFacelets || state.lastMoveAt ||
-      (state.serials?.length || 0) || (state.pendingMoves?.length || 0) ||
+      state.serials?.length || state.pendingMoves?.size || state.pendingMoves?.length ||
       !state.tracker || state.tracker.performed.length) return false;
   const previous = cubeSerial(state.lastSerial), snapshot = cubeSerial(snapshotSerial);
   if (previous === null || snapshot === null) return false;

@@ -43,6 +43,20 @@ test('native chooser accepts manufacturer filters and connects the selected cube
     const service = await server.getPrimaryService('180a');
     const characteristic = await service.getCharacteristic('2a29');
     assert.deepEqual([...new Uint8Array((await characteristic.readValue()).buffer)], [1, 200]);
+    let delivery, disconnected;
+    characteristic.addEventListener('characteristicvaluechanged', event => { delivery = event; });
+    device.addEventListener('gattserverdisconnected', event => { disconnected = event; });
+    const change = { deviceId: device.id, service: service.uuid, characteristic: characteristic.uuid, value: [4, 8], receivedMs: 1200000 };
+    listeners.characteristicChanged(change);
+    assert.ok(Number.isFinite(characteristic.nativeReceiptTime));
+    assert.equal(delivery.target.value.getUint8(1), 8);
+    listeners.deviceDisconnected({ deviceId: device.id, status: 8, source: 'bluetooth' });
+    assert.equal(disconnected.status, 8);
+    root.navigator.bluetooth.setPreferredDevice(device.id, true);
+    assert.equal(await root.navigator.bluetooth.requestDevice(), device);
+    root.navigator.bluetooth.setPreferredDevice('other', true);
+    await assert.rejects(root.navigator.bluetooth.requestDevice(), /Reconnect/);
+    assert.equal(body.children.length, 1);
     assert.deepEqual(calls, ['aa:bb:cc:dd:ee:02']);
     assert.equal(body.children[0].removed, true);
   } finally { globalThis.document = oldDocument; }
@@ -97,4 +111,25 @@ test('a stuck GATT operation rejects subsequent operations and disconnects', asy
   assert.deepEqual(results.map(result => result.status), ['rejected', 'rejected']);
   assert.equal(writes, 1);
   assert.equal(disconnected, true);
+});
+
+test('a late command callback cannot tear down a working notification stream or overlap another write', async () => {
+  let release, notify, calls = 0, closed = false;
+  const ble = serializeBluetooth({
+    addListener(name, fn) { notify = fn; },
+    writeCharacteristic() {
+      calls++;
+      if (calls > 1) return Promise.resolve();
+      notify({ deviceId: 'live' });
+      return new Promise(resolve => { release = resolve; });
+    },
+    disconnect() { closed = true; },
+  }, { timeoutMs: 8 });
+  ble.addListener('characteristicChanged', () => {});
+  await assert.rejects(ble.writeCharacteristic({ deviceId: 'live' }), /timed out/);
+  assert.equal(closed, false);
+  await assert.rejects(ble.writeCharacteristic({ deviceId: 'live' }), /not completed/);
+  release();
+  await ble.writeCharacteristic({ deviceId: 'live' });
+  assert.equal(calls, 2);
 });

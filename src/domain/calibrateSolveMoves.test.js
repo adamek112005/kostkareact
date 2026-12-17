@@ -31,6 +31,21 @@ test('missing cube timestamps are interpolated and marked approximate', () => {
   assert.equal(result.moves[1].approximate, true);
   assert.ok(result.moves[1].t > 0 && result.moves[1].t < result.moves[2].t);
 });
+
+test('a late history response cannot place untimed moves on the next live move', () => {
+  const missing = { m: 'U', localTimestamp: null, cubeTimestamp: null, t: 525, approximate: true };
+  const result = calibrateSolveMoves([sample[0], missing, missing, sample[1], sample[2], sample[3]], 1575);
+  assert.deepEqual(result.moves.slice(0, 4).map(m => m.t), [0, 175, 350, 525]);
+  assert.ok(result.moves[1].approximate && result.moves[2].approximate);
+});
+
+test('even host fallback interpolates untimed history and preserves a real host timestamp', () => {
+  const moves = [0, 90, 90, 90, 170].map((t, i) => ({ m: 'L', t, localTimestamp: i === 1 || i === 2 ? null : 800 + t, cubeTimestamp: null }));
+  const result = calibrateSolveMoves(moves, 170);
+  assert.deepEqual(result.moves.map(m => m.t), [0, 30, 60, 90, 170]);
+  assert.equal(result.moves[1].approximate, true);
+  assert.equal(moves[1].t, 90);
+});
 test('falls back safely when clocks are missing, reset, inconsistent or duration is implausible', () => {
   assert.equal(calibrateSolveMoves(sample.slice(0, 2), 530).method, 'host');
   assert.equal(calibrateSolveMoves(sample.map(move => ({ ...move, cubeTimestamp: null })), 1600).method, 'host');

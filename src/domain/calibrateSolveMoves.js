@@ -1,10 +1,43 @@
-// Refine a completed solve using a calibrated cube clock. Never modify old solves.
-// Host and cube clocks are monotonic within a connection; absent samples remain unknown.
+// Delayed history arrives in bursts. Receipt time is not a measurement of
+// the turn. Use a proportion only for a genuine, interior host timestamp.
+function fillGaps(times, moves) {
+  const estimates = new Set();
+  for (let i = 1; i < times.length - 1; i++) {
+    if (times[i] !== null) continue;
+    const start = i - 1;
+    let end = i + 1;
+    while (end < times.length && times[end] === null) end++;
+    if (end === times.length) break;
+    const first = moves[start].localTimestamp, last = moves[end].localTimestamp;
+    let previous = first;
+    const timed = Number.isFinite(first) && Number.isFinite(last) && moves.slice(i, end).every(move => {
+      if (!Number.isFinite(move.localTimestamp) || move.localTimestamp <= previous || move.localTimestamp >= last) return false;
+      previous = move.localTimestamp;
+      return true;
+    });
+    for (let j = i; j < end; j++) {
+      const fraction = timed ? (moves[j].localTimestamp - first) / (last - first) : (j - start) / (end - start);
+      times[j] = times[start] + (times[end] - times[start]) * fraction;
+      estimates.add(j);
+    }
+    i = end - 1;
+  }
+  return estimates;
+}
+
+function hostTiming(moves) {
+  const result = Array.isArray(moves) ? moves.map(move => ({ ...move })) : [];
+  const times = result.map((move, i) => i && i < result.length - 1 && !Number.isFinite(move.localTimestamp) && !Number.isFinite(move.cubeTimestamp) ? null : move.t);
+  for (const i of fillGaps(times, result)) {
+    result[i].t = Math.round(times[i]);
+    result[i].approximate = true;
+  }
+  return { moves: result, duration: null, method: 'host' };
+}
+
 export function calibrateSolveMoves(moves, hostDuration) {
-  const fallback = () => ({ moves: Array.isArray(moves) ? moves.map(move => ({ ...move })) : [], duration: null, method: 'host' });
+  const fallback = () => hostTiming(moves);
   if (!Array.isArray(moves) || moves.length < 3) return fallback();
-  const firstCube = moves[0].cubeTimestamp, lastCube = moves.at(-1).cubeTimestamp;
-  if (!Number.isFinite(firstCube) || !Number.isFinite(lastCube) || lastCube <= firstCube) return fallback();
   let previous = -Infinity;
   for (const move of moves) {
     if (Number.isFinite(move.cubeTimestamp)) {
@@ -26,27 +59,19 @@ export function calibrateSolveMoves(moves, hostDuration) {
   const intercept = meanY - slope * meanX;
   const residuals = x.map((n, i) => Math.abs(y[i] - (intercept + slope * n))).sort((a, b) => a - b);
   if (residuals[Math.floor(residuals.length / 2)] > 100) return fallback();
-  const duration = Math.round((lastCube - firstCube) * slope);
+  const cubeTimes = moves.map(move => Number.isFinite(move.cubeTimestamp) ? move.cubeTimestamp : null);
+  const missingStart = cubeTimes[0] === null, missingEnd = cubeTimes.at(-1) === null;
+  // Missing end points cannot reveal the true duration. Keep the host
+  // boundaries and still use measured cube intervals for the interior.
+  const firstCube = missingStart ? cubeBase - pairs[0].t / slope : cubeTimes[0];
+  const duration = missingStart || missingEnd ? hostDuration : Math.round((cubeTimes.at(-1) - firstCube) * slope);
   if (!(duration > 0)) return fallback();
   if (Number.isFinite(hostDuration) && hostDuration > 0 && Math.abs(duration - hostDuration) > Math.max(500, hostDuration * 0.2)) return fallback();
-  const cubeTimes = moves.map(move => Number.isFinite(move.cubeTimestamp) ? move.cubeTimestamp : null);
-  const interpolated = new Set();
-  for (let i = 1; i < cubeTimes.length - 1; i++) {
-    if (cubeTimes[i] !== null) continue;
-    let next = i + 1;
-    while (next < cubeTimes.length && cubeTimes[next] === null) next++;
-    if (next >= cubeTimes.length || cubeTimes[i - 1] === null) return fallback();
-    const start = i - 1, startCube = cubeTimes[start], endCube = cubeTimes[next];
-    const startT = moves[start].t, endT = moves[next].t;
-    for (let j = i; j < next; j++) {
-      const fallbackT = moves[j].t;
-      const fraction = Number.isFinite(fallbackT) && Number.isFinite(startT) && Number.isFinite(endT) && endT > startT
-        ? Math.max(0, Math.min(1, (fallbackT - startT) / (endT - startT))) : (j - start) / (next - start);
-      cubeTimes[j] = startCube + (endCube - startCube) * fraction;
-      interpolated.add(j);
-    }
-    i = next - 1;
-  }
+  if (missingStart) cubeTimes[0] = firstCube;
+  if (missingStart || missingEnd) cubeTimes[cubeTimes.length - 1] = firstCube + duration / slope;
+  const interpolated = fillGaps(cubeTimes, moves);
+  if (missingStart) interpolated.add(0);
+  if (missingEnd) interpolated.add(moves.length - 1);
   let lastTime = 0;
   const refined = moves.map((move, index) => {
     const t = Math.max(lastTime, Math.min(duration, Math.round((cubeTimes[index] - firstCube) * slope)));

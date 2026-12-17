@@ -2,6 +2,8 @@
 
 The Android version uses Capacitor and a native BLE bridge. The APK is a test build: connection and move timing still need verification on a physical cube.
 
+The postinstall script applies the local BLE compatibility changes to the pinned Capgo 9.0.0 Android source (MPL 2.0). Run `node scripts/patch-android-ble.mjs` before building if package scripts were disabled. Review this patch and the pinned smartcube driver adapter when upgrading either dependency. The latter uses the Gen3/4 decoder with a single serial queue in Cubert. Gen1 polling and Gen2 bundled deltas remain separate.
+
 Requirements: Node.js 24 or newer, JDK 21, Android SDK Platform 37 and the Android build tools. Keep the existing application ID and signing key for updates that preserve Android app data.
 
 ```powershell

@@ -609,3 +609,11 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .personal-actions button { flex: 1 1 0; min-width: 0; }
 @media (max-width: 350px) { .personal-sections { gap: .05rem; } .personal-sections button { font-size: .65rem; } .personal-theme-swatch { min-height: 4rem; } }
 @media (max-height: 550px) { .personal-actions { position: static; margin-top: 1rem; } }
+.diagnostic-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+.diagnostic-totals dt { font-size: .82em; opacity: .8; }
+.diagnostic-totals dd { margin: .15rem 0 0; font-weight: 650; overflow-wrap: anywhere; }
