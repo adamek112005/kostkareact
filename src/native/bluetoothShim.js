@@ -98,6 +98,7 @@ class NativeWebBluetoothShim {
         this.initializedPromise = null;
         this.listenersPromise = null;
         this.pendingRequest = null;
+        this.preferredDeviceId = null;
         this.deviceCache = new Map();
         this.characteristicCache = new Map();
         this.exposedDeviceIds = new Set();
@@ -188,6 +189,8 @@ class NativeWebBluetoothShim {
             this.pendingRequest = {
                 options,
                 chooser,
+                finish,
+                preferredDeviceId: this.preferredDeviceId,
                 reject,
                 resolve: (device) => {
                     device.gatt.setConnected(false);
@@ -365,6 +368,10 @@ class NativeWebBluetoothShim {
             return;
         }
         const device = this.getOrCreateDevice(event.device);
+        if (this.pendingRequest.preferredDeviceId && device.id === this.pendingRequest.preferredDeviceId) {
+            this.pendingRequest.finish(device);
+            return;
+        }
         this.pendingRequest.chooser.add(device);
     }
     handleDeviceDisconnected(event) {
@@ -631,6 +638,9 @@ class BluetoothShimFacade extends ShimEventEmitter {
     }
     async requestDevice(options) {
         return this.shim.requestDevice(options);
+    }
+    setPreferredDevice(deviceId) {
+        this.shim.preferredDeviceId = typeof deviceId === 'string' ? deviceId : null;
     }
 }
 function mergeRequestedServices(filters) {

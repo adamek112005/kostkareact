@@ -10,7 +10,11 @@ export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () 
   if (!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable. Use Chrome or Edge over HTTPS.');
   const { connectGanCube } = await loadModule();
   let selectedDevice = null;
-  const connection = await connectGanCube(createMacProvider({ expectedDeviceId, onDevice: device => { selectedDevice = device; } }));
+  const setPreferredDevice = navigator.bluetooth.setPreferredDevice?.bind(navigator.bluetooth);
+  if (setPreferredDevice) setPreferredDevice(expectedDeviceId || null);
+  let connection;
+  try { connection = await connectGanCube(createMacProvider({ expectedDeviceId, onDevice: device => { selectedDevice = device; } })); }
+  finally { if (setPreferredDevice) setPreferredDevice(null); }
   let closed = false;
   let lastEventAt = null;
   let nextCommandId = 0;

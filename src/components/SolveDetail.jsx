@@ -5,14 +5,6 @@ import Modal from './Modal.jsx';
 
 const Reconstruction = lazy(() => import('./Reconstruction.jsx'));
 
-function decodeMoves(moves) {
-  if (Array.isArray(moves)) return moves.map(item => typeof item === 'string' ? { m: item, t: 0 } : item);
-  return String(moves || '').trim().split(/\s+/).filter(Boolean).map(token => {
-    const [m, time] = token.split('@');
-    return { m, t: Number(time) || 0 };
-  });
-}
-
 export function SolveDetailHeader({ solve, onClose, onReuseScramble }) {
   return <>
     <div className="section-heading"><h2>Solve breakdown</h2><button aria-label="Close solve analysis" onClick={onClose}>✕</button></div>
@@ -27,7 +19,6 @@ export function SolveDetailActions({ solve, onUpdate, onDelete, onError, onRecon
     <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
     <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>
     <button onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}>{confirmDelete ? 'Confirm delete' : 'Delete'}</button>
-    {!solve.manual && <button onClick={() => navigator.clipboard?.writeText(decodeMoves(solve.moves).map(move => move.m).join(' '))}>Copy moves</button>}
     {onReconstruction && <button className="reconstruction-action" onClick={onReconstruction}>Reconstruction</button>}
   </div>;
 }

@@ -13,6 +13,20 @@ function eventTarget() {
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+test('Android enables the screen flag only while connected, even across rapid reconnects', async () => {
+  const calls = [];
+  const native = { async setKeepScreenOn({ enabled }) { calls.push(enabled); } };
+  assert.equal(startScreenWakeLock(false, { platform: 'android', native }), undefined);
+  const stop = startScreenWakeLock(true, { platform: 'android', native });
+  stop();
+  const stopAgain = startScreenWakeLock(true, { platform: 'android', native });
+  await flush();
+  assert.deepEqual(calls, [true, false, true]);
+  stopAgain();
+  await flush();
+  assert.deepEqual(calls, [true, false, true, false]);
+});
+
 test('no wake lock or listeners are requested while the cube is disconnected', () => {
   const document = Object.assign(eventTarget(), { visibilityState: 'visible' }), window = eventTarget();
   let requests = 0;

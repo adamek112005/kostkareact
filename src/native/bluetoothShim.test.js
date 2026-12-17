@@ -56,6 +56,37 @@ test('native Bluetooth serializes characteristic operations', async () => {
   assert.equal(maximum, 1);
 });
 
+test('a saved preferred cube is selected automatically without selecting a different cube', async () => {
+  const oldDocument = globalThis.document;
+  class Element {
+    constructor() { this.style = {}; this.children = []; this.handlers = {}; }
+    setAttribute() {}
+    append(...children) { this.children.push(...children); }
+    addEventListener(type, handler) { this.handlers[type] = handler; }
+    remove() { this.removed = true; }
+  }
+  const body = new Element(); globalThis.document = { body, createElement: () => new Element() };
+  const listeners = {};
+  const plugin = {
+    async initialize() {}, async addListener(name, fn) { listeners[name] = fn; return {}; },
+    async isAvailable() { return { available: true }; }, async isEnabled() { return { enabled: true }; },
+    async requestPermissions() { return { bluetooth: 'granted', location: 'prompt' }; },
+    async stopScan() {}, async startScan() {},
+  };
+  const root = { navigator: { userAgent: 'Android 14' } };
+  try {
+    installBluetoothLowEnergyShim(plugin, { root, isNativePlatform: true, isPluginAvailable: true });
+    root.navigator.bluetooth.setPreferredDevice('aa:bb:cc:dd:ee:02');
+    const pending = root.navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'GAN' }] });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    listeners.deviceScanned({ device: { deviceId: 'aa:bb:cc:dd:ee:01', name: 'GAN other' } });
+    assert.equal(body.children[0].removed, undefined);
+    listeners.deviceScanned({ device: { deviceId: 'aa:bb:cc:dd:ee:02', name: 'GAN saved' } });
+    assert.equal((await pending).name, 'GAN saved');
+    assert.equal(body.children[0].removed, true);
+  } finally { globalThis.document = oldDocument; }
+});
+
 test('a stuck GATT operation rejects subsequent operations and disconnects', async () => {
   let disconnected = false, writes = 0;
   const plugin = { writeCharacteristic() { writes++; return new Promise(() => {}); }, async disconnect() { disconnected = true; } };

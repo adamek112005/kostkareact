@@ -3,6 +3,7 @@ import { buildReconstruction, reconstructionDisplayStages, reconstructionTimeLab
 import { formatSolveTime } from '../domain/statistics.js';
 import { catalogInterpretations } from '../domain/reconstructionCatalog.js';
 import { buildEditedTimeline, parseEditedMoves, reconstructionSource, reconstructionStageKey } from '../domain/reconstructionEdits.js';
+import { copyText } from '../services/nativeUtilities.js';
 
 const Cube3D = lazy(() => import('./Cube3D.jsx'));
 
@@ -43,6 +44,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) 
   const [draft, setDraft] = useState('');
   const [editError, setEditError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [copyMessage, setCopyMessage] = useState('');
   const subscriber = useRef(null);
   const inFlight = useRef(false);
   const generation = useRef(0);
@@ -130,6 +132,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) 
   }
   return <section className="reconstruction">
     <p className="reconstruction-intro">{formatSolveTime(solve)} · Scramble: <code>{solve.scramble || '—'}</code></p>
+    {steps.length > 0 && <div className="csv-actions"><button type="button" onClick={async () => { try { await copyText([...data.orientation, ...steps.map(step => step.label)].join(' ')); setCopyMessage('Moves copied.'); } catch { setCopyMessage('Could not copy moves.'); } }}>Copy moves</button>{copyMessage && <span role="status">{copyMessage}</span>}</div>}
     {data.error && <p className="reconstruction-warning">{data.error}</p>}
     {data.warnings?.map(warning => <p className="reconstruction-warning" key={warning}>{warning}</p>)}
     {saved && !validEdits && <p className="reconstruction-warning">Saved edits do not match these recorded moves and were not applied.</p>}

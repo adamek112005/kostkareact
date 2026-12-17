@@ -1,4 +1,18 @@
-export function startScreenWakeLock(enabled, { navigator = globalThis.navigator, document = globalThis.document, window = globalThis.window } = {}) {
+import { Capacitor } from '@capacitor/core';
+import { NativeUtilities } from './nativeUtilities.js';
+
+let nativeQueue = Promise.resolve();
+function setNativeScreenLock(plugin, enabled) {
+  nativeQueue = nativeQueue.catch(() => {}).then(() => plugin.setKeepScreenOn({ enabled }));
+  return nativeQueue.catch(() => {});
+}
+
+export function startScreenWakeLock(enabled, { navigator = globalThis.navigator, document = globalThis.document, window = globalThis.window, platform = Capacitor.getPlatform(), native = NativeUtilities } = {}) {
+  if (platform === 'android') {
+    if (!enabled) return undefined;
+    void setNativeScreenLock(native, true);
+    return () => { void setNativeScreenLock(native, false); };
+  }
   if (!enabled || !navigator?.wakeLock?.request || !document || !window) return undefined;
   let active = true;
   let lock = null;

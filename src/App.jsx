@@ -28,6 +28,9 @@ import { useAppUpdates } from './hooks/useAppUpdates.js';
 import Personalization from './components/Personalization.jsx';
 import GeneralSettings from './components/GeneralSettings.jsx';
 import MainMenu, { SlidersIcon } from './components/MainMenu.jsx';
+import { Capacitor } from '@capacitor/core';
+import { readSavedCubes } from './services/cubeRegistry.js';
+import { saveTextFile } from './services/diagnosticFile.js';
 
 const Statistics = lazy(() => import('./components/Statistics.jsx'));
 const Algorithms = lazy(() => import('./components/Algorithms.jsx'));
@@ -113,6 +116,14 @@ export function AppView({ timer, solvesState, auth }) {
     } else if (section === 'settings') setShowSettings(true);
   }
 
+  function startCubeConnection() {
+    if (timer.status === 'connected') { setShowDisconnect(true); return; }
+    if (Capacitor.getPlatform() !== 'android') { setShowCubePicker(true); return; }
+    const cubes = readSavedCubes();
+    if (cubes.length > 1) setShowCubePicker(true);
+    else timer.connect(cubes.length === 1 ? { expectedDeviceId: cubes[0].id } : {});
+  }
+
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
   useEffect(() => { if (auth.recovery) setShowAccount(true); }, [auth.recovery]);
   useEffect(() => { if (timer.status !== 'connected') setShowDisconnect(false); }, [timer.status]);
@@ -131,13 +142,11 @@ export function AppView({ timer, solvesState, auth }) {
     } finally { event.target.value = ''; }
   }
 
-  function handleExport() {
-    const url = URL.createObjectURL(new Blob([exportSolves(solves)], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `cube_solves_${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  async function handleExport() {
+    try {
+      const saved = await saveTextFile(exportSolves(solves), { fileName: `cube_solves_${new Date().toISOString().slice(0, 10)}.csv`, mimeType: 'text/csv' });
+      if (saved) setMessage('CSV export ready.');
+    } catch { setMessage('Could not export CSV. Please try again.'); }
   }
   async function handleBackupFile(event) {
     const file = event.target.files?.[0];
@@ -146,10 +155,11 @@ export function AppView({ timer, solvesState, auth }) {
     catch (err) { setMessage(err.message || 'Could not read the backup.'); }
     finally { event.target.value = ''; }
   }
-  function handleBackupExport() {
-    const url = URL.createObjectURL(new Blob([exportBackup(solves)], { type: 'application/json;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = `cube_backup_${new Date().toISOString().slice(0, 10)}.json`; link.click();
-    URL.revokeObjectURL(url);
+  async function handleBackupExport() {
+    try {
+      const saved = await saveTextFile(exportBackup(solves), { fileName: `cube_backup_${new Date().toISOString().slice(0, 10)}.json`, mimeType: 'application/json' });
+      if (saved) setMessage('Backup export ready.');
+    } catch { setMessage('Could not export the backup. Please try again.'); }
   }
   async function confirmBackupImport() {
     try {
@@ -185,7 +195,7 @@ export function AppView({ timer, solvesState, auth }) {
   }
   return (
     <main className={`app${running ? ' is-solving' : ''}`}>
-      <header className="app-header"><div className="connection-controls"><button onClick={() => timer.status === 'connected' ? setShowDisconnect(true) : setShowCubePicker(true)} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button type="button" className="settings-button" aria-label="Open menu" title="Menu" onClick={() => setShowMainMenu(true)}><SlidersIcon className="main-menu-trigger-icon" /></button></header>
+      <header className="app-header"><div className="connection-controls"><button onClick={startCubeConnection} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button type="button" className="settings-button" aria-label="Open menu" title="Menu" onClick={() => setShowMainMenu(true)}><SlidersIcon className="main-menu-trigger-icon" /></button></header>
       {!running && appUpdate && <Notice key={`app-update-${appUpdate.versionCode}`}>Cubert {appUpdate.versionName} is available. <a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
       <section className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
@@ -248,7 +258,7 @@ export function AppView({ timer, solvesState, auth }) {
         </div>
       </div>}
       {showMainMenu && <Modal title="Menu" onClose={closeMainMenu} className="main-menu-modal"><MainMenu onSelect={openMenuSection} /></Modal>}
-      {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal"><GeneralSettings cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture} setCubeTexture={setCubeTexture} hideTime={hideTime} setHideTime={setHideTime} inspectionEnabled={inspectionEnabled} setInspectionEnabled={setInspectionEnabled} onDiagnostics={() => { closeSettings(); setShowDiagnostics(true); }} /></Modal>}
+      {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal"><GeneralSettings cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture} setCubeTexture={setCubeTexture} hideTime={hideTime} setHideTime={setHideTime} inspectionEnabled={inspectionEnabled} setInspectionEnabled={setInspectionEnabled} onManageCubes={() => { closeSettings(); setShowCubePicker(true); }} onDiagnostics={() => { closeSettings(); setShowDiagnostics(true); }} /></Modal>}
       {showPersonalization && <Modal title="Personalization" onClose={closePersonalization} className="settings-modal"><Personalization model={personalization} onClose={closePersonalization} /></Modal>}
       {showAccount && <Modal title="Account & sync" onClose={() => setShowAccount(false)}><AccountPanel auth={auth} syncStatus={solvesState.syncStatus} onSync={reload} onGuest={() => setShowAccount(false)} devices={solvesState.devices} outgoingTransfers={solvesState.outgoingTransfers} transferMessage={solvesState.transferMessage} transferWarnings={solvesState.transferWarnings} onSend={solvesState.sendTransfer} onCancelTransfer={solvesState.cancelTransfer} onClearWarnings={solvesState.clearTransferWarnings} /></Modal>}
       {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}

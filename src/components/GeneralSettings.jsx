@@ -18,7 +18,7 @@ function CubertIcon() {
   return <div className="settings-cubert" aria-hidden="true"><div className="settings-cubert-model"><Suspense fallback={null}><Cube3D facelets={SOLVED_FACELETS} subscribeMoves={noMoves} texture="cubert" interactive={false} /></Suspense></div></div>;
 }
 
-export default function GeneralSettings({ cubeView, setCubeView, cubeTexture, setCubeTexture, hideTime, setHideTime, inspectionEnabled, setInspectionEnabled, onDiagnostics }) {
+export default function GeneralSettings({ cubeView, setCubeView, cubeTexture, setCubeTexture, hideTime, setHideTime, inspectionEnabled, setInspectionEnabled, onManageCubes, onDiagnostics }) {
   return <div className="general-settings">
     <section className="settings-group" aria-labelledby="settings-cube-title">
       <div className="settings-group-heading"><h3 id="settings-cube-title"><Icon name="cube" /> Cube</h3><CubertIcon /></div>
@@ -30,6 +30,6 @@ export default function GeneralSettings({ cubeView, setCubeView, cubeTexture, se
       <label className="settings-toggle-row"><span>Hide time</span><input type="checkbox" role="switch" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /></label>
       <label className="settings-toggle-row"><span>15-second inspection</span><input type="checkbox" role="switch" checked={inspectionEnabled} onChange={event => setInspectionEnabled(event.target.checked)} /></label>
     </section>
-    <div className="settings-links"><button type="button" onClick={onDiagnostics}><Icon name="diagnostics" /><span>Connection diagnostics</span><Icon name="chevron" /></button></div>
+    <div className="settings-links"><button type="button" onClick={onManageCubes}><Icon name="cube" /><span>Manage cubes</span><Icon name="chevron" /></button><button type="button" onClick={onDiagnostics}><Icon name="diagnostics" /><span>Connection diagnostics</span><Icon name="chevron" /></button></div>
   </div>;
 }
