@@ -30,6 +30,7 @@ export default function AccountPanel({ auth, syncStatus, onSync, onGuest, device
     finally { setBusy(false); }
   }
   if (auth.loading) return <p>Loading account…</p>;
+  if (auth.localOnly) return <div className="account-panel"><p>Account sign-in and transfers are temporarily unavailable. Results and settings are stored on this device.</p><p>Results that exist only in the cloud are not available until the connection is restored. Export a JSON backup from Statistics to keep a copy of local results.</p><button type="button" onClick={onGuest}>Close</button></div>;
   if (auth.recovery && auth.user) return <AccountRecovery auth={auth} />;
   if (auth.user) return <div className="account-panel">
     <p>Signed in as <strong>{auth.user.user_metadata?.nickname || auth.user.email}</strong>{auth.user.user_metadata?.nickname ? ` (${auth.user.email})` : ''}</p>

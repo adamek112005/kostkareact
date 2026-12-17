@@ -48,13 +48,13 @@ export function usePersonalization(auth) {
     }).catch(() => { if (active) setBackgroundAvailable(false); }).finally(() => { if (active) setBackgroundLoading(false); });
     const local = readLocal(owner);
     const remote = auth.user?.user_metadata?.cube_personalization;
-    const value = normalizePersonalization(local?.dirty ? local.profile : remote || local?.profile || readLocal('guest')?.profile || legacyProfile());
+    const value = normalizePersonalization(auth.localOnly ? local?.profile || remote || readLocal('guest')?.profile || legacyProfile() : local?.dirty ? local.profile : remote || local?.profile || readLocal('guest')?.profile || legacyProfile());
     setSaved(value); setDraft(value); setEditing(false);
-    setNeedsSync(Boolean(auth.user && local?.dirty));
-    setMessage(local?.dirty ? 'Saved on this device. Save again to sync this profile.' : '');
+    setNeedsSync(Boolean(!auth.localOnly && auth.user && local?.dirty));
+    setMessage(local?.dirty && !auth.localOnly ? 'Saved on this device. Save again to sync this profile.' : '');
     if (!local?.dirty) writeLocal(owner, value, false);
     return () => { active = false; if (currentOwner.current === owner) currentOwner.current = null; };
-  }, [auth.loading, owner]);
+  }, [auth.loading, auth.localOnly, owner]);
 
   const active = editing ? draft : saved;
   useEffect(() => {
@@ -96,7 +96,7 @@ export function usePersonalization(auth) {
     }
     const localOk = writeLocal(owner, value, Boolean(userId));
     setSaved(value);
-    if (!userId) {
+    if (!userId || auth.localOnly) {
       setNeedsSync(!localOk);
       setMessage(localOk ? 'Saved on this device.' : 'Could not save on this device.');
       setSaving(false);
@@ -112,7 +112,7 @@ export function usePersonalization(auth) {
     } catch {
       if (currentOwner.current === owner) setMessage(localOk ? 'Saved on this device; sync failed. Save again when online.' : 'Could not save or sync the profile.');
     } finally { setSaving(false); }
-  }, [draft, draftBackground, savedBackground, backgroundLoading, owner, auth.user?.id, auth.updatePersonalization]);
+  }, [draft, draftBackground, savedBackground, backgroundLoading, owner, auth.user?.id, auth.updatePersonalization, auth.localOnly]);
   return { profile: active, draft, hasBackground: Boolean(draftBackground), backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground,
     hasChanges: JSON.stringify(draft) !== JSON.stringify(saved) || draftBackground !== savedBackground, needsSync, isAccount: Boolean(auth.user), update, begin, cancel, reset, save, saving, message };
 }

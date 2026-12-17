@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createIndexedSolveStorage } from '../services/indexedSolveStorage.js';
 import { createAccountSolveStorage } from '../services/accountSolveStorage.js';
 import { cancelOutgoingTransfer, listOutgoingTransfers, listTransferDevices, receiveDeviceTransfers, registerTransferDevice, sendDeviceTransfer } from '../services/deviceTransfers.js';
-import { supabase } from '../services/supabaseClient.js';
 import { planBackupImport } from '../domain/backup.js';
+
+const cloudClient = () => import('../services/supabaseClient.js').then(module => module.supabase);
 
 export function useSolves(auth) {
   const guest = useRef(null), current = useRef(null), channel = useRef(null);
@@ -43,7 +44,7 @@ export function useSolves(auth) {
   }, []);
 
   const startSync = useCallback(context => {
-    if (!context?.userId || !active(context)) return Promise.resolve();
+    if (!context?.userId || context.localOnly || !active(context)) return Promise.resolve();
     if (context.syncing) { context.needsSync = true; return context.syncing; }
     context.syncing = (async () => {
       await prepare(context);
@@ -51,6 +52,8 @@ export function useSolves(auth) {
         context.needsSync = false;
         if (active(context)) setSnapshot(previous => ({ ...previous, syncStatus: 'syncing' }));
         const deviceId = await context.store.deviceId();
+        const supabase = await cloudClient();
+        if (!active(context)) return;
         await registerTransferDevice(supabase, context.userId, deviceId);
         const result = await receiveDeviceTransfers(context.store, supabase, context.userId, deviceId, () => active(context));
         const available = await listTransferDevices(supabase, context.userId, deviceId);
@@ -78,7 +81,12 @@ export function useSolves(auth) {
     const context = current.current;
     if (!context) throw new Error('History is loading.');
     await prepare(context);
-    if (context.userId) { await startSync(context); return; }
+    if (context.userId) {
+      if (!context.localOnly) { await startSync(context); return; }
+      const solves = await context.store.existing();
+      if (active(context) && solves) setSnapshot(previous => ({ ...previous, solves, error: null }));
+      return;
+    }
     const solves = await guest.current.read();
     if (active(context)) setSnapshot(previous => ({ ...previous, solves, error: null }));
   }, [prepare, startSync]);
@@ -109,12 +117,13 @@ export function useSolves(auth) {
 
   const sendTransfer = useCallback(async recipients => {
     const context = current.current;
-    if (!context?.userId || !active(context)) throw new Error('Sign in before sending results.');
+    if (!context?.userId || context.localOnly || !active(context)) throw new Error('Transfers are currently unavailable.');
     if (context.sending) throw new Error('A transfer is already being prepared.');
     context.sending = true;
     try {
       await prepare(context);
       const deviceId = await context.store.deviceId();
+      const supabase = await cloudClient();
       await registerTransferDevice(supabase, context.userId, deviceId);
       const result = await sendDeviceTransfer(context.store, supabase, context.userId, deviceId, recipients, () => active(context));
       const solves = await context.store.existing();
@@ -137,8 +146,9 @@ export function useSolves(auth) {
 
   const cancelTransfer = useCallback(async id => {
     const context = current.current;
-    if (!context?.userId || !active(context)) throw new Error('Sign in before cancelling a transfer.');
+    if (!context?.userId || context.localOnly || !active(context)) throw new Error('Transfers are currently unavailable.');
     const deviceId = await context.store.deviceId();
+    const supabase = await cloudClient();
     const cancelled = await cancelOutgoingTransfer(supabase, context.userId, deviceId, id);
     if (active(context)) { setOutgoingTransfers(previous => previous.filter(transfer => transfer.id !== id)); setTransferMessage(cancelled ? 'Transfer cancelled. Results on this device and existing cloud history were not deleted.' : 'The transfer was already completed or removed before it could be cancelled.'); }
   }, []);
@@ -153,15 +163,15 @@ export function useSolves(auth) {
   useEffect(() => {
     if (auth.loading) return;
     const userId = auth.user?.id || null;
-    const context = { active: true, userId, store: userId ? createAccountSolveStorage(userId) : guest.current, preparing: null, syncing: null, needsSync: false };
+    const context = { active: true, userId, localOnly: Boolean(auth.localOnly), store: userId ? createAccountSolveStorage(userId) : guest.current, preparing: null, syncing: null, needsSync: false };
     current.current = context;
     setDevices([]);
     setOutgoingTransfers([]);
     setTransferMessage('');
     setTransferWarnings([]);
-    setSnapshot({ solves: [], error: null, loading: true, syncStatus: userId ? 'pending' : 'local' });
-    void prepare(context).then(() => userId && startSync(context)).catch(() => {});
-    const refresh = () => { if (userId) void startSync(context).catch(() => {}); };
+    setSnapshot({ solves: [], error: null, loading: true, syncStatus: userId && !context.localOnly ? 'pending' : 'local' });
+    void prepare(context).then(() => userId && !context.localOnly && startSync(context)).catch(() => {});
+    const refresh = () => { if (userId && !context.localOnly) void startSync(context).catch(() => {}); };
     const interval = setInterval(refresh, 30000);
     window.addEventListener('online', refresh);
     window.addEventListener('focus', refresh);
@@ -176,7 +186,7 @@ export function useSolves(auth) {
       } catch { /* Cross-tab notifications are optional. */ }
     }
     return () => { context.active = false; clearInterval(interval); window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); channel.current?.close(); channel.current = null; };
-  }, [auth.loading, auth.user?.id, prepare, startSync]);
+  }, [auth.loading, auth.user?.id, auth.localOnly, prepare, startSync]);
 
   return { ...snapshot, reload, append, importBackup, add, update, remove, devices, outgoingTransfers, transferMessage, transferWarnings, sendTransfer, cancelTransfer, clearTransferWarnings };
 }

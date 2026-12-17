@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSolves } from './hooks/useSolves.js';
-import { useCloudAuth } from './hooks/useCloudAuth.js';
+import { useLocalIdentity } from './hooks/useLocalIdentity.js';
 import { formatSolveTime } from './domain/statistics.js';
 import { getSummarySelections, withPendingSolve } from './domain/summarySelections.js';
 import { getSolveStages } from './domain/solveStages.js';
@@ -34,7 +34,7 @@ const SolveList = lazy(() => import('./components/SolveList.jsx'));
 const Cube3D = lazy(() => import('./components/Cube3D.jsx'));
 
 export default function App() {
-  const auth = useCloudAuth();
+  const auth = useLocalIdentity();
   const solvesState = useSolves(auth);
   const timer = useGanTimer(solvesState.add);
   useScreenWakeLock(timer.status === 'connected');
