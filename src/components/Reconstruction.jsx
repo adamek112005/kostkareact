@@ -4,6 +4,7 @@ import { formatSolveTime } from '../domain/statistics.js';
 import { catalogInterpretations } from '../domain/reconstructionCatalog.js';
 import { buildEditedTimeline, parseEditedMoves, reconstructionSource, reconstructionStageKey } from '../domain/reconstructionEdits.js';
 import { copyText } from '../services/nativeUtilities.js';
+import { reconstructionCopyText } from '../domain/reconstructionCopy.js';
 
 const Cube3D = lazy(() => import('./Cube3D.jsx'));
 
@@ -33,6 +34,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) 
     catch { return { ...buildEditedTimeline(data, catalogGroups, {}, inferSlices), error: 'Saved edits are invalid and could not be applied.' }; }
   }, [data, catalogGroups, saved, validEdits, inferSlices]);
   const steps = timeline.steps;
+  const copyContent = reconstructionCopyText(solve.scramble, data.orientation, steps);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [mode, setMode] = useState(data.hasTiming ? 'original' : 'even');
@@ -130,9 +132,13 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) 
     } catch (error) { setEditError(error?.message || 'Could not save reconstruction changes.'); }
     finally { setSaving(false); }
   }
+  async function copyReconstruction(value, label) {
+    try { await copyText(value); setCopyMessage(`${label} copied.`); }
+    catch { setCopyMessage(`Could not copy ${label.toLowerCase()}.`); }
+  }
   return <section className="reconstruction">
     <p className="reconstruction-intro">{formatSolveTime(solve)} · Scramble: <code>{solve.scramble || '—'}</code></p>
-    {steps.length > 0 && <div className="csv-actions"><button type="button" onClick={async () => { try { await copyText([...data.orientation, ...steps.map(step => step.label)].join(' ')); setCopyMessage('Moves copied.'); } catch { setCopyMessage('Could not copy moves.'); } }}>Copy moves</button>{copyMessage && <span role="status">{copyMessage}</span>}</div>}
+    <div className="csv-actions"><button type="button" disabled={!copyContent.scramble} onClick={() => copyReconstruction(copyContent.scramble, 'Scramble')}>Copy scramble</button><button type="button" disabled={!copyContent.moves} onClick={() => copyReconstruction(copyContent.moves, 'Moves')}>Copy moves</button><button type="button" disabled={!copyContent.all} onClick={() => copyReconstruction(copyContent.all, 'All')}>Copy all</button>{copyMessage && <span role="status">{copyMessage}</span>}</div>
     {data.error && <p className="reconstruction-warning">{data.error}</p>}
     {data.warnings?.map(warning => <p className="reconstruction-warning" key={warning}>{warning}</p>)}
     {saved && !validEdits && <p className="reconstruction-warning">Saved edits do not match these recorded moves and were not applied.</p>}

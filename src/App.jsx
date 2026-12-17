@@ -25,6 +25,7 @@ import { useCubeInactivity } from './hooks/useCubeInactivity.js';
 import { usePersonalization } from './hooks/usePersonalization.js';
 import { useInspection } from './hooks/useInspection.js';
 import { useAppUpdates } from './hooks/useAppUpdates.js';
+import { useFirstConnectedCubeView } from './hooks/useFirstConnectedCubeView.js';
 import Personalization from './components/Personalization.jsx';
 import GeneralSettings from './components/GeneralSettings.jsx';
 import MainMenu, { SlidersIcon } from './components/MainMenu.jsx';
@@ -124,7 +125,7 @@ export function AppView({ timer, solvesState, auth }) {
     else timer.connect(cubes.length === 1 ? { expectedDeviceId: cubes[0].id } : {});
   }
 
-  useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
+  useFirstConnectedCubeView(timer.status, setCubeView);
   useEffect(() => { if (auth.recovery) setShowAccount(true); }, [auth.recovery]);
   useEffect(() => { if (timer.status !== 'connected') setShowDisconnect(false); }, [timer.status]);
   useEffect(() => { if (running) setHasStarted(true); }, [running]);
