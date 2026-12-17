@@ -3,7 +3,7 @@
 export function moveEventTime(event, receivedAt, previousAt, previousCubeTime) {
   const last = Number.isFinite(previousAt) ? previousAt : 0;
   const cubeTime = Number.isFinite(event.cubeTimestamp) ? event.cubeTimestamp : null;
-  const recovered = event.localTimestamp === null;
+  const recovered = !Number.isFinite(event.localTimestamp) || event.localTimestamp < 0 || event.localTimestamp > receivedAt + 1000 || event.localTimestamp < receivedAt - 60000;
   let at = receivedAt;
   if (recovered && cubeTime !== null && Number.isFinite(previousCubeTime)) {
     const delta = cubeTime - previousCubeTime;

@@ -1,4 +1,4 @@
-export function createCubeInactivityController({ onWarning, onExpire, now = Date.now, schedule = setTimeout, cancel = clearTimeout, isVisible = () => true, idleMs = 300000, warningMs = 15000 }) {
+export function createCubeInactivityController({ onWarning, onExpire, now = Date.now, schedule = setTimeout, cancel = clearTimeout, isVisible = () => true, idleMs = 180000, warningMs = 30000 }) {
   let active = false, warning = false, idleTimer = null, expiryTimer = null, idleDeadline = 0, deadline = 0;
 
   function stop() {

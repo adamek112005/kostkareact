@@ -208,6 +208,8 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .inactivity-window h2 { font-size: 1.25rem; }
 .inactivity-window p { color: var(--subtle); }
 .inactivity-yes { min-width: 100px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.inactivity-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .6rem; }
+.inactivity-disconnect { min-width: 100px; background: #b91c1c; border-color: #b91c1c; color: #fff; font-weight: 700; }
 .app.is-solving { min-height: 100dvh; margin-top: 0; margin-bottom: 0; padding-bottom: 0; display: grid; align-content: center; }
 .cube3d-face-art { position: absolute; inset: 0; width: 120px; height: 120px; pointer-events: none; backface-visibility: hidden; }
 .cube3d-face { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); background: #111827; border: 2px solid #111827; backface-visibility: hidden; }

@@ -100,10 +100,11 @@ export function AppView({ timer, solvesState, auth }) {
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
   const appUpdate = useAppUpdates(!running);
-  const inactivity = useCubeInactivity(timer.status === 'connected', timer.subscribeMoves, () => {
+  function disconnectInactiveCube(reason = 'inactivity') {
     if (timer.phase === 'running') timer.markDnf();
-    timer.disconnect('inactivity');
-  });
+    timer.disconnect(reason);
+  }
+  const inactivity = useCubeInactivity(timer.status === 'connected', timer.subscribeMoves, () => disconnectInactiveCube());
   const latestSolve = timer.pendingSolve || timer.lastSolve;
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
   const { holding, ready } = useManualTimerInput(timer, solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
@@ -265,7 +266,7 @@ export function AppView({ timer, solvesState, auth }) {
       {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}
       {backupPreview && <Modal title="Import backup" onClose={() => setBackupPreview(null)}><p>Results in backup: <strong>{backupPreview.length}</strong></p><p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p><p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p><label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label><div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div></Modal>}
       {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
-      {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} running={running} />}
+      {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} onDisconnect={() => disconnectInactiveCube('user')} running={running} />}
     </main>
   );
 }

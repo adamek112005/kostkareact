@@ -4,7 +4,7 @@ import { RECOMMENDED_ALGORITHMS, F2L_CASE_SETUPS, ADVANCED_F2L_CASES } from '../
 import { SPEEDCUBEDB_CASES } from '../domain/speedcubedbCases.js';
 import { getF2lCaseFacelets } from '../domain/diagrams.js';
 import CaseImage from './CaseImage.jsx';
-import { getCaseCache, loadCaseCache, cachedCases, caseSignature, analyzeCases, saveCaseEntries } from '../domain/caseCache.js';
+import { getCaseCache, loadCaseCache, cachedCases, caseSignature, compactCaseEntries, analyzeCases, saveCaseEntries } from '../domain/caseCache.js';
 import { createAdvancedCaseCounter, createUsageMatcher } from '../domain/algorithmUsage.js';
 import { statisticsCache } from '../domain/statisticsCache.js';
 
@@ -71,9 +71,19 @@ function Algorithms({ solves, onClose, initialSet = null }) {
     let active = true;
     let offset = 0;
     let timer;
+    let compactTimer;
+    let compactOffset = 0;
     const cache = getCaseCache();
     let output = [];
     let pending = [];
+    function compactBatch() {
+      if (!active) return;
+      const end = Math.min(compactOffset + 50, solves.length);
+      const entries = compactCaseEntries(cache, solves.slice(compactOffset, end));
+      compactOffset = end;
+      if (entries.length) void saveCaseEntries(entries);
+      if (compactOffset < solves.length) compactTimer = setTimeout(compactBatch, 0);
+    }
     function processBatch() {
       const end = Math.min(offset + 20, pending.length);
       const entries = [];
@@ -89,7 +99,8 @@ function Algorithms({ solves, onClose, initialSet = null }) {
         catch { output.push(solve); }
       }
       if (!active) return;
-      setAnalysed(output.slice());
+      // Avoid rescanning the growing history and rerendering on every small batch.
+      if (offset === pending.length || offset % 200 === 0) setAnalysed(output.slice());
       if (entries.length) void saveCaseEntries(entries);
       if (offset < pending.length) timer = setTimeout(processBatch, 0);
     }
@@ -98,9 +109,10 @@ function Algorithms({ solves, onClose, initialSet = null }) {
       output = cachedSolves(solves, cache);
       pending = solves.filter(solve => !solve.cases && !solve.dnf && !cachedCases(cache, solve));
       setAnalysed(output);
+      compactTimer = setTimeout(compactBatch, 0);
       if (pending.length) processBatch();
     });
-    return () => { active = false; clearTimeout(timer); };
+    return () => { active = false; clearTimeout(timer); clearTimeout(compactTimer); };
   }, [solves]);
   const stats = useMemo(() => computeStats(analysed), [analysed]);
   useEffect(() => {

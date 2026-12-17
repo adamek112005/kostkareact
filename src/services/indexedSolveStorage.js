@@ -1,3 +1,5 @@
+import { decodeSolves, encodeSolve, encodeSolves } from './solveCodec.js';
+
 // Transactions serialize writes across tabs. The legacy localStorage copy is
 // intentionally retained: migration must never remove the user's only backup.
 export function createIndexedSolveStorage({ indexedDB = globalThis.indexedDB, storage = globalThis.localStorage, name = 'cube_solve_history_v1' } = {}) {
@@ -29,10 +31,11 @@ export function createIndexedSolveStorage({ indexedDB = globalThis.indexedDB, st
             previous = previous.filter(item => item && typeof item === 'object');
           }
           if (!Array.isArray(previous)) throw new Error('Invalid history database format.');
+          previous = decodeSolves(previous);
           const result = transform(previous);
           if (!result || !Array.isArray(result.solves)) throw new Error('Invalid history update.');
           output = result;
-          store.put(result.solves, 'solves');
+          store.put(encodeSolves(result.solves), 'solves');
         } catch (error) { failure = error; tx.abort(); }
       };
       tx.oncomplete = () => resolve(output);
@@ -41,7 +44,19 @@ export function createIndexedSolveStorage({ indexedDB = globalThis.indexedDB, st
     });
   }
   return {
-    async read() { return (await mutate(solves => ({ solves }))).solves; },
+    async read() {
+      const db = await open();
+      const raw = await new Promise((resolve, reject) => {
+        const tx = db.transaction('history', 'readonly');
+        const request = tx.objectStore('history').get('solves');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Could not read history.'));
+      });
+      if (raw === undefined) return (await mutate(solves => ({ solves }))).solves;
+      if (!Array.isArray(raw)) throw new Error('Invalid history database format.');
+      if (raw.some(solve => encodeSolve(solve) !== solve)) return (await mutate(solves => ({ solves }))).solves;
+      return decodeSolves(raw);
+    },
     mutate,
     async claimAccount(userId) {
       const db = await open();

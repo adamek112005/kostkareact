@@ -302,8 +302,8 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     const move = normalizeCubeEventMove(rawMove);
     if (!move) { record('move_rejected', { reason: 'unsupported_notation', move: typeof rawMove === 'string' ? rawMove : '' }); return; }
     const processMove = (item) => {
-      const recoveredDuringSolve = item.recovered && (s.phase === 'armed' || s.phase === 'running');
       const timing = moveEventTime(item, item.at, s.lastMoveAt, s.lastCubeTimestamp);
+      const recoveredDuringSolve = timing.approximate && (s.phase === 'armed' || s.phase === 'running');
       if (recoveredDuringSolve) s.timingApproximate = true;
       s.lastCubeTimestamp = timing.cubeTime;
       if (item.serial !== null) {
@@ -311,14 +311,14 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         s.lastSerial = item.serial;
       }
       record('move_processed', { move: item.move, serial: item.serial, recovered: item.recovered, needsReset: Boolean(s.needsReset) });
-      applyMove(item.move, timing.at, item.recovered, { localTimestamp: Number.isFinite(item.localTimestamp) ? item.localTimestamp : null, cubeTimestamp: Number.isFinite(item.cubeTimestamp) ? item.cubeTimestamp : null });
+      applyMove(item.move, timing.at, timing.approximate, { localTimestamp: Number.isFinite(item.localTimestamp) ? item.localTimestamp : null, cubeTimestamp: Number.isFinite(item.cubeTimestamp) ? item.cubeTimestamp : null });
       reconcileDeferred();
       maybeFinish(timing.at);
       setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, lastMoveAt: s.lastMoveAt, scrambleProgress: cubeScrambleProgress(s), ...(recoveredDuringSolve ? { message: 'A move was recovered by the cube, but its timing may be inaccurate.' } : {}) }));
       scheduleFaceletsRefresh(s, 'after_move');
     };
     const serial = cubeSerial(event.serial);
-    const item = { move, serial, at: performance.now(), recovered: event.localTimestamp === null, localTimestamp: event.localTimestamp, cubeTimestamp: event.cubeTimestamp };
+    const item = { move, serial, at: performance.now(), recovered: !Number.isFinite(event.localTimestamp), localTimestamp: event.localTimestamp, cubeTimestamp: event.cubeTimestamp };
     // During recovery show incoming moves, but do not advance scramble or timer.
     if (s.needsReset || s.phase === 'interrupted') {
       if (serial !== null && s.lastSerial !== null && compareCubeSerial(serial, s.lastSerial) !== 'ahead') {
@@ -373,7 +373,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       catch (error) { current.current.dataUncertain = true; record('event_handler_error', { eventType: typeof event?.type === 'string' ? event.type : 'unknown', error: error?.name || 'Error' }); setView(v => ({ ...v, message: 'A cube event could not be processed. Solve the cube and press Reset.' })); }
     };
     try {
-      const connection = await connectCube(safeHandleEvent, { ...options, onDiagnostic: record });
+      const connection = await connectCube(safeHandleEvent, { ...options, onDiagnostic: record, isSolving: () => ['running', 'settling', 'saving'].includes(current.current.phase) });
       if (attempt !== connectAttempt.current) { connection.close('pagehide'); return; }
       current.current.connection = connection; record('connect_success'); setView(v => ({ ...v, status: 'connected', deviceName: connection?.deviceName || '' }));
     }

@@ -1,4 +1,5 @@
 import { extractSolveCases } from '../domain/cubeEngine.js';
+import { encodeSolve } from '../services/solveCodec.js';
 
 // Increase the database version when classification rules change.
 const DATABASE = 'cube_case_analysis_v1';
@@ -7,7 +8,23 @@ const memoryCache = new Map();
 let loading;
 
 export function caseSignature(solve) {
-  return JSON.stringify([solve.scramble || '', solve.moves || []]);
+  return JSON.stringify([solve.scramble || '', encodeSolve({ moves: solve.moves || [] }).moves]);
+}
+
+const legacySignature = solve => JSON.stringify([solve.scramble || '', solve.moves || []]);
+
+export function compactCaseEntries(cache, solves) {
+  const entries = [];
+  for (const solve of solves) {
+    const id = String(solve.id), entry = cache.get(id);
+    if (!entry || entry.signature !== legacySignature(solve)) continue;
+    const signature = caseSignature(solve);
+    if (signature.length >= entry.signature.length) continue;
+    const compact = { ...entry, signature };
+    cache.set(id, compact);
+    entries.push([id, compact]);
+  }
+  return entries;
 }
 
 export function getCaseCache() { return memoryCache; }
@@ -42,7 +59,7 @@ export function loadCaseCache() {
 
 export function cachedCases(cache, solve) {
   const entry = cache.get(String(solve.id));
-  if (!entry || entry.signature !== caseSignature(solve) || !entry.cases || !Array.isArray(entry.cases.f)) return null;
+  if (!entry || (entry.signature !== caseSignature(solve) && entry.signature !== legacySignature(solve)) || !entry.cases || !Array.isArray(entry.cases.f)) return null;
   return entry.cases;
 }
 

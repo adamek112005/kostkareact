@@ -3,6 +3,25 @@ import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
 import { createAccountSolveStorage } from './accountSolveStorage.js';
 
+test('existing account data and pending versions are compacted without changing the saved results', async () => {
+  const indexedDB = new IDBFactory(), name = 'legacy-account';
+  const solve = { id: 'one', time: 12.34, moves: Array.from({ length: 60 }, (_, i) => ({ m: i % 2 ? 'R' : 'U', t: i * 120, localTimestamp: 123000.125 + i, cubeTimestamp: 56000 + i })) };
+  const state = { initialized: true, solves: [solve], pending: { one: { token: 'keep', solve } }, syncCursor: '4' };
+  const seed = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 1); request.onupgradeneeded = () => request.result.createObjectStore('accounts'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  await new Promise((resolve, reject) => { const tx = seed.transaction('accounts', 'readwrite'); tx.objectStore('accounts').put(state, 'account'); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+  seed.close();
+  const account = createAccountSolveStorage('account', { indexedDB, name });
+  assert.deepEqual(await account.existing(), [solve]);
+  assert.deepEqual(await account.pending(), [state.pending.one]);
+  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  const saved = await new Promise((resolve, reject) => { const request = db.transaction('accounts', 'readonly').objectStore('accounts').get('account'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  assert.ok(saved.solves[0].moves.__cubert_compact_moves_v1 || saved.solves[0].moves.__cubert_compact_moves_v2);
+  assert.equal(saved.pending.one.__cubert_pending_solve_ref_v1, 'one');
+  assert.equal(saved.syncCursor, '4');
+  assert.ok(JSON.stringify(saved).length < JSON.stringify(state).length);
+  db.close();
+});
+
 test('imports local history once and keeps accounts isolated', async () => {
   const indexedDB = new IDBFactory();
   const a = createAccountSolveStorage('a', { indexedDB });

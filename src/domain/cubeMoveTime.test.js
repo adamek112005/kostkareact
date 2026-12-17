@@ -13,3 +13,6 @@ test('missing or invalid cube clocks fall back to reception without moving backw
   assert.equal(moveEventTime({ localTimestamp: null, cubeTimestamp: 50 }, 2000, 1000, 100).at, 2000);
   assert.equal(moveEventTime({ localTimestamp: 900 }, 2000, 1000, null).at, 1000);
 });
+test('an omitted host timestamp is treated as approximate, not as exact', () => {
+  assert.deepEqual(moveEventTime({ cubeTimestamp: 150 }, 2000, 1000, 100), { at: 1050, cubeTime: 150, approximate: true });
+});

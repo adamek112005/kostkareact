@@ -5,7 +5,7 @@ import { monitorCubeTransport } from './cubeTransportMonitor.js';
 // Gen4 moves in a single notification. The dependency is pinned in the lockfile.
 const loadBluetoothModule = () => import('smartcube-web-bluetooth');
 
-export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () => {}, loadModule = loadBluetoothModule } = {}) {
+export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () => {}, isSolving = () => false, loadModule = loadBluetoothModule, scheduleInterval = setInterval, cancelInterval = clearInterval } = {}) {
   const record = (type, details = {}) => { try { onDiagnostic(type, details); } catch { /* Diagnostics must never affect the connection. */ } };
   if (!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable. Use Chrome or Edge over HTTPS.');
   const { connectGanCube } = await loadModule();
@@ -74,7 +74,11 @@ export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () 
   try { await send('REQUEST_FACELETS', { reason: 'connect' }); await send('REQUEST_BATTERY', { reason: 'connect' }); }
   catch (error) { closed = true; monitor.close(); subscription.unsubscribe(); connection.disconnect(); throw error; }
   if (selectedDevice) saveCube(selectedDevice, connection.deviceMAC);
-  const batteryTimer = setInterval(() => { send('REQUEST_BATTERY', { reason: 'periodic' }).catch(() => {}); }, 60000);
+  const batteryTimer = scheduleInterval(() => {
+    if (closed) return;
+    if (isSolving()) { record('battery_request_deferred', { reason: 'solve_in_progress' }); return; }
+    void send('REQUEST_BATTERY', { reason: 'periodic' }).catch(() => {});
+  }, 60000);
   return {
     send,
     deviceName: connection.deviceName,
@@ -82,7 +86,7 @@ export async function connectGan(onEvent, { expectedDeviceId, onDiagnostic = () 
       if (closed) return;
       record('transport_close', { reason, ...context() });
       closed = true;
-      clearInterval(batteryTimer);
+      cancelInterval(batteryTimer);
       monitor.close();
       subscription.unsubscribe();
       try { void Promise.resolve(connection.disconnect()).catch(() => {}); }

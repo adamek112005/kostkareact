@@ -1,3 +1,5 @@
+import { accountStateNeedsCompaction, decodeAccountState, encodeAccountState } from './solveCodec.js';
+
 const TOMBSTONE = '__cube_deleted';
 const ORDER = '__cube_order';
 const CLOCK = '__cube_clock';
@@ -62,7 +64,7 @@ function prepareGuestImports(guest, existing, deletedIds) {
 // A separate bucket for each account prevents cross-account data disclosure.
 export function createAccountSolveStorage(userId, { indexedDB = globalThis.indexedDB, name = 'cube_account_history_v1' } = {}) {
   if (!userId) throw new Error('An account is required.');
-  let opening;
+  let opening, compactionChecked = false;
   const open = () => opening ||= new Promise((resolve, reject) => {
     if (!indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
     const request = indexedDB.open(name, 1);
@@ -80,10 +82,10 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
       let output, failure;
       request.onsuccess = () => {
         try {
-          const result = fn(request.result);
+          const result = fn(decodeAccountState(request.result));
           if (!result || !result.state) throw new Error('Invalid account history update.');
           output = result.value;
-          store.put(result.state, userId);
+          store.put(encodeAccountState(result.state), userId);
         } catch (error) { failure = error; tx.abort(); }
       };
       tx.oncomplete = () => resolve(output);
@@ -95,11 +97,22 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
   return {
     async existing() {
       const db = await open();
-      return new Promise((resolve, reject) => {
+      const raw = await new Promise((resolve, reject) => {
         const tx = db.transaction('accounts', 'readonly'); const request = tx.objectStore('accounts').get(userId);
-        request.onsuccess = () => resolve(request.result?.initialized ? request.result.solves : null);
+        request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
+      if (!raw?.initialized) return null;
+      const state = decodeAccountState(raw);
+      if (!compactionChecked && accountStateNeedsCompaction(raw, state)) {
+        try {
+          const solves = await transaction(current => { const latest = requireState(current); return { state: latest, value: latest.solves }; });
+          compactionChecked = true;
+          return solves;
+        } catch (error) { compactionChecked = false; throw error; }
+      }
+      compactionChecked = true;
+      return state.solves;
     },
     initialize(remote, guest, syncCursor = null) {
       return transaction(state => {

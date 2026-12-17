@@ -2,6 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectGan } from './ganCube.js';
 
+test('periodic battery requests are deferred while a solve is active', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });
+  const commands = []; let callback, solving = true, cancelled = false;
+  const connection = { events$: { subscribe() { return { unsubscribe() {} }; } }, async sendCubeCommand(command) { commands.push(command.type); }, disconnect() {} };
+  try {
+    const adapter = await connectGan(() => {}, { isSolving: () => solving, scheduleInterval: fn => { callback = fn; return 3; }, cancelInterval: id => { cancelled = id === 3; }, loadModule: async () => ({ connectGanCube: async () => connection }) });
+    callback(); await Promise.resolve();
+    assert.deepEqual(commands, ['REQUEST_FACELETS', 'REQUEST_BATTERY']);
+    solving = false; callback(); await Promise.resolve();
+    assert.deepEqual(commands, ['REQUEST_FACELETS', 'REQUEST_BATTERY', 'REQUEST_BATTERY']);
+    adapter.close(); assert.equal(cancelled, true);
+  } finally { if (original) Object.defineProperty(globalThis, 'navigator', original); else delete globalThis.navigator; }
+});
+
 test('Bluetooth adapter preserves GAN events, commands and cleanup with the maintained API', async () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });

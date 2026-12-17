@@ -15,6 +15,17 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
     const PLL_SIG = {'01436527':'Aa','01632547':'Ab','03654721':'E','01276543':'F','01476325':'Ga','01652743':'Gb','03472165':'Gc','05276341':'Gd','05274163':'H','01256347':'Ja','01236745':'Jb','01674523':'Na','05634127':'Nb','03216547':'Ra','01432765':'Rb','01472563':'T','01274365':'Ua','01254763':'Ub','01654327':'V','01634725':'Y','03214765':'Z'};
     const OLL_NUM_TO_SIG = Object.fromEntries(Object.entries(OLL_SIG).map(([sig, num]) => [num, sig]));
     const PLL_NAME_TO_SIG = Object.fromEntries(Object.entries(PLL_SIG).map(([sig, name]) => [name, sig]));
+    // Positions are aligned with the existing VisualCube case image, including
+    // the final U-layer alignment for Ra and Jb. Other PLL diagrams are unchanged.
+    const PLL_IMAGE_ARROWS = {
+      Y: 'U0U8,U1U3,U8U0,U3U1',
+      Ra: 'U1U3,U2U8,U8U2,U3U1',
+      Ja: 'U1U5,U2U8,U5U1,U8U2',
+      Jb: 'U2U8,U5U7,U8U2,U7U5',
+      F: 'U1U7,U2U8,U8U2,U7U1',
+      Aa: 'U0U2,U2U8,U8U0',
+      Ab: 'U0U8,U2U0,U8U2',
+    };
     const ALL_EDGES = [
       [1, 46], [5, 10], [7, 19], [3, 37],
       [28, 25], [32, 16], [34, 52], [30, 43],
@@ -223,6 +234,8 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
         if (caseId === 'E') {
           params.set('arw', 'U0U6,U6U0,U2U8,U8U2');
           params.set('ac', 'grey');
+        } else if (PLL_IMAGE_ARROWS[caseId]) {
+          params.set('arw', PLL_IMAGE_ARROWS[caseId]);
         } else if (sig && !String(caseId || '').startsWith('G')) {
           const topPos = [0, 1, 2, 5, 8, 7, 6, 3];
           const arrows = [];

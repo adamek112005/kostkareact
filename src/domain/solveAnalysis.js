@@ -1,6 +1,12 @@
 import { analyzeSteps } from './cubeEngine.js';
+import { normalizeFaceMove } from './faceMove.js';
 
-const movePattern = /^[URFDLBurfdlbMES](?:2|')?$/;
+function normalizeRecordedMove(move) {
+  if (typeof move !== 'string') return null;
+  const fourTurns = move.match(/^([URFDLB]w|[URFDLBurfdlbMESmes])4'?$/);
+  if (fourTurns) return `${fourTurns[1].length === 2 ? fourTurns[1][0].toLowerCase() : /[mes]/.test(fourTurns[1]) ? fourTurns[1].toUpperCase() : fourTurns[1]}4`;
+  return normalizeFaceMove(move);
+}
 
 export function savedSolveMs(solve) {
   if (Number.isFinite(solve?.ms) && solve.ms > 0) return solve.ms;
@@ -13,11 +19,13 @@ export function readTimedMoves(solve) {
   const moves = raw.map(item => {
     if (typeof item === 'string') {
       const match = item.match(/^([^@]+)@(\d+(?:\.\d+)?)$/);
-      return match ? { m: match[1], t: Number(match[2]) } : null;
+      const m = match && normalizeRecordedMove(match[1]);
+      return m ? { m, t: Number(match[2]) } : null;
     }
-    return item && typeof item.m === 'string' && Number.isFinite(item.t) ? { m: item.m, t: item.t } : null;
+    const m = item && normalizeRecordedMove(item.m);
+    return m && Number.isFinite(item.t) ? { m, t: item.t } : null;
   });
-  if (!moves.length || moves.some((move, index) => !move || !movePattern.test(move.m) || move.t < 0 || (index > 0 && move.t < moves[index - 1].t)) || !moves.some(move => move.t > 0)) return null;
+  if (!moves.length || moves.some((move, index) => !move || move.t < 0 || (index > 0 && move.t < moves[index - 1].t)) || !moves.some(move => move.t > 0)) return null;
   return moves;
 }
 
