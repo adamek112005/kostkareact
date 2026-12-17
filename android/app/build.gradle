@@ -6,6 +6,8 @@ def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+def cubertVersionCode = Integer.parseInt(System.getenv('CUBE_ANDROID_VERSION_CODE') ?: '1')
+if (cubertVersionCode < 1 || cubertVersionCode > 2100000000) throw new GradleException('Invalid Cubert version code')
 
 android {
     namespace = "pl.cubetimer.app"
@@ -13,8 +15,8 @@ android {
     defaultConfig {
         applicationId "pl.cubetimer.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode cubertVersionCode
+        versionName cubertVersionCode == 1 ? "1.0" : "1.0.${cubertVersionCode}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

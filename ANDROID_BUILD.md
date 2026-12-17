@@ -16,4 +16,12 @@ Pop-Location
 
 The output is `android/app/build/outputs/apk/debug/app-debug.apk`. The debug signing key is local to the build machine; do not commit signing keys. The Android app has separate local storage from the web app, so move existing results with the JSON backup export and import.
 
+## Automatic test updates
+
+The Pages workflow builds a new test APK on every push to `main`. It uses the repository Actions secret `CUBERT_ANDROID_SIGNING_KEY`, containing the base64-encoded **existing** debug keystore. The workflow rejects a missing key, a different signing certificate or a different app ID instead of publishing an incompatible update. The private key must never be committed, logged, or shared in chat. Anyone able to change workflows that access the secret can potentially misuse it; this is a test signing setup, not a production release key.
+
+The workflow sets the same monotonically increasing version code for the Android build and the update checker, publishes the APK and a metadata file together, and checks their package and certificate before deployment. Android itself verifies the signing certificate when installing the APK. The application checks for updates while open and idle, and asks the user to download and approve installation; it cannot update silently. The first APK (version code 1) predates the checker, so it must be updated manually once. Switching to a new release key later cannot update the existing debug APK directly: export and verify a JSON backup before uninstalling it.
+
+For a local test build with a chosen version, set both `CUBE_ANDROID_VERSION_CODE` and `VITE_ANDROID_VERSION_CODE` to the same positive integer before running the build commands above. Keep the existing package ID and signing key; never replace the debug keystore with a newly generated one if you want to install over the currently installed test APK.
+
 `src/native/bluetoothShim.js` is based on the Web Bluetooth shim from `@capgo/capacitor-bluetooth-low-energy` and includes native device selection, advertisement forwarding, and GATT serialization. The upstream MPL 2.0 license is included in `src/native/BLUETOOTH_SHIM_LICENSE.txt`.

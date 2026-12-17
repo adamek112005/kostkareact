@@ -24,6 +24,7 @@ import { useScreenWakeLock } from './hooks/useScreenWakeLock.js';
 import { useCubeInactivity } from './hooks/useCubeInactivity.js';
 import { usePersonalization } from './hooks/usePersonalization.js';
 import { useInspection } from './hooks/useInspection.js';
+import { useAppUpdates } from './hooks/useAppUpdates.js';
 import Personalization from './components/Personalization.jsx';
 import GeneralSettings from './components/GeneralSettings.jsx';
 
@@ -90,6 +91,7 @@ export function AppView({ timer, solvesState, auth }) {
   const [message, setMessage] = useState('');
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
+  const appUpdate = useAppUpdates(!running);
   const inactivity = useCubeInactivity(timer.status === 'connected', timer.subscribeMoves, () => {
     if (timer.phase === 'running') timer.markDnf();
     timer.disconnect('inactivity');
@@ -171,6 +173,7 @@ export function AppView({ timer, solvesState, auth }) {
   return (
     <main className={`app${running ? ' is-solving' : ''}`}>
       <header className="app-header"><div className="connection-controls"><button onClick={() => timer.status === 'connected' ? setShowDisconnect(true) : setShowCubePicker(true)} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button className="settings-button" aria-label="Settings" onClick={() => { personalization.begin(); setSettingsTab('general'); setShowSettings(true); }}>⚙</button></header>
+      {!running && appUpdate && <Notice key={`app-update-${appUpdate.versionCode}`}>Cubert {appUpdate.versionName} is available. <a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
       <section className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button onClick={() => { inspection.reset(); timer.previousScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Previous scramble">←</button><button onClick={() => { inspection.reset(); timer.reset(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Reset cube state to solved" title="Solve the physical cube first, then reset its tracked position">Reset cube</button><button onClick={() => { inspection.reset(); timer.nextScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Next scramble">→</button></div>
