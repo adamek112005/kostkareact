@@ -479,6 +479,18 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
   border-radius: var(--personal-radius, .7rem);
 }
 .settings-button { min-width: 2.8rem; padding: .45rem; }
+.main-menu-trigger-icon { display: block; width: 1.35rem; height: 1.35rem; margin: auto; }
+.main-menu-modal { width: min(100%, 440px); border-radius: var(--personal-radius, .85rem); }
+.main-menu-grid { display: grid; gap: .65rem; margin-top: 1rem; }
+.main-menu-tile { display: flex; align-items: center; gap: .85rem; width: 100%; min-height: 4.65rem; padding: .8rem; text-align: left; text-decoration: none; border: 1px solid var(--border); border-radius: var(--personal-radius, .75rem); background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%); color: var(--text); }
+.main-menu-tile:hover { border-color: var(--accent); }
+.main-menu-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.main-menu-icon-wrap { flex: 0 0 2.8rem; display: grid; place-items: center; width: 2.8rem; height: 2.8rem; border-radius: .65rem; background: color-mix(in srgb, var(--surface) 84%, var(--accent) 16%); color: var(--accent); }
+.main-menu-icon { display: block; width: 1.45rem; height: 1.45rem; }
+.main-menu-copy { display: grid; gap: .2rem; flex: 1; min-width: 0; }
+.main-menu-copy strong { font-size: 1rem; }
+.main-menu-copy > span { color: var(--subtle); font-size: .82rem; line-height: 1.3; }
+.main-menu-chevron { flex: 0 0 1.1rem; width: 1.1rem; height: 1.1rem; color: var(--subtle); }
 .timer-controls { gap: .55rem; margin: .8rem 0 .45rem; }
 .timer-controls button { min-width: 2.8rem; font-weight: 600; }
 .timer-controls button:nth-child(2) { min-width: 7.5rem; }

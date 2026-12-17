@@ -27,6 +27,7 @@ import { useInspection } from './hooks/useInspection.js';
 import { useAppUpdates } from './hooks/useAppUpdates.js';
 import Personalization from './components/Personalization.jsx';
 import GeneralSettings from './components/GeneralSettings.jsx';
+import MainMenu, { SlidersIcon } from './components/MainMenu.jsx';
 
 const Statistics = lazy(() => import('./components/Statistics.jsx'));
 const Algorithms = lazy(() => import('./components/Algorithms.jsx'));
@@ -53,7 +54,8 @@ export function AppView({ timer, solvesState, auth }) {
   const [showAlgorithms, setShowAlgorithms] = useState(false);
   const [algorithmInitialSet, setAlgorithmInitialSet] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [settingsTab, setSettingsTab] = useState('general');
+  const [showMainMenu, setShowMainMenu] = useState(false);
+  const [showPersonalization, setShowPersonalization] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const [backupPreview, setBackupPreview] = useState(null);
@@ -71,7 +73,9 @@ export function AppView({ timer, solvesState, auth }) {
   const closeSummary = useCallback(() => setSummaryKind(null), []);
   const closeSolves = useCallback(() => setShowSolves(false), []);
   const closeSolveDetail = useCallback(() => setSelectedId(null), []);
-  const closeSettings = useCallback(() => { if (personalization.saving) return; personalization.cancel(); setShowSettings(false); }, [personalization.saving, personalization.cancel]);
+  const closeSettings = useCallback(() => setShowSettings(false), []);
+  const closePersonalization = useCallback(() => { if (personalization.saving) return; personalization.cancel(); setShowPersonalization(false); }, [personalization.saving, personalization.cancel]);
+  const closeMainMenu = useCallback(() => setShowMainMenu(false), []);
   const closeAlgorithms = useCallback(() => setShowAlgorithms(false), []);
   const [cubeTexture, setCubeTexture] = useState(() => {
     try { const saved = localStorage.getItem('gan_cube_texture'); return saved === 'cartoon' ? 'cubert' : ['cubert', 'classic', 'glossy', 'carbon'].includes(saved) ? saved : 'cubert'; } catch { return 'cubert'; }
@@ -98,7 +102,16 @@ export function AppView({ timer, solvesState, auth }) {
   });
   const latestSolve = timer.pendingSolve || timer.lastSolve;
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
-  const { holding, ready } = useManualTimerInput(timer, solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showCubePicker || showDisconnect || showSettings || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
+  const { holding, ready } = useManualTimerInput(timer, solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
+
+  function openMenuSection(section) {
+    setShowMainMenu(false);
+    if (section === 'account') { setShowAccount(true); return; }
+    if (section === 'personalization') {
+      personalization.begin();
+      setShowPersonalization(true);
+    } else if (section === 'settings') setShowSettings(true);
+  }
 
   useEffect(() => { if (timer.status === 'connected') setCubeView('3D'); }, [timer.status]);
   useEffect(() => { if (auth.recovery) setShowAccount(true); }, [auth.recovery]);
@@ -172,7 +185,7 @@ export function AppView({ timer, solvesState, auth }) {
   }
   return (
     <main className={`app${running ? ' is-solving' : ''}`}>
-      <header className="app-header"><div className="connection-controls"><button onClick={() => timer.status === 'connected' ? setShowDisconnect(true) : setShowCubePicker(true)} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button className="settings-button" aria-label="Settings" onClick={() => { personalization.begin(); setSettingsTab('general'); setShowSettings(true); }}>⚙</button></header>
+      <header className="app-header"><div className="connection-controls"><button onClick={() => timer.status === 'connected' ? setShowDisconnect(true) : setShowCubePicker(true)} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : 'Connect'}</button>{timer.status === 'connected' && <span className="battery" aria-label={`Battery ${timer.battery == null ? 'unknown' : `${timer.battery}%`}`}><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={timer.battery == null ? 0 : 13 * Math.max(0, Math.min(100, timer.battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>{timer.battery == null ? '—' : `${timer.battery}%`}</span>}</div><button type="button" className="settings-button" aria-label="Open menu" title="Menu" onClick={() => setShowMainMenu(true)}><SlidersIcon className="main-menu-trigger-icon" /></button></header>
       {!running && appUpdate && <Notice key={`app-update-${appUpdate.versionCode}`}>Cubert {appUpdate.versionName} is available. <a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
       {timer.message && <Notice role="alert" key={timer.message}>{timer.message}</Notice>}
       <section className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
@@ -234,7 +247,9 @@ export function AppView({ timer, solvesState, auth }) {
           </>}
         </div>
       </div>}
-      {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal"><div className="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" role="tab" aria-selected={settingsTab === 'general'} onClick={() => setSettingsTab('general')}>General</button><button type="button" role="tab" aria-selected={settingsTab === 'personalization'} onClick={() => setSettingsTab('personalization')}>Personalization</button></div>{settingsTab === 'general' ? <div role="tabpanel"><GeneralSettings cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture} setCubeTexture={setCubeTexture} hideTime={hideTime} setHideTime={setHideTime} inspectionEnabled={inspectionEnabled} setInspectionEnabled={setInspectionEnabled} onAccount={() => { closeSettings(); setShowAccount(true); }} onDiagnostics={() => { closeSettings(); setShowDiagnostics(true); }} /></div> : <div role="tabpanel"><Personalization model={personalization} onClose={closeSettings} /></div>}</Modal>}
+      {showMainMenu && <Modal title="Menu" onClose={closeMainMenu} className="main-menu-modal"><MainMenu onSelect={openMenuSection} /></Modal>}
+      {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal"><GeneralSettings cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture} setCubeTexture={setCubeTexture} hideTime={hideTime} setHideTime={setHideTime} inspectionEnabled={inspectionEnabled} setInspectionEnabled={setInspectionEnabled} onDiagnostics={() => { closeSettings(); setShowDiagnostics(true); }} /></Modal>}
+      {showPersonalization && <Modal title="Personalization" onClose={closePersonalization} className="settings-modal"><Personalization model={personalization} onClose={closePersonalization} /></Modal>}
       {showAccount && <Modal title="Account & sync" onClose={() => setShowAccount(false)}><AccountPanel auth={auth} syncStatus={solvesState.syncStatus} onSync={reload} onGuest={() => setShowAccount(false)} devices={solvesState.devices} outgoingTransfers={solvesState.outgoingTransfers} transferMessage={solvesState.transferMessage} transferWarnings={solvesState.transferWarnings} onSend={solvesState.sendTransfer} onCancelTransfer={solvesState.cancelTransfer} onClearWarnings={solvesState.clearTransferWarnings} /></Modal>}
       {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}
       {backupPreview && <Modal title="Import backup" onClose={() => setBackupPreview(null)}><p>Results in backup: <strong>{backupPreview.length}</strong></p><p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p><p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p><label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label><div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div></Modal>}
