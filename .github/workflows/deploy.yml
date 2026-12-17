@@ -57,7 +57,7 @@ jobs:
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep 'SHA256:'
       - name: Build Android APK
         working-directory: android
-        run: bash ./gradlew assembleDebug --no-daemon --console plain
+        run: CUBE_ANDROID_KEYSTORE="$HOME/.android/debug.keystore" bash ./gradlew assembleDebug --no-daemon --console plain
       - name: Verify APK identity and signature
         run: |
           set -euo pipefail

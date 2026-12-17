@@ -8,10 +8,16 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 def cubertVersionCode = Integer.parseInt(System.getenv('CUBE_ANDROID_VERSION_CODE') ?: '1')
 if (cubertVersionCode < 1 || cubertVersionCode > 2100000000) throw new GradleException('Invalid Cubert version code')
+def cubertSigningKeystore = System.getenv('CUBE_ANDROID_KEYSTORE')
 
 android {
     namespace = "pl.cubetimer.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    if (cubertSigningKeystore) {
+        signingConfigs {
+            debug { storeFile file(cubertSigningKeystore) }
+        }
+    }
     defaultConfig {
         applicationId "pl.cubetimer.app"
         minSdkVersion rootProject.ext.minSdkVersion
