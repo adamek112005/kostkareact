@@ -54,6 +54,20 @@ test('activity resets the three-minute timer, then warning lasts 30 seconds', ()
   assert.equal(expirations(), 1);
 });
 
+test('resting reaction starts before the warning and clears after activity', () => {
+  const clock = fakeClock(), resting = [], warnings = [];
+  const controller = createCubeInactivityController({ ...clock, onResting: value => resting.push(value), onWarning: value => warnings.push(value), onExpire() {} });
+  controller.start();
+  clock.advance(90000);
+  assert.deepEqual(resting, [true]);
+  assert.deepEqual(warnings, []);
+  controller.activity();
+  assert.deepEqual(resting, [true, false]);
+  clock.advance(180000);
+  assert.deepEqual(resting, [true, false, true, false]);
+  assert.deepEqual(warnings, [30]);
+});
+
 test('Yes restarts inactivity countdown; other activity does not dismiss warning', () => {
   const { clock, warnings, controller, expirations } = setup();
   clock.advance(180000);

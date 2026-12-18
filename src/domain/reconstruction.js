@@ -68,7 +68,7 @@ export function buildReconstruction(solve) {
   else if (partialTiming) warnings.push('Some move timings are unavailable or approximate; playback may be less precise.');
   const oriented = orientReconstruction(analyzed?.crossColor, moves, states);
   if (!oriented) warnings.push('The cross orientation could not be determined reliably; the original orientation is shown.');
-  return { moves: oriented?.moves ?? moves, stages, states: oriented?.states ?? states, orientation: oriented?.rotations ?? [], crossColor: analyzed?.crossColor ?? null, hasTiming, partialTiming, warnings };
+  return { moves: oriented?.moves ?? moves, stages, states: oriented?.states ?? states, orientation: oriented?.rotations ?? [], crossColor: analyzed?.crossColor ?? null, hasTiming, partialTiming, warnings, rawAnalysis: calculated };
 }
 
 export function replayInterval(moves, index, mode, speed) {

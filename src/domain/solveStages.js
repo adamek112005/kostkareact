@@ -27,9 +27,10 @@ export function getSolveStages(solve) {
     if (!required || required.length !== 7 || required.some(step => !step.done)) return null;
     const stages = [0, 0, 0, 0];
     const pairs = [];
-    const stageIndex = { cross: 0, slot: 1, oll: 2, pll: 3, auf: 3 };
+    const stageIndex = { cross: 0, slot: 1, oll: 2, pll: 3 };
+    const combined = combineLastLayerSteps(result);
     let previous = 0;
-    for (const step of result.steps) {
+    for (const step of combined.steps) {
       if (!step.done) continue;
       if (!Number.isFinite(step.cum) || step.cum < previous) return null;
       const duration = step.cum - previous;
@@ -39,7 +40,6 @@ export function getSolveStages(solve) {
     }
     const total = stages.reduce((sum, value) => sum + value, 0);
     if (stages.some(value => !Number.isFinite(value) || value < 0) || total <= 0 || Math.abs(total - result.total.time) > 1) return null;
-    const combined = combineLastLayerSteps(result);
     const stageDetails = combined.steps.filter(step => ['cross', 'oll', 'pll'].includes(step.kind));
     const pairDetails = combined.steps.filter(step => step.kind === 'slot');
     return { crossColor: result.crossColor, stages, pairs: pairs.length === 4 ? pairs : null, stageDetails, pairDetails: pairDetails.length === 4 ? pairDetails : null };

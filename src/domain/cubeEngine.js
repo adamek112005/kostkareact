@@ -1,5 +1,6 @@
 import { F2L_CASES } from './algorithms.js';
 import { normalizeFaceMove } from './faceMove.js';
+import { combineLastLayerSteps } from './stepStats.js';
 const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
     const FACE_PERMS = (() => {
       const faces = ['U', 'R', 'F', 'D', 'L', 'B', 'M', 'E', 'S', 'x', 'y', 'z', 'u', 'r', 'f', 'd', 'l', 'b'];
@@ -296,13 +297,13 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
       }
       const T = OPP[C];
       const oll = f2l >= 0 ? first(s => f2lDone(s, C) && ollDone(s, C), f2l) : -1;
-      const solvedUpToAuf = s => s === SOLVED_FACELETS || ['U', 'U2', "U'"].some(move => applyFaceletMove(s, move) === SOLVED_FACELETS);
+      const solvedUpToAuf = s => s === SOLVED_FACELETS || [T, T + '2', T + "'"].some(move => applyFaceletMove(s, move) === SOLVED_FACELETS);
       const pll = oll >= 0 ? first(s => s === SOLVED_FACELETS, oll) : -1;
       let auf = -1;
       if (oll >= 0 && pll >= 0) {
         for (let i = oll; i <= pll; i++) {
-          const onlyUMovesRemain = mv.slice(i, pll).every(move => /^U(?:2|4|')?$/.test(move.m));
-          if (solvedUpToAuf(st[i]) && onlyUMovesRemain) { auf = i; break; }
+          const onlyTopMovesRemain = mv.slice(i, pll).every(move => move.m[0] === T);
+          if (solvedUpToAuf(st[i]) && onlyTopMovesRemain) { auf = i; break; }
         }
       }
 
@@ -396,6 +397,7 @@ const F2L_SIG_TO_ID = Object.fromEntries(F2L_CASES.map(c => [c.sig, c.id]));
       let res = null;
       try { res = analyzeSteps(solve, { f2lMetrics: false }); } catch (e) { console.error(e); }
       if (!res || !Array.isArray(res.steps)) return { o: null, p: null, f: [] };
+      res = combineLastLayerSteps(res);
       const ollStep = res.steps.find(st => st.kind === 'oll');
       const pllStep = res.steps.find(st => st.kind === 'pll');
       const o = (ollStep && ollStep.done && ollStep.caseId != null)

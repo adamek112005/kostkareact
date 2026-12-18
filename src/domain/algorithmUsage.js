@@ -2,6 +2,7 @@ import { applyCubeRotation, applyFaceletMove } from './cubeEngine.js';
 import { VERIFY_ENGINE } from './diagrams.js';
 import { normalizeFaceMove } from './faceMove.js';
 import { buildReconstruction } from './reconstruction.js';
+import { lastLayerTiming } from './caseAnalysis.js';
 
 const reference = Array.from({ length: 54 }, (_, i) => String.fromCharCode(0x100 + i)).join('');
 const faceMoves = [...'URFDLBMES'].flatMap(face => [face, `${face}2`, `${face}'`]);
@@ -104,17 +105,18 @@ export function advancedCaseKey(setup, includeSlot = false) {
 }
 
 export function prepareUsageStages(solve) {
-  if (solve?.dnf) return null;
+  if (solve?.dnf || solve?.manual) return null;
   const rawMoves = Array.isArray(solve?.moves) ? solve.moves : String(solve?.moves || '').trim().split(/\s+/).filter(Boolean);
   if (!rawMoves.length) return null;
   const reconstruction = buildReconstruction(solve);
   if (reconstruction.error || reconstruction.moves.length !== rawMoves.length || !reconstruction.states.length) return null;
   const final = reconstruction.states.at(-1);
   if (!Array.from({ length: 6 }, (_, index) => final.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]))) return null;
+  const timing = lastLayerTiming(reconstruction, solve);
   return reconstruction.stages.flatMap(stage => {
     const set = stage.kind?.toUpperCase();
     if (!['OLL', 'PLL'].includes(set) || !stage.caseId || stage.caseId === 'skip' || stage.end <= stage.start) return [];
-    return [{ set, caseId: stage.caseId, key: recordedKey(reconstruction.moves.slice(stage.start, stage.end), set), advancedKeys: [], advancedSpecificKeys: [] }];
+    return [{ set, caseId: stage.caseId, key: recordedKey(reconstruction.moves.slice(stage.start, stage.end), set), advancedKeys: [], advancedSpecificKeys: [], timing: timing[set] || null }];
   });
 }
 

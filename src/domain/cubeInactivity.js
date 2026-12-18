@@ -1,11 +1,20 @@
-export function createCubeInactivityController({ onWarning, onExpire, now = Date.now, schedule = setTimeout, cancel = clearTimeout, isVisible = () => true, idleMs = 180000, warningMs = 30000 }) {
+export function createCubeInactivityController({ onWarning, onExpire, onResting, now = Date.now, schedule = setTimeout, cancel = clearTimeout, isVisible = () => true, idleMs = 180000, warningMs = 30000 }) {
   let active = false, warning = false, idleTimer = null, expiryTimer = null, idleDeadline = 0, deadline = 0;
+  let resting = false, restTimer = null;
+  function setResting(value) {
+    if (resting === value) return;
+    resting = value;
+    onResting?.(value);
+  }
 
   function stop() {
     active = false;
     warning = false;
     cancel(idleTimer);
     cancel(expiryTimer);
+    cancel(restTimer);
+    restTimer = null;
+    setResting(false);
     idleTimer = expiryTimer = null;
     idleDeadline = deadline = 0;
   }
@@ -30,6 +39,8 @@ export function createCubeInactivityController({ onWarning, onExpire, now = Date
       return;
     }
     warning = true;
+    cancel(restTimer);
+    setResting(false);
     // A warning cannot be answered while the page is in the background.
     if (!isVisible()) { expire(); return; }
     deadline = idleDeadline + warningMs;
@@ -44,8 +55,13 @@ export function createCubeInactivityController({ onWarning, onExpire, now = Date
     // A backgrounded page may resume before its delayed timer callback runs.
     if (idleDeadline && now() >= idleDeadline) { check(); return; }
     cancel(idleTimer);
+    cancel(restTimer);
+    setResting(false);
     idleDeadline = now() + idleMs;
     idleTimer = schedule(warn, idleMs);
+    if (onResting) restTimer = schedule(() => {
+      if (active && !warning && isVisible() && now() < idleDeadline) setResting(true);
+    }, idleMs / 2);
   }
   function confirm() {
     check();

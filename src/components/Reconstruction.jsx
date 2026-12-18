@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { buildReconstruction, reconstructionDisplayStages, reconstructionTimeLabel, replayStepInterval } from '../domain/reconstruction.js';
 import { formatSolveTime } from '../domain/statistics.js';
 import { catalogInterpretations } from '../domain/reconstructionCatalog.js';
-import { buildEditedTimeline, parseEditedMoves, reconstructionSource, reconstructionStageKey } from '../domain/reconstructionEdits.js';
+import { buildEditedTimeline, parseEditedMoves, reconstructionSource, reconstructionStageKey, reconstructionStageEdits } from '../domain/reconstructionEdits.js';
 import { copyText } from '../services/nativeUtilities.js';
 import { reconstructionCopyText } from '../domain/reconstructionCopy.js';
 
@@ -10,7 +10,7 @@ const Cube3D = lazy(() => import('./Cube3D.jsx'));
 
 function stageCase(stage) {
   if (stage.kind === 'cross') return stage.chip || null;
-  if (stage.caseId === 'skip') return 'Skip';
+  if (stage.caseId === 'skip') return stage.kind === 'oll' && stage.end > stage.start ? 'AUF' : 'Skip';
   if (stage.caseId == null || stage.caseId === 'other') return null;
   if (stage.kind === 'slot') return `F2L ${stage.caseId}`;
   if (stage.kind === 'oll') return `OLL ${stage.caseId}`;
@@ -18,7 +18,7 @@ function stageCase(stage) {
   return null;
 }
 
-export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) {
+export default function Reconstruction({ solve, texture = 'cubert', onUpdate, initialStage }) {
   const data = useMemo(() => buildReconstruction(solve), [solve]);
   const displayStages = useMemo(() => reconstructionDisplayStages(data.stages), [data]);
   // When uncertainty is marked per move, reliable pairs elsewhere can still
@@ -27,15 +27,20 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) 
   const catalogGroups = useMemo(() => catalogInterpretations(data.moves, data.stages, { allowTimedSlices: inferSlices, states: data.states }), [data, inferSlices]);
   const source = useMemo(() => reconstructionSource(solve), [solve]);
   const saved = solve.reconstructionEdits;
-  const validEdits = saved?.version === 1 && saved.source === source && saved.stages && typeof saved.stages === 'object' && !Array.isArray(saved.stages);
-  const edits = validEdits ? saved.stages : {};
+  const validEdits = [1, 2].includes(saved?.version) && saved.source === source && saved.stages && typeof saved.stages === 'object' && !Array.isArray(saved.stages);
+  const edits = useMemo(() => validEdits ? reconstructionStageEdits(saved, data) : {}, [saved, data, validEdits]);
   const timeline = useMemo(() => {
     try { return buildEditedTimeline(data, catalogGroups, edits, inferSlices); }
     catch { return { ...buildEditedTimeline(data, catalogGroups, {}, inferSlices), error: 'Saved edits are invalid and could not be applied.' }; }
   }, [data, catalogGroups, saved, validEdits, inferSlices]);
   const steps = timeline.steps;
   const copyContent = reconstructionCopyText(solve.scramble, data.orientation, steps);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => {
+    const stage = data.stages.findIndex(entry => entry.kind === initialStage && entry.end > entry.start);
+    if (stage < 0) return 0;
+    const position = steps.findIndex(step => step.stageIndex >= stage);
+    return position < 0 ? steps.length : position;
+  });
   const [playing, setPlaying] = useState(false);
   const [mode, setMode] = useState(data.hasTiming ? 'original' : 'even');
   const [speed, setSpeed] = useState(1);
@@ -127,7 +132,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate }) 
         editing.keys.slice(1).forEach(key => { next[key] = ''; });
       }
       setSaving(true); setEditError('');
-      await onUpdate({ reconstructionEdits: Object.keys(next).length ? { version: 1, source, stages: next } : null });
+      await onUpdate({ reconstructionEdits: Object.keys(next).length ? { version: 2, source, stages: next } : null });
       setEditing(null); seek(0);
     } catch (error) { setEditError(error?.message || 'Could not save reconstruction changes.'); }
     finally { setSaving(false); }

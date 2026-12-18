@@ -12,6 +12,26 @@ export function reconstructionSource(solve) {
 }
 export const reconstructionStageKey = (stage, index) => `${index}:${stage.kind || 'unclassified'}`;
 
+// Old edits could put the final adjustment in a separate PLL skip stage.
+// Keep both corrections in their original order when unifying the stages.
+export function reconstructionStageEdits(saved, data) {
+  const edits = saved.stages;
+  if (saved.version !== 1) return edits;
+  const ollIndex = data.stages.findIndex(stage => stage.kind === 'oll');
+  const pllIndex = data.stages.findIndex(stage => stage.kind === 'pll');
+  const rawOll = data.rawAnalysis?.steps.find(stage => stage.kind === 'oll');
+  const oll = data.stages[ollIndex], pll = data.stages[pllIndex];
+  if (!rawOll || !oll || pll?.caseId !== 'skip' || oll.end <= rawOll.moveEnd) return edits;
+  const ollKey = reconstructionStageKey(oll, ollIndex), pllKey = reconstructionStageKey(pll, pllIndex);
+  if (!Object.hasOwn(edits, ollKey) && !Object.hasOwn(edits, pllKey)) return edits;
+  const recorded = (start, end) => data.moves.slice(start, end).map(move => move.m).join(' ');
+  const originalOll = Object.hasOwn(edits, ollKey) ? edits[ollKey] : recorded(oll.start, rawOll.moveEnd);
+  const originalAuf = Object.hasOwn(edits, pllKey) ? edits[pllKey] : recorded(rawOll.moveEnd, oll.end);
+  const merged = { ...edits, [ollKey]: `${originalOll} ${originalAuf}`.trim() };
+  delete merged[pllKey];
+  return merged;
+}
+
 export function parseEditedMoves(text) {
   if (typeof text !== 'string') throw new Error('Enter a sequence of moves.');
   const tokens = text.trim() ? text.trim().split(/\s+/) : [];

@@ -3,6 +3,7 @@ import { createCubeInactivityController } from '../domain/cubeInactivity.js';
 
 export function useCubeInactivity(connected, subscribeMoves, disconnect) {
   const [seconds, setSeconds] = useState(null);
+  const [resting, setResting] = useState(false);
   const controller = useRef(null);
   const disconnectRef = useRef(disconnect);
   disconnectRef.current = disconnect;
@@ -10,7 +11,7 @@ export function useCubeInactivity(connected, subscribeMoves, disconnect) {
   useEffect(() => {
     if (!connected) return undefined;
     setSeconds(null);
-    const current = createCubeInactivityController({ onWarning: setSeconds, onExpire: () => disconnectRef.current(), isVisible: () => document.visibilityState === 'visible' });
+    const current = createCubeInactivityController({ onWarning: setSeconds, onResting: setResting, onExpire: () => disconnectRef.current(), isVisible: () => document.visibilityState === 'visible' });
     controller.current = current;
     const onActivity = () => current.activity();
     const onVisibilityChange = () => current.check();
@@ -38,5 +39,5 @@ export function useCubeInactivity(connected, subscribeMoves, disconnect) {
   }, [connected, seconds === null]);
 
   const confirm = useCallback(() => controller.current?.confirm(), []);
-  return { seconds: connected ? seconds : null, confirm };
+  return { seconds: connected ? seconds : null, resting: connected && resting, confirm };
 }

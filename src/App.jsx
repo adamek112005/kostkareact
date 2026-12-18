@@ -23,6 +23,8 @@ import AccountPanel from './components/AccountPanel.jsx';
 import { useManualTimerInput } from './hooks/useManualTimerInput.js';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock.js';
 import { useCubeInactivity } from './hooks/useCubeInactivity.js';
+import { useCubertReaction } from './hooks/useCubertReaction.js';
+import { cubeMood } from './domain/cubertReactions.js';
 import { usePersonalization } from './hooks/usePersonalization.js';
 import { useInspection } from './hooks/useInspection.js';
 import { useAppUpdates } from './hooks/useAppUpdates.js';
@@ -60,7 +62,12 @@ export default function App() {
   const auth = useLocalIdentity();
   const solvesState = useSolves(auth);
   const timer = useGanTimer(solvesState.add);
+  const [showLaunch, setShowLaunch] = useState(true);
+  const closeLaunch = useCallback(() => setShowLaunch(false), []);
   useScreenWakeLock(timer.status === 'connected');
+  if (showLaunch) {
+    return <LaunchScreen ready={!auth.loading && !solvesState.loading && Boolean(timer.scramble)} onComplete={closeLaunch} />;
+  }
   return <AppView timer={timer} solvesState={solvesState} auth={auth} />;
 }
 
@@ -111,6 +118,7 @@ export function AppView({ timer, solvesState, auth }) {
   const [showDnf, setShowDnf] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [hasCompletedSolve, setHasCompletedSolve] = useState(false);
+  const [hasConnectedCube, setHasConnectedCube] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const displayedSolves = useMemo(() => withPendingSolve(solves, timer.pendingSolve), [solves, timer.pendingSolve]);
   const selectedSolve = selectedId ? displayedSolves.find(solve => solve.id === selectedId) : null;
@@ -126,6 +134,11 @@ export function AppView({ timer, solvesState, auth }) {
     timer.disconnect(reason);
   }
   const inactivity = useCubeInactivity(timer.status === 'connected', timer.subscribeMoves, () => disconnectInactiveCube());
+  const cubertReaction = useCubertReaction(timer.lastSolve, solves, timer.status, timer.phase);
+  const cubertMood = cubeMood({ status: timer.status, phase: timer.phase, wrongScramble: timer.scrambleProgress?.wrong, resting: inactivity.resting, reaction: cubertReaction, wasConnected: hasConnectedCube });
+  useEffect(() => {
+    if (timer.status === 'connected') setHasConnectedCube(true);
+  }, [timer.status]);
   const latestSolve = timer.pendingSolve || timer.lastSolve;
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
   const { holding, ready } = useManualTimerInput(timer, solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
@@ -236,7 +249,7 @@ export function AppView({ timer, solvesState, auth }) {
         <ScrambleDisplay key={timer.scramble} scramble={timer.scramble} progress={timer.scrambleProgress} phase={timer.phase} readyToSolve={timer.readyToSolve} bubble={cubeView === '3D' && cubeTexture === 'cubert'} />
         {cubeView === 'Off' && <div aria-label={running && !timer.manual ? 'Cube state' : 'Scramble target'}><Cube2D facelets={running && !timer.manual ? timer.facelets : scrambleFacelets} /></div>}
         {cubeView === '2D' && <Cube2D facelets={timer.facelets} />}
-        {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} /></Suspense>}
+        {cubeView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} mood={cubertMood} /></Suspense>}
         <div className={`timer-result${showTimerMetrics ? ' has-metrics' : ''}`}>
           <div className={`timer-display ${timer.phase}`} aria-label={inspection.active ? 'Inspection time remaining' : running && hideTime ? 'Time hidden' : undefined}>
             {inspection.active ? (inspection.remaining / 1000).toFixed(2)
@@ -290,7 +303,7 @@ export function AppView({ timer, solvesState, auth }) {
         <div className="stats-window">
           <div className="section-heading"><h2>Statistics</h2><button onClick={() => history.back()} aria-label="Close statistics">✕</button></div>
           {message && <Notice key={message}>{message}</Notice>}
-          {showAlgorithms ? <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} /></Suspense> : <>
+          {showAlgorithms ? <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} texture={cubeTexture} onUpdateSolve={update} /></Suspense> : <>
             <Suspense fallback={<p>Loading statistics…</p>}><Statistics solves={solves} onOpenSet={name => { history.pushState({ screen: 'statistics', algorithms: { set: name } }, ''); setAlgorithmInitialSet(name); setShowAlgorithms(true); }} /></Suspense>
             <div className="csv-actions"><label className="file-button">Import solves<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" onChange={handleImport} /></label><button onClick={handleBackupExport} disabled={!solves.length}>Export solves</button><button className="disconnect-confirm" disabled={!solves.length || solvesState.loading || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={() => { setDeleteAllError(''); setShowDeleteAll(true); }}>Delete all solves</button></div>
           </>}
@@ -308,3 +321,4 @@ export function AppView({ timer, solvesState, auth }) {
     </main>
   );
 }
+import LaunchScreen from './components/LaunchScreen.jsx';

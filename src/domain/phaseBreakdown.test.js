@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { analyzeSteps, extractSolveCases } from './cubeEngine.js';
 import { crossPairLabel, fullF2lSummary, preparePhaseBreakdown } from './phaseBreakdown.js';
 import { getSolveStages } from './solveStages.js';
+import { buildReconstruction } from './reconstruction.js';
+import { reconstructionStageEdits, reconstructionStageKey } from './reconstructionEdits.js';
 
 test('full F2L sums pair metrics and labels skipped pairs', () => {
   const pairs = [1,2,3,4].map(n => ({ kind: 'slot', done: true, time: n * 1000, rec: n * 100, exe: n * 900, turns: n, cum: n * 2000 }));
@@ -47,7 +49,7 @@ test('penalty affects displayed time without being added to PLL or stage times',
   assert.equal(analysis.fluency, null);
 });
 
-test('real solve analysis preserves AUF in the combined final stage', () => {
+test('final AUF goes to OLL on a PLL skip, even when OLL itself was skipped', () => {
   const moves = [{ m: "R'", t: 1000 }, { m: 'U', t: 1500 }];
   const result = analyzeSteps({ scramble: "U' R", moves });
   const pll = result.steps.find(step => step.kind === 'pll');
@@ -56,9 +58,13 @@ test('real solve analysis preserves AUF in the combined final stage', () => {
   assert.equal(auf.done, true);
   assert.ok(auf.turns > 0);
   const analysis = preparePhaseBreakdown(result, { time: 1.5, ms: 1500, count: 2 }, moves);
-  const combined = analysis.steps.find(step => step.kind === 'pll');
-  assert.equal(combined.time, (pll.time ?? 0) + auf.time);
-  assert.equal(combined.turns, (pll.turns ?? 0) + auf.turns);
+  const combinedOll = analysis.steps.find(step => step.kind === 'oll');
+  const combinedPll = analysis.steps.find(step => step.kind === 'pll');
+  assert.equal(combinedOll.time, auf.time);
+  assert.equal(combinedOll.turns, auf.turns);
+  assert.equal(combinedOll.caseId, 'skip');
+  assert.equal(combinedPll.time, 0);
+  assert.equal(combinedPll.skipped, true);
 });
 
 test('complete old solve adjusts all stage boundaries and AUF to the saved time', () => {
@@ -76,8 +82,27 @@ test('complete old solve adjusts all stage boundaries and AUF to the saved time'
   const chart = getSolveStages(solve);
   assert.equal(chart.stages.reduce((sum, time) => sum + time, 0), 1480);
   assert.equal(chart.stages.length, 4);
+  assert.deepEqual(chart.stages.slice(2), [1480, 0]);
   assert.equal(chart.pairs.length, 4);
   assert.equal(chart.pairs.reduce((sum, time) => sum + time, 0), chart.stages[1]);
+});
+
+test('a real OLL with PLL skip assigns final AUF once in case totals, chart and reconstruction', () => {
+  const moves = "R U R' U R U2 R' U".split(' ').map((m, i) => ({ m, t: 200 + i * 100 }));
+  const solve = { scramble: "U' R U2 R' U' R U' R'", moves, ms: 900, time: .9 };
+  const chart = getSolveStages(solve);
+  assert.deepEqual(chart.stages.slice(2), [900, 0]);
+  assert.deepEqual(extractSolveCases(solve).o, [27, 900, 8]);
+  assert.deepEqual(extractSolveCases(solve).p, ['skip', 0, 0]);
+  const data = buildReconstruction(solve);
+  const ollIndex = data.stages.findIndex(stage => stage.kind === 'oll');
+  const pllIndex = data.stages.findIndex(stage => stage.kind === 'pll');
+  const oll = data.stages[ollIndex], pll = data.stages[pllIndex];
+  assert.deepEqual([oll.start, oll.end, pll.start, pll.end], [0, 8, 8, 8]);
+  const ollKey = reconstructionStageKey(oll, ollIndex), pllKey = reconstructionStageKey(pll, pllIndex);
+  assert.deepEqual(reconstructionStageEdits({ version: 1, stages: { [ollKey]: 'R U', [pllKey]: "U'" } }, data), { [ollKey]: "R U U'" });
+  const stored = { [ollKey]: "R U U'" };
+  assert.deepEqual(reconstructionStageEdits({ version: 2, stages: stored }, data), stored);
 });
 
 test('F2L movement is retained for OLL and PLL boundaries without calculating its statistics', () => {

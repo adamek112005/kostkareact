@@ -88,7 +88,7 @@ export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto
       } catch { /* Continue without persistent caching. */ }
     },
     usageStages(solve) {
-      return cached(`usage:${String(solve.id)}`, { dnf: solve.dnf, scramble: solve.scramble, moves: solve.moves, timingApproximate: solve.timingApproximate }, () => computeUsage(solve));
+      return cached(`usage-timing-v2:${String(solve.id)}`, { dnf: solve.dnf, manual: solve.manual, scramble: solve.scramble, moves: solve.moves, timingApproximate: solve.timingApproximate, ms: solve.ms, time: solve.time }, () => computeUsage(solve));
     },
     statistics(solves) {
       return cached('dashboard', solves, async () => {

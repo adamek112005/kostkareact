@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animationQuarterTurns } from '../domain/cubeAnimation.js';
+import CubertFace from './CubertFace.jsx';
 
 const colors = { U: '#f8fafc', R: '#ef4444', F: '#22c55e', D: '#facc15', L: '#f97316', B: '#3b82f6' };
 const faces = 'URFDLB';
@@ -48,9 +49,13 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
       const [axis, layer, direction, wide, whole] = turns[physicalMove[0]];
       const groupedRepeated = event.physicalMoves?.length > 1 && event.physicalMoves.every(move => move === physicalMove);
       const amount = animationQuarterTurns(physicalMove, event.physicalMoves);
-      const duration = replaySettings.current.replay ? replaySettings.current.replayDuration : Math.max(16, 55 - state.queue.length * 10);
+      const duration = replaySettings.current.replay
+        ? (Number.isFinite(event.durationMs) && event.durationMs > 0 ? event.durationMs : replaySettings.current.replayDuration)
+        : Math.max(16, 55 - state.queue.length * 10);
       const layers = event.physicalMoves?.length === 2 && !groupedRepeated ? event.physicalMoves.map(move => turns[move[0]][1]) : null;
-      const turn = { axis, layer, layers, wide, whole, duration, angle: direction * amount * 90, after: event.after, id: ++state.sequence };
+      const angle = replaySettings.current.replay && Number.isFinite(event.rotationDegrees)
+        ? event.rotationDegrees : direction * amount * 90;
+      const turn = { axis, layer, layers, wide, whole, duration, angle, after: event.after, id: ++state.sequence };
       setDisplay({ facelets: event.before, turn });
     }
     state.playNext = playNext;
@@ -66,6 +71,12 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
     const turn = display.turn;
     const state = animation.current;
     if (!turn || !movingLayer.current || !state.active) return;
+    if (typeof movingLayer.current.animate !== 'function') {
+      setDisplay({ facelets: turn.after, turn: null, angle: 0 });
+      if (replaySettings.current.replay) replaySettings.current.onTurnComplete?.();
+      state.frame = requestAnimationFrame(() => { if (state.active) state.playNext(); });
+      return;
+    }
     const tween = movingLayer.current.animate(
       [{ transform: `rotate${turn.axis}(0deg)` }, { transform: `rotate${turn.axis}(${turn.angle}deg)` }],
       { duration: turn.duration, easing: 'linear', fill: 'forwards' },
@@ -107,8 +118,8 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
   }
   const turn = display.turn;
   const greenFace = [...faces].find((face, index) => display.facelets[index * 9 + 4] === 'F');
-  const faceArt = texture === 'cubert' && greenFace && <svg className={`cube3d-face-art${turn ? ' is-speaking' : ''}`} viewBox="0 0 120 120" aria-hidden="true" style={{ transform: `${orientations[greenFace]} translateZ(61px)` }}><ellipse cx="39" cy="47" rx="8" ry="13" fill="#111827"/><ellipse cx="81" cy="47" rx="8" ry="13" fill="#111827"/><circle cx="41" cy="43" r="3" fill="white"/><circle cx="83" cy="43" r="3" fill="white"/><path className="cubert-smile" d={mood === 'sad' ? 'M37 90 Q60 66 83 90' : 'M37 74 Q60 98 83 74'} fill="none" stroke="#111827" strokeWidth="6" strokeLinecap="round"/><ellipse className="cubert-mouth" cx="60" cy="79" rx="17" ry="10" fill="#111827"/><circle cx="26" cy="68" r="6" fill="#fb7185" fillOpacity=".8"/><circle cx="94" cy="68" r="6" fill="#fb7185" fillOpacity=".8"/></svg>;
-  return <div className={`cube3d-stage texture-${texture}${interactive ? ' is-interactive' : ''}`} role="img" aria-label={interactive ? 'Cube state in three dimensions; drag to rotate' : 'Sad Cubert'}>
+  const faceArt = texture === 'cubert' && greenFace && <CubertFace orientation={orientations[greenFace]} mood={mood} speaking={Boolean(turn)} />;
+  return <div className={`cube3d-stage texture-${texture}${interactive ? ' is-interactive' : ''}`} role="img" aria-label={interactive ? 'Cube state in three dimensions; drag to rotate' : mood === 'yawning' ? 'Yawning Cubert' : 'Three-dimensional cube'}>
     <div className="cube3d" onPointerDown={interactive ? drag : undefined} style={{ transform: `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}>
       <div className="cube3d-layer">{groups[0]}</div>
       <div key={turn?.id ?? 'idle'} ref={movingLayer} className="cube3d-layer">{groups[1]}{turn?.whole && faceArt}</div>

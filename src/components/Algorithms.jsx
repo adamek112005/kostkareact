@@ -5,8 +5,9 @@ import { SPEEDCUBEDB_CASES } from '../domain/speedcubedbCases.js';
 import { getF2lCaseFacelets } from '../domain/diagrams.js';
 import CaseImage from './CaseImage.jsx';
 import { getCaseCache, loadCaseCache, cachedCases, caseSignature, compactCaseEntries, analyzeCases, saveCaseEntries } from '../domain/caseCache.js';
-import { createAdvancedCaseCounter, createUsageMatcher } from '../domain/algorithmUsage.js';
+import { createAdvancedCaseCounter } from '../domain/algorithmUsage.js';
 import { statisticsCache } from '../domain/statisticsCache.js';
+import AlgorithmCaseAnalysis from './AlgorithmCaseAnalysis.jsx';
 
 function recommendedCases(set, cases) {
   return cases.map(item => {
@@ -25,13 +26,6 @@ const noMoves = () => () => {};
 const advancedGroups = ['Trapped Corner', 'Trapped Edge', 'Both Pieces Trapped'];
 const F2L_STATISTICS_ENABLED = false;
 let advancedCaseCounter;
-
-function containsCase(solve, set, item) {
-  const cases = solve.cases;
-  if (!cases || solve.dnf) return false;
-  if (set === 'F2L') return Array.isArray(cases.f) && cases.f.some(entry => item.speedcubedb || entry?.[0] === (item.advanced ? 'other' : item.id));
-  return (set === 'OLL' ? cases.o : cases.p)?.[0] === item.id;
-}
 
 function cachedSolves(solves, cache) {
   return solves.flatMap(solve => {
@@ -60,12 +54,11 @@ function computeStats(solves) {
   return maps;
 }
 
-function Algorithms({ solves, onClose, initialSet = null }) {
+function Algorithms({ solves, onClose, initialSet = null, texture, onUpdateSolve }) {
   const [set, setSet] = useState(initialSet);
   const [selected, setSelected] = useState(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [analysed, setAnalysed] = useState(() => cachedSolves(solves, getCaseCache()));
-  const [algorithmCounts, setAlgorithmCounts] = useState(null);
   const [advancedCounts, setAdvancedCounts] = useState(null);
   useEffect(() => {
     let active = true;
@@ -147,42 +140,6 @@ function Algorithms({ solves, onClose, initialSet = null }) {
     });
     return () => { active = false; clearTimeout(timer); };
   }, [set, advancedOpen, solves]);
-  useEffect(() => {
-    setAlgorithmCounts(null);
-    if (!selected || (set === 'F2L' && !F2L_STATISTICS_ENABLED) || analysed.length < solves.length) return undefined;
-    let active = true;
-    let timer;
-    let offset = 0;
-    const counts = selected.algs.map(() => 0);
-    const match = createUsageMatcher(set, selected);
-    const cacheKey = `algorithm-counts:${set}:${selected.id}`;
-    const snapshotInput = [analysed, selected];
-    async function processBatch() {
-      const end = Math.min(offset + 20, analysed.length);
-      for (; offset < end; offset++) {
-        const solve = analysed[offset];
-        if (!containsCase(solve, set, selected)) continue;
-        try {
-          const stages = await statisticsCache.usageStages(solve);
-          if (!active) return;
-          const found = match(stages);
-          found.forEach((value, index) => { counts[index] += value; });
-        } catch { /* An incomplete solve cannot produce a reliable match. */ }
-      }
-      if (!active) return;
-      if (offset < analysed.length) timer = setTimeout(processBatch, 0);
-      else {
-        setAlgorithmCounts({ set, id: selected.id, values: counts, shared: match.shared });
-        void statisticsCache.writeDerived(cacheKey, snapshotInput, counts);
-      }
-    }
-    statisticsCache.readDerived(cacheKey, snapshotInput).then(result => {
-      if (!active) return;
-      if (result.hit) setAlgorithmCounts({ set, id: selected.id, values: result.value, shared: match.shared });
-      else timer = setTimeout(processBatch, 0);
-    });
-    return () => { active = false; clearTimeout(timer); };
-  }, [analysed, solves.length, selected, set]);
   const otherCase = { id: 'other', name: 'A piece started outside the top layer or target slot', algs: [] };
   useEffect(() => {
     function onBack(event) {
@@ -204,15 +161,24 @@ function Algorithms({ solves, onClose, initialSet = null }) {
   function openCase(item) { history.pushState({ screen: 'statistics', algorithms: { set, id: item.id, advanced: advancedOpen } }, ''); setSelected(item); }
   const count = item => stats[set].get(item.id)?.count || 0;
   const cards = items => <div className="algorithm-grid">{items.map(item => <button className="algorithm-case" key={item.id} onClick={() => openCase(item)}><CaseImage set={set} item={item} /><span>{item.advanced ? item.name : `${set} ${item.id}`}</span>{set !== 'F2L' && <small>{item.advanced && !advancedCounts ? '…' : `x ${item.advanced ? advancedCounts.get(item.id) || 0 : count(item)}`}</small>}</button>)}</div>;
-  const selectedStats = selected && stats[set].get(selected.id);
   return <section className="card">
-    <div className="section-heading"><h2>{selected ? selected.advanced ? selected.name : `${set} ${selected.id}` : advancedOpen ? 'Advanced F2L' : set || 'Algorithms'}</h2><button onClick={() => history.back()}>Back</button></div>
+    <div className="section-heading"><h2>{selected && set !== 'F2L' ? 'Case analysis' : selected ? selected.advanced ? selected.name : `${set} ${selected.id}` : advancedOpen ? 'Advanced F2L' : set || 'Algorithms'}</h2><button onClick={() => history.back()}>Back</button></div>
     {set === 'F2L' && !selected && <div className="f2l-tabs" role="tablist" aria-label="F2L sets"><button type="button" role="tab" aria-selected={!advancedOpen} onClick={() => switchF2lTab(false)}>Basic F2L</button><button type="button" role="tab" aria-selected={advancedOpen} onClick={() => switchF2lTab(true)}>Advanced F2L</button></div>}
     {set === 'F2L' && <p>F2L statistics are unavailable until cube orientation is tracked.</p>}
     {analysed.length < solves.length && <p>Analyzing solves: {analysed.length}/{solves.length}</p>}
     {!set && <div className="algorithm-sets">{Object.keys(sets).map(name => <button key={name} onClick={() => openSet(name)}>{name} ({sets[name].length})</button>)}</div>}
     {set && !selected && (set === 'F2L' ? advancedOpen ? <>{advancedGroups.map(group => <div key={group}><h3>{group}</h3>{cards(SPEEDCUBEDB_CASES.filter(item => item.group === group))}</div>)}</> : <>{F2L_GROUPS.map(group => <div key={group}><h3>{group}</h3>{cards(sets.F2L.filter(item => item.group === group))}</div>)}</> : cards(sets[set]))}
-    {selected && <>{selected.advanced ? <div className="advanced-case-preview"><Suspense fallback={<p>Loading cube…</p>}><Cube3D key={selected.id} facelets={getF2lCaseFacelets(selected)} subscribeMoves={noMoves} texture="flat" /></Suspense><p>Drag to rotate</p></div> : <CaseImage key={`${set}-${selected.id}`} set={set} item={selected} />}{!selected.advanced && selected.name && <h3>{selected.name}</h3>}{selected.speedcubedb && <p>{selected.group}</p>}<ul className="algorithm-list">{selected.algs.map((alg, index) => <li key={`${alg}-${index}`}><div>{index === 0 && selected.usage?.[0] > 0 && <span className="algorithm-best">Best</span>}<code>{alg}</code></div>{set !== 'F2L' && <span className="algorithm-count" aria-label="Recognized uses">{algorithmCounts?.set === set && algorithmCounts.id === selected.id ? `${algorithmCounts.shared[index] ? '≈' : '×'} ${algorithmCounts.values[index]}` : '…'}</span>}</li>)}</ul>{selected.generated && <p className="algorithm-count-note">The first solution is generated by reversing the case setup.</p>}{set !== 'F2L' && <>{selected.algs.length > 0 && <p className="algorithm-count-note">Recognized in completed solves. ≈ means variants share a count because cube rotations aren't recorded.</p>}<p>Seen: {selectedStats?.count || 0}</p><p>Average: {selectedStats?.count ? `${(selectedStats.totalMs / selectedStats.count / 1000).toFixed(2)}s` : '—'} · Best: {Number.isFinite(selectedStats?.bestMs) ? `${(selectedStats.bestMs / 1000).toFixed(2)}s` : '—'} · TPS: {selectedStats?.totalMs ? (selectedStats.turns * 1000 / selectedStats.totalMs).toFixed(2) : '—'}</p></>}{selected.advanced && <p>Other F2L slots may be affected.</p>}</>}
+    {selected && set !== 'F2L' && <AlgorithmCaseAnalysis key={`${set}-${selected.id}`} solves={solves} analysed={analysed} set={set} item={selected} texture={texture} onUpdateSolve={onUpdateSolve} />}
+    {selected && set === 'F2L' && <>
+      {selected.advanced
+        ? <div className="advanced-case-preview"><Suspense fallback={<p>Loading cube…</p>}><Cube3D key={selected.id} facelets={getF2lCaseFacelets(selected)} subscribeMoves={noMoves} texture="flat" /></Suspense><p>Drag to rotate</p></div>
+        : <CaseImage key={selected.id} set={set} item={selected} />}
+      {!selected.advanced && selected.name && <h3>{selected.name}</h3>}
+      {selected.speedcubedb && <p>{selected.group}</p>}
+      <ul className="algorithm-list">{selected.algs.map((alg, index) => <li key={`${alg}-${index}`}><div>{index === 0 && selected.usage?.[0] > 0 && <span className="algorithm-best">Best</span>}<code>{alg}</code></div></li>)}</ul>
+      {selected.generated && <p className="algorithm-count-note">The first solution is generated by reversing the case setup.</p>}
+      {selected.advanced && <p>Other F2L slots may be affected.</p>}
+    </>}
   </section>;
 }
 
