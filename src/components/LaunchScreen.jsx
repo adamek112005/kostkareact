@@ -8,7 +8,7 @@ const MAX_PLAYBACK_MS = 4400;
 const MAX_STARTUP_MS = 6500;
 const READY_HOLD_MS = 280;
 
-export default function LaunchScreen({ ready, onComplete }) {
+export default function LaunchScreen({ ready, onComplete, cubertMouthAnimations }) {
   const [reducedMotion] = useState(() => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   const [playingIndex, setPlayingIndex] = useState(-1);
   const [finished, setFinished] = useState(false);
@@ -50,7 +50,7 @@ export default function LaunchScreen({ ready, onComplete }) {
 
   const currentTurn = launchReplay[playingIndex];
   const fraction = finished ? 1 : (currentTurn?.endMs ?? 0) / launchDuration;
-  return <section className="launch-screen" aria-label="Cubert loading screen">
+  return <section className="launch-screen" data-cubert-mouth-animations={cubertMouthAnimations} aria-label="Cubert loading screen">
     <div className="launch-content">
       <h1>Cubert</h1>
       <Cube3D

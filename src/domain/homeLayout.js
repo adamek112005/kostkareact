@@ -174,6 +174,12 @@ export function elementProps(profile, id, extra = {}) {
       style.background = 'transparent';
       style.border = 'none';
     }
+    if (item.shape === 'comic') {
+      style['--comic-width'] = (item.frame === false ? 0 : item.borderWidth ?? 2) + 'px';
+      if (item.radius != null) style['--comic-corner'] = item.radius + 'px';
+      if (style.background) style['--comic-fill'] = style.background;
+      style.border = 'var(--comic-width) solid transparent';
+    }
   }
   if (item.tileShape === 'diamond') {
     style['--diamond-fill'] = style.background || (id === 'result' ? 'var(--personal-tile-bg, var(--surface))' : 'var(--individual-tile-bg, var(--personal-tile-bg, var(--personal-button-bg, var(--surface))))');
@@ -182,5 +188,5 @@ export function elementProps(profile, id, extra = {}) {
     style.border = 'none';
     style.background = 'transparent';
   }
-  return { 'data-home': id, 'data-hidden': canHide(id) && item.hidden === true ? true : undefined, 'data-frame': item.frame, 'data-shape': item.tileShape, 'data-custom': Object.keys(item).join(' ') || undefined, style };
+  return { 'data-home': id, 'data-hidden': canHide(id) && item.hidden === true ? true : undefined, 'data-frame': item.frame, 'data-fill': item.fill, 'data-shape': item.tileShape, 'data-custom': Object.keys(item).join(' ') || undefined, style };
 }

@@ -20,8 +20,10 @@ export default function CubeDiagnostics({ getDiagnostics, clearDiagnostics }) {
     setSaving(true);
     setMessage('');
     try {
-      const saved = await saveDiagnosticFile(JSON.stringify(getDiagnostics(), null, 2));
-      if (saved) setMessage('Diagnostic file saved.');
+      const { cancelled, location } = await saveDiagnosticFile(JSON.stringify(getDiagnostics(), null, 2));
+      if (cancelled) setMessage('Diagnostic export cancelled.');
+      else if (location === 'downloads') setMessage('Diagnostic file saved in Downloads.');
+      else setMessage('Diagnostic file saved.');
     } catch {
       setMessage('Could not save the diagnostic file. Please try again or copy the log.');
     } finally { setSaving(false); }

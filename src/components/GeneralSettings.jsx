@@ -9,6 +9,7 @@ function Icon({ name }) {
   const paths = {
     cube: <><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></>,
     timer: <><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6M12 2v3M18.5 5.5l1-1"/></>,
+    scramble: <path d="M3 6h3c4 0 6 12 10 12h5m-4-4 4 4-4 4M3 18h3c4 0 6-12 10-12h5m-4-4 4 4-4 4" />,
     diagnostics: <><path d="M2 9a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></>,
     chevron: <path d="m9 5 7 7-7 7" />,
   };
@@ -19,17 +20,38 @@ function CubertIcon() {
   return <div className="settings-cubert" aria-hidden="true"><div className="settings-cubert-model"><Suspense fallback={null}><Cube3D facelets={SOLVED_FACELETS} subscribeMoves={noMoves} texture="cubert" interactive={false} /></Suspense></div></div>;
 }
 
-export default function GeneralSettings({ cubeView, setCubeView, cubeTexture, setCubeTexture, textureBusy, hideTime, setHideTime, inspectionEnabled, setInspectionEnabled, onManageCubes, onDiagnostics }) {
+export default function GeneralSettings({
+  cubeView, setCubeView, cubeTexture, setCubeTexture, textureBusy, cubertMouthAnimations, setCubertMouthAnimations, hideTime, setHideTime,
+  inspectionEnabled, setInspectionEnabled, scrambleSettings, setScrambleSettings, onManageCubes, onDiagnostics,
+}) {
   return <div className="general-settings">
     <section className="settings-group" aria-labelledby="settings-cube-title">
       <div className="settings-group-heading"><h3 id="settings-cube-title"><Icon name="cube" /> Cube</h3><CubertIcon /></div>
       <div className="settings-simulation" role="radiogroup" aria-labelledby="settings-simulation-label"><span id="settings-simulation-label">Simulation</span><div className="settings-segmented">{['Off', '2D', '3D'].map(option => <label key={option}><input type="radio" name="cube-simulation" value={option} checked={cubeView === option} onChange={() => setCubeView(option)} /><span>{option}</span></label>)}</div></div>
       <label className="settings-select-row"><span>3D texture</span><select disabled={textureBusy} value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}>{Object.entries(CUBE_TEXTURES).map(([key,title]) => <option key={key} value={key}>{title}</option>)}</select></label>
+      {cubeTexture === 'cubert' && <label className="settings-toggle-row">
+        <span>Cubert mouth animations</span>
+        <input type="checkbox" role="switch" checked={cubertMouthAnimations}
+          onChange={event => setCubertMouthAnimations(event.target.checked)} />
+      </label>}
     </section>
     <section className="settings-group" aria-labelledby="settings-timer-title">
       <div className="settings-group-heading"><h3 id="settings-timer-title"><Icon name="timer" /> Timer</h3></div>
       <label className="settings-toggle-row"><span>Hide time</span><input type="checkbox" role="switch" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /></label>
       <label className="settings-toggle-row"><span>15-second inspection</span><input type="checkbox" role="switch" checked={inspectionEnabled} onChange={event => setInspectionEnabled(event.target.checked)} /></label>
+    </section>
+    <section className="settings-group" aria-labelledby="settings-scramble-title">
+      <div className="settings-group-heading"><h3 id="settings-scramble-title"><Icon name="scramble" /> Scramble</h3></div>
+      <label className="settings-toggle-row">
+        <span>Falling moves</span>
+        <input type="checkbox" role="switch" checked={scrambleSettings.fallingMoves}
+          onChange={({ target: { checked } }) => setScrambleSettings(settings => ({ ...settings, fallingMoves: checked }))} />
+      </label>
+      <label className="settings-toggle-row">
+        <span>Colorful moves</span>
+        <input type="checkbox" role="switch" checked={scrambleSettings.colorfulMoves}
+          onChange={({ target: { checked } }) => setScrambleSettings(settings => ({ ...settings, colorfulMoves: checked }))} />
+      </label>
     </section>
     <div className="settings-links"><button type="button" onClick={onManageCubes}><Icon name="cube" /><span>Manage cubes</span><Icon name="chevron" /></button><button type="button" onClick={onDiagnostics}><Icon name="diagnostics" /><span>Connection diagnostics</span><Icon name="chevron" /></button></div>
   </div>;

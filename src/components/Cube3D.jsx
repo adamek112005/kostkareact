@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { combineLiveTurns, planTurn, turnFrames } from '../domain/cubeAnimation.js';
+import { CUBE_FACE_COLORS as colors } from '../domain/cubeColors.js';
 import CubertFace from './CubertFace.jsx';
 
-const colors = { U: '#f8fafc', R: '#ef4444', F: '#22c55e', D: '#facc15', L: '#f97316', B: '#3b82f6' };
 const faces = 'URFDLB';
 const orientations = { U: 'rotateX(90deg)', R: 'rotateY(90deg)', F: '', D: 'rotateX(-90deg)', L: 'rotateY(-90deg)', B: 'rotateY(180deg)' };
 function position(face, index) {

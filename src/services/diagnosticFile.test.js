@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saveDiagnosticFile, saveTextFile } from './diagnosticFile.js';
 
-test('Android passes the exact log to the system file picker', async () => {
+test('Android requests a direct diagnostic download and returns its location', async () => {
   let received;
   const contents = '{"move":"R\'","note":"zażółć"}';
   const saved = await saveDiagnosticFile(contents, {
     platform: 'android',
-    plugin: { async save(data) { received = data; return { cancelled: false }; } },
+    plugin: { async save(data) { received = data; return { cancelled: false, location: 'downloads' }; } },
   });
-  assert.equal(saved, true);
-  assert.deepEqual(received, { contents, fileName: 'cube-diagnostics.json', mimeType: 'application/json' });
+  assert.deepEqual(saved, { cancelled: false, location: 'downloads' });
+  assert.deepEqual(received, { contents, fileName: 'cube-diagnostics.json', mimeType: 'application/json', saveToDownloads: true });
 });
 
 test('CSV and backup export preserve the requested name and type', async () => {
@@ -30,13 +30,13 @@ test('only one Android file picker may be open at a time', async () => {
   const pending = saveDiagnosticFile('{}', options);
   await assert.rejects(saveDiagnosticFile('{}', options), /Another file/);
   finish({ cancelled: false });
-  assert.equal(await pending, true);
+  assert.deepEqual(await pending, { cancelled: false });
 });
 
 test('a cancelled Android picker is not reported as a successful save', async () => {
-  assert.equal(await saveDiagnosticFile('{}', {
+  assert.deepEqual(await saveDiagnosticFile('{}', {
     platform: 'android', plugin: { async save() { return { cancelled: true }; } },
-  }), false);
+  }), { cancelled: true });
 });
 
 test('Android save failures are reported to the caller', async () => {
@@ -53,7 +53,7 @@ test('browser export downloads JSON and releases its temporary URL', async () =>
     URL: { createObjectURL(value) { blob = value; return 'blob:diagnostics'; }, revokeObjectURL(value) { revoked = value; } },
     setTimeout(callback) { callback(); },
   };
-  assert.equal(await saveDiagnosticFile('{"test":1}', { platform: 'web', browser }), true);
+  assert.deepEqual(await saveDiagnosticFile('{"test":1}', { platform: 'web', browser }), { cancelled: false });
   assert.equal(clicked, true);
   assert.equal(link.download, 'cube-diagnostics.json');
   assert.equal(link.href, 'blob:diagnostics');

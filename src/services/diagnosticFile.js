@@ -4,13 +4,12 @@ const DiagnosticFile = registerPlugin('DiagnosticFile');
 
 let savingOnAndroid = false;
 
-export async function saveTextFile(contents, { fileName, mimeType }, { platform = Capacitor.getPlatform(), plugin = DiagnosticFile, browser = globalThis } = {}) {
+async function saveFile(contents, { fileName, mimeType, saveToDownloads }, { platform = Capacitor.getPlatform(), plugin = DiagnosticFile, browser = globalThis } = {}) {
   if (platform === 'android') {
     if (savingOnAndroid) throw new Error('Another file is being saved.');
     savingOnAndroid = true;
     try {
-      const result = await plugin.save({ contents, fileName, mimeType });
-      return !result.cancelled;
+      return await plugin.save({ contents, fileName, mimeType, ...(saveToDownloads && { saveToDownloads }) });
     } finally { savingOnAndroid = false; }
   }
 
@@ -23,9 +22,18 @@ export async function saveTextFile(contents, { fileName, mimeType }, { platform 
   } finally {
     browser.setTimeout(() => browser.URL.revokeObjectURL(url), 1000);
   }
-  return true;
+  return { cancelled: false };
+}
+
+export async function saveTextFile(contents, format, options) {
+  const result = await saveFile(contents, format, options);
+  return !result.cancelled;
 }
 
 export function saveDiagnosticFile(contents, options) {
-  return saveTextFile(contents, { fileName: 'cube-diagnostics.json', mimeType: 'application/json' }, options);
+  return saveFile(contents, {
+    fileName: 'cube-diagnostics.json',
+    mimeType: 'application/json',
+    saveToDownloads: true,
+  }, options);
 }

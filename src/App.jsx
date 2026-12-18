@@ -68,15 +68,25 @@ export default function App() {
   const solvesState = useSolves(auth);
   const timer = useGanTimer(solvesState.add);
   const [showLaunch, setShowLaunch] = useState(true);
+  const [cubertMouthAnimations, setCubertMouthAnimations] = useState(() => {
+    try { return localStorage.getItem('cube_cubert_mouth_animations') !== 'false'; }
+    catch { return true; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('cube_cubert_mouth_animations', String(cubertMouthAnimations)); }
+    catch { /* Keep the choice for this session. */ }
+  }, [cubertMouthAnimations]);
   const closeLaunch = useCallback(() => setShowLaunch(false), []);
   useScreenWakeLock(timer.status === 'connected');
   if (showLaunch) {
-    return <LaunchScreen ready={!auth.loading && !solvesState.loading && Boolean(timer.scramble)} onComplete={closeLaunch} />;
+    return <LaunchScreen ready={!auth.loading && !solvesState.loading && Boolean(timer.scramble)}
+      onComplete={closeLaunch} cubertMouthAnimations={cubertMouthAnimations} />;
   }
-  return <AppView timer={timer} solvesState={solvesState} auth={auth} />;
+  return <AppView timer={timer} solvesState={solvesState} auth={auth}
+    cubertMouthAnimations={cubertMouthAnimations} setCubertMouthAnimations={setCubertMouthAnimations} />;
 }
 
-export function AppView({ timer, solvesState, auth }) {
+export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCubertMouthAnimations }) {
   const { solves, error, reload, importBackup, update, remove, removeAll } = solvesState;
   const personalization = usePersonalization(auth);
   const profile = personalization.profile;
@@ -117,6 +127,14 @@ export function AppView({ timer, solvesState, auth }) {
   const { cubeTexture } = profile;
   const [hideTime, setHideTime] = useState(() => { try { return localStorage.getItem('cube_hide_time') === 'true'; } catch { return false; } });
   const [inspectionEnabled, setInspectionEnabled] = useState(() => { try { return localStorage.getItem('cube_inspection_enabled') === 'true'; } catch { return false; } });
+  const [scrambleSettings, setScrambleSettings] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('cube_scramble_settings'));
+      return { fallingMoves: saved?.fallingMoves !== false, colorfulMoves: saved?.colorfulMoves === true };
+    } catch {
+      return { fallingMoves: true, colorfulMoves: false };
+    }
+  });
   const inspection = useInspection(inspectionEnabled, timer);
   const [showDnf, setShowDnf] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
@@ -229,6 +247,10 @@ export function AppView({ timer, solvesState, auth }) {
   useEffect(() => { try { localStorage.setItem('cube_inspection_enabled', String(inspectionEnabled)); } catch { /* Keep the choice for this session. */ } }, [inspectionEnabled]);
   useEffect(() => { try { localStorage.setItem('cube_hide_time', String(hideTime)); } catch { /* Keep the choice for this session. */ } }, [hideTime]);
   useEffect(() => {
+    try { localStorage.setItem('cube_scramble_settings', JSON.stringify(scrambleSettings)); }
+    catch { /* Keep the choice for this session. */ }
+  }, [scrambleSettings]);
+  useEffect(() => {
     setShowDnf(false);
     if (!running || timer.status !== 'connected' || !Number.isFinite(timer.lastMoveAt)) return;
     const delay = Math.max(0, 1500 - (performance.now() - timer.lastMoveAt));
@@ -250,7 +272,8 @@ export function AppView({ timer, solvesState, auth }) {
     setShowStatistics(true);
   }
   return (
-    <main {...editor.handlers} className={`app${running ? ' is-solving' : ''}${editing ? ' editing-home' : ''}${editing && editor.selected ? ' editing-item' : ''}`}>
+    <main {...editor.handlers} data-cubert-mouth-animations={cubertMouthAnimations}
+      className={`app${running ? ' is-solving' : ''}${editing ? ' editing-home' : ''}${editing && editor.selected ? ' editing-item' : ''}`}>
       <header className="app-header">
         <div className="connection-controls">
           <button {...item('connect')} onClick={startCubeConnection} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>
@@ -270,7 +293,9 @@ export function AppView({ timer, solvesState, auth }) {
       {timer.message && <Notice homeProps={item('notice')} role="alert" key={timer.message}>{timer.message}</Notice>}
       <section style={{ ...Object.fromEntries(profile.home.rows.map((id, i) => ['--row-' + id, i])) }} className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button {...item("previous")} onClick={() => { inspection.reset(); timer.previousScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Previous scramble"><HomeIcon name={elements.previous?.icon}>←</HomeIcon></button><button {...item("reset")} onClick={() => { inspection.reset(); timer.reset(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Reset cube state to solved" title="Solve the physical cube first, then reset its tracked position">{icon("reset")}{label('reset')}</button><button {...item("next")} onClick={() => { inspection.reset(); timer.nextScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Next scramble"><HomeIcon name={elements.next?.icon} reverse>→</HomeIcon></button></div>
-        <ScrambleDisplay homeProps={item('scramble')} shape={elements.scramble?.shape} key={timer.scramble} scramble={timer.scramble} progress={timer.scrambleProgress} phase={timer.phase} readyToSolve={timer.readyToSolve} bubble={displayView === '3D' && cubeTexture === 'cubert'} />
+        <ScrambleDisplay homeProps={item('scramble')} shape={elements.scramble?.shape} key={timer.scramble}
+          scramble={timer.scramble} progress={timer.scrambleProgress} phase={timer.phase} readyToSolve={timer.readyToSolve}
+          bubble={displayView === '3D' && cubeTexture === 'cubert'} scrambleSettings={scrambleSettings} />
         <div {...item('cube')} className="home-cube">
         {displayView === 'Off' && <div aria-label={running && !timer.manual ? 'Cube state' : 'Scramble target'}><Cube2D facelets={running && !timer.manual ? timer.facelets : scrambleFacelets} /></div>}
         {displayView === '2D' && <Cube2D facelets={timer.facelets} />}
@@ -328,7 +353,15 @@ export function AppView({ timer, solvesState, auth }) {
         </div>
       </div>}
       {showMainMenu && <Modal title="Menu" onClose={closeMainMenu} className="main-menu-modal"><MainMenu onSelect={openMenuSection} /></Modal>}
-      {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal"><GeneralSettings cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture} setCubeTexture={personalization.setCubeTexture} textureBusy={personalization.saving || personalization.backgroundLoading} hideTime={hideTime} setHideTime={setHideTime} inspectionEnabled={inspectionEnabled} setInspectionEnabled={setInspectionEnabled} onManageCubes={() => { closeSettings(); setShowCubePicker(true); }} onDiagnostics={() => { closeSettings(); setShowDiagnostics(true); }} /></Modal>}
+      {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal">
+        <GeneralSettings cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture}
+          setCubeTexture={personalization.setCubeTexture} textureBusy={personalization.saving || personalization.backgroundLoading}
+          cubertMouthAnimations={cubertMouthAnimations} setCubertMouthAnimations={setCubertMouthAnimations}
+          hideTime={hideTime} setHideTime={setHideTime} inspectionEnabled={inspectionEnabled} setInspectionEnabled={setInspectionEnabled}
+          scrambleSettings={scrambleSettings} setScrambleSettings={setScrambleSettings}
+          onManageCubes={() => { closeSettings(); setShowCubePicker(true); }}
+          onDiagnostics={() => { closeSettings(); setShowDiagnostics(true); }} />
+      </Modal>}
       {showPersonalization && <Modal title="Personalization" onClose={closePersonalization} className="settings-modal"><Suspense fallback={<p>Loading personalization…</p>}><Personalization model={personalization} onClose={closePersonalization} onEditHome={() => { setShowPersonalization(false); editor.begin(); }} /></Suspense></Modal>}
       {showAccount && <Modal title="Account & sync" onClose={() => setShowAccount(false)}><AccountPanel auth={auth} syncStatus={solvesState.syncStatus} onSync={reload} onGuest={() => setShowAccount(false)} devices={solvesState.devices} outgoingTransfers={solvesState.outgoingTransfers} transferMessage={solvesState.transferMessage} transferWarnings={solvesState.transferWarnings} onSend={solvesState.sendTransfer} onCancelTransfer={solvesState.cancelTransfer} onClearWarnings={solvesState.clearTransferWarnings} /></Modal>}
       {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}

@@ -10,7 +10,7 @@
 .timer-panel .home-cube { order: var(--row-cube); }
 .timer-panel .timer-result { order: var(--row-timer); }
 .scramble-bubble::after { left: var(--bubble-tail, 50%); background: inherit; border-right: inherit; border-bottom: inherit; }
-.scramble-bubble.bubble-card::after { display: none; }
+.scramble-bubble:is(.bubble-card, .bubble-comic, [data-fill="false"])::after { display: none; }
 [data-home][data-custom] { min-width: 0; overflow-wrap: anywhere; }
 [data-home][data-custom~="size"] { zoom: var(--item-size); }
 [data-home][data-custom~="textSize"] { font-size: calc(.9rem * var(--item-text)); }
@@ -25,7 +25,7 @@
 [data-home][data-custom~="weight"] .stage-slice-label { font-weight: inherit; }
 [data-home][data-custom~="font"] :is(.stage-slice-label,.timer-fluency-value) { font-family: inherit; }
 [data-home][data-custom~="italic"] :is(.stage-slice-label,.timer-fluency-value) { font-style: inherit; }
-[data-home][data-custom~="color"] :is(span,strong):not(.scramble-undo,.scramble-ready) { color: inherit; }
+[data-home][data-custom~="color"] :is(span,strong):not(.scramble-undo,.scramble-ready,.scramble-face-color) { color: inherit; }
 [data-home][data-custom~="color"] .timer-fluency-value { fill: currentColor; }
 .solve-overview-side, .solve-overview-tile, .solve-overview .stage-chart-button { min-width: 0; }
 .solve-overview-tile, .recent-solve-card { overflow-wrap: anywhere; }
@@ -184,12 +184,43 @@
   box-shadow:9px 10px 0 -3px var(--border);
 }
 .bubble-cloud { isolation:isolate; }
-.bubble-cloud .scramble-sequence, .bubble-cloud .scramble-undo { display:block; padding:.7em 6%; }
+.bubble-cloud .scramble-content { padding:.7em 6%; }
 .cloud-frame { pointer-events:none; position:absolute; inset:0; width:100%; height:100%; z-index:-1; }
 .cloud-frame path { fill:var(--cloud-fill); stroke:var(--border); stroke-width:var(--cloud-width); }
 .bubble-cloud::after { background:var(--cloud-fill); border:var(--cloud-width) solid var(--border); bottom:-6px; }
-.bubble-comic { border-radius:1.6rem .45rem 1.6rem .45rem; border-width:2px; box-shadow:3px 4px 0 var(--border); }
-.bubble-comic::after { transform:skewX(-35deg) rotate(45deg); }
+.bubble-comic {
+  --comic-width:2px;
+  --comic-corner:1.6rem;
+  border:var(--comic-width) solid transparent;
+  border-radius:1.6rem .45rem 1.6rem .45rem;
+}
+.comic-frame {
+  --tail-half-width:12px;
+  --tail-clearance:calc(var(--comic-corner) + var(--tail-half-width));
+  --tail-center:clamp(min(50%, var(--tail-clearance)), var(--bubble-tail, 50%), max(50%, 100% - var(--tail-clearance)));
+  --tail-start:calc(var(--tail-center) - var(--tail-half-width));
+  --tail-end:calc(var(--tail-center) + var(--tail-half-width));
+  position:absolute; inset:calc(-1 * var(--comic-width)); border-radius:inherit; pointer-events:none;
+}
+/* Leave a gap in the bottom border exactly where the tail joins it. */
+.comic-frame::before {
+  content:""; position:absolute; inset:0; border-radius:inherit; border:var(--comic-width) solid var(--border);
+  clip-path:polygon(0 0,100% 0,100% 100%,var(--tail-end) 100%,
+    var(--tail-end) calc(100% - var(--comic-width)),var(--tail-start) calc(100% - var(--comic-width)),
+    var(--tail-start) 100%,0 100%);
+}
+.comic-frame svg {
+  position:absolute; top:calc(100% - var(--comic-width) / 2); left:var(--tail-start);
+  width:calc(2 * var(--tail-half-width)); height:15px; overflow:visible;
+}
+.comic-tail-fill {
+  fill:var(--comic-fill,var(--surface));
+  clip-path:inset(calc(var(--comic-width) / 2) 0 0);
+}
+.comic-tail-line {
+  fill:none; stroke:var(--border); stroke-width:var(--comic-width);
+  stroke-linecap:round; stroke-linejoin:round;
+}
 
 /* Keep normal slots in flow. Only manually placed items get a translation. */
 .app { --safe-left:env(safe-area-inset-left,0px); --safe-right:env(safe-area-inset-right,0px);
