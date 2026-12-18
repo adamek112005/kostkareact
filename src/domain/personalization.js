@@ -1,15 +1,19 @@
+import { recentSettings } from './recentColumns.js';
 import { THEMES, NEON_VARIANTS, themeVariables, themeDesign } from './themes.js';
 
-export const TILE_IDS = Object.freeze(['Best', 'ao5', 'ao12', 'ao50']);
+import { TILE_IDS, METRICS, FONTS, normalizeHome, tileOrder } from './homeLayout.js';
+export { TILE_IDS };
 export const STAGE_DEFAULTS = Object.freeze({ cross: '#ffffff', f2l: '#a855f7', oll: '#fff04a', pll: '#ff4159' });
+export const CUBE_TEXTURES = Object.freeze({ cubert:'Cubert', classic:'Classic', glossy:'Glossy', carbon:'Carbon' });
 export const DEFAULT_PROFILE = Object.freeze({
-  version: 1, theme: 'night', darkMode: true, neonVariant: 'pink', customColor: '#2563eb', font: 'system', fontSize: 100,
+  version: 1, cubeTexture:'cubert', theme: 'night', darkMode: true, neonVariant: 'pink', customColor: '#2563eb', font: 'system', fontSize: 100,
   fontWeight: 400, letterSpacing: 0, backgroundMode: 'theme', lastBackgroundMode: 'theme', backgroundOverlay: 82,
   textColor: null, subtleColor: null, backgroundColor: null, surfaceColor: null, buttonColor: null, borderColor: null, accentColor: null, onAccentColor: null, radius: 8,
   buttonTextColor: null,
   timer: { size: 100, color: null, font: 'mono' },
   chart: { size: 100, labelSize: 100, showLabels: true, showPercent: false, labelColor: '#101827', outlineColor: '#ffffff', outlineWidth: 14, labelFont: 'system', colors: STAGE_DEFAULTS },
-  tiles: { size: 100, color: null, textColor: null, colors: {}, showName: true, showValue: true, showMoves: true, showTps: true, order: TILE_IDS, visible: TILE_IDS },
+  home: normalizeHome(null, TILE_IDS),
+  tiles: { metrics: {}, size: 100, color: null, textColor: null, colors: {}, showName: true, showValue: true, ...recentSettings(), order: TILE_IDS, visible: TILE_IDS },
 });
 
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -22,10 +26,11 @@ export function normalizePersonalization(input) {
   const source = object(input), chart = object(source.chart), colors = object(chart.colors), tiles = object(source.tiles), timer = object(source.timer), tileColors = object(tiles.colors);
   const legacyTheme = source.theme === 'dark' ? 'night' : source.theme === 'daylight' ? 'light' : source.theme;
   const theme = choice(legacyTheme, Object.keys(THEMES), 'night');
-  const order = Array.isArray(tiles.order) ? [...new Set(tiles.order.filter(id => TILE_IDS.includes(id)))] : [];
-  for (const id of TILE_IDS) if (!order.includes(id)) order.push(id);
+  const order = tileOrder(tiles.order);
+  const metrics = Object.fromEntries(order.map(id => [id, choice(tiles.metrics?.[id], METRICS, TILE_IDS.includes(id) ? id : 'ao100')]));
   return {
     version: 1,
+    cubeTexture: choice(source.cubeTexture, Object.keys(CUBE_TEXTURES), DEFAULT_PROFILE.cubeTexture),
     theme, darkMode: THEMES[theme].dark === null ? bool(source.darkMode, false) : THEMES[theme].dark,
     neonVariant: choice(source.neonVariant, Object.keys(NEON_VARIANTS), 'pink'),
     customColor: hex(source.customColor, '#2563eb'),
@@ -42,10 +47,11 @@ export function normalizePersonalization(input) {
       showLabels: bool(chart.showLabels, true), showPercent: bool(chart.showPercent, false), labelColor: hex(chart.labelColor, '#101827'), outlineColor: hex(chart.outlineColor, '#ffffff'),
       outlineWidth: bounded(chart.outlineWidth, 14, 0, 30), labelFont: choice(chart.labelFont, ['system', 'mono'], 'system'),
       colors: Object.fromEntries(Object.entries(STAGE_DEFAULTS).map(([key, fallback]) => [key, hex(colors[key], fallback)])) },
-    tiles: { size: bounded(tiles.size, 100, 75, 135), color: hex(tiles.color), textColor: hex(tiles.textColor),
-      colors: Object.fromEntries(TILE_IDS.map(id => [id, hex(tileColors[id])])), showName: bool(tiles.showName, true), showValue: bool(tiles.showValue, true),
-      showMoves: bool(tiles.showMoves, true), showTps: bool(tiles.showTps, true), order,
-      visible: Array.isArray(tiles.visible) ? [...new Set(tiles.visible.filter(id => TILE_IDS.includes(id)))] : [...TILE_IDS] },
+    home: normalizeHome(source.home, order),
+    tiles: { metrics, size: bounded(tiles.size, 100, 75, 135), color: hex(tiles.color), textColor: hex(tiles.textColor),
+      colors: Object.fromEntries(order.map(id => [id, hex(tileColors[id])])), showName: bool(tiles.showName, true), showValue: bool(tiles.showValue, true),
+      ...recentSettings(tiles), order,
+      visible: Array.isArray(tiles.visible) ? [...new Set(tiles.visible.filter(id => order.includes(id)))] : [...TILE_IDS] },
   };
 }
 
@@ -67,7 +73,7 @@ export function applyThemePreset(input, id) {
 
 export function profileVariables(profile) {
   const p = normalizePersonalization(profile);
-  const fonts = { system: 'system-ui, sans-serif', sans: 'Arial, sans-serif', serif: 'Georgia, serif', mono: 'monospace', verdana: 'Verdana, sans-serif', trebuchet: 'Trebuchet MS, sans-serif' };
+  const fonts = FONTS;
   return { ...themeVariables(p.theme, p.neonVariant, { backgroundMode: p.backgroundMode, backgroundOverlay: p.backgroundOverlay }),
     '--personal-font': fonts[p.font], '--personal-font-size': `${p.fontSize}%`, '--personal-font-weight': p.fontWeight,
     '--personal-letter-spacing': `${p.letterSpacing / 10}px`, '--personal-radius': `${p.radius}px`,

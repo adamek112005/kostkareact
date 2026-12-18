@@ -9,7 +9,7 @@ export function getSummarySelections(solves) {
   }
   const result = { Best: { value: best ? formatTime(best.time) : '—', items: best ? [best] : [] } };
 
-  for (const count of [5, 12, 50]) {
+  for (const count of [5, 12, 50, 100]) {
     const items = solves.slice(0, count).map((solve, index) => ({ solve, index }));
     const enough = items.length === count;
     const excluded = new Set();

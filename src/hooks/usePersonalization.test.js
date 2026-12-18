@@ -1,28 +1,32 @@
+import { setPosition } from '../domain/homePosition.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { create } from 'react-test-renderer';
 import { IDBFactory } from 'fake-indexeddb';
+import { useHomeEditor } from './useHomeEditor.js';
+import { changeTile } from '../domain/homeLayout.js';
 import { usePersonalization } from './usePersonalization.js';
 import { applyThemePreset } from '../domain/personalization.js';
 
 async function setup(auth) {
-  const keys = ['document', 'localStorage', 'indexedDB', 'IS_REACT_ACT_ENVIRONMENT'];
+  const keys = ['window', 'document', 'localStorage', 'indexedDB', 'IS_REACT_ACT_ENVIRONMENT'];
   const original = Object.fromEntries(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const values = new Map(), css = new Map();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) } });
   Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: new IDBFactory() });
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: { dataset: {}, style: { setProperty: (key, value) => css.set(key, value), removeProperty: key => css.delete(key) } } } });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { scrollTo() {}, addEventListener() {}, removeEventListener() {} } });
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  let latest, renderer;
-  function Harness({ currentAuth }) { latest = usePersonalization(currentAuth); return null; }
+  let latest, editor, renderer;
+  function Harness({ currentAuth }) { latest = usePersonalization(currentAuth); editor = useHomeEditor(latest, currentAuth.paused); return null; }
   await act(async () => { renderer = create(React.createElement(Harness, { currentAuth: auth })); });
   async function waitForBackground() {
     for (let attempts = 0; latest.backgroundLoading && attempts < 30; attempts++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 1)); });
     assert.equal(latest.backgroundLoading, false);
   }
   await waitForBackground();
-  return { get model() { return latest; }, values, css,
+  return { get editor() { return editor; }, get model() { return latest; }, values, css,
     rerender: async currentAuth => { await act(async () => { renderer.update(React.createElement(Harness, { currentAuth })); }); await waitForBackground(); },
     dispose: async () => { await act(async () => renderer.unmount()); for (const [key, descriptor] of Object.entries(original)) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } },
   };
@@ -112,5 +116,79 @@ test('signed-in profile syncs on save and keeps failed updates locally for retry
     assert.equal(remote.fontSize, 125);
     assert.equal(remote.neonVariant, 'green');
     assert.equal(app.model.needsSync, false);
+  } finally { await app.dispose(); }
+});
+
+test('direct editing preserves a previous draft, suspends for solving and commits one profile', async () => {
+  const identity = { loading:false, user:null, localOnly:true };
+  const app = await setup(identity);
+  try {
+    await act(async () => { app.model.begin(); app.model.update(p => applyThemePreset(p,'neon')); });
+    await act(async () => app.editor.begin());
+    assert.equal(app.editor.active,true);
+    await act(async () => app.editor.change(changeTile(app.model.profile,'add')));
+    await act(async () => app.editor.cancel());
+    assert.equal(app.model.profile.theme,'neon');
+    assert.equal(app.model.profile.tiles.order.length,4);
+    await act(async () => app.editor.begin());
+    await act(async () => app.editor.change(changeTile(app.model.profile,'add')));
+    for (const radius of [10,15,20]) await act(async () => app.editor.change(p => ({
+      ...p, home:{ ...p.home, items:{ scramble:{ radius } } },
+    }), 'radius'));
+    await act(async () => app.editor.undo());
+    assert.equal(app.model.profile.home.items.scramble, undefined);
+    assert.equal(app.model.profile.tiles.order.length,5);
+    await act(async () => app.editor.change(p => setPosition(p, 'tile-extra1', {x:.15, y:130})));
+    await act(async () => app.editor.setMoving(true));
+    assert.equal(app.editor.item('tile-extra1')['data-free'],'tile-extra1');
+    await app.rerender({ ...identity, paused:true });
+    assert.equal(app.editor.handlers.onPointerDownCapture,undefined);
+    assert.equal(app.editor.item('tile-extra1')['data-free'],undefined);
+    assert.equal(app.editor.active,false);
+    assert.equal(app.editor.handlers.onClickCapture,undefined);
+    await app.rerender(identity);
+    assert.equal(app.editor.active,true);
+    await act(async () => app.editor.save());
+    assert.equal(app.editor.active,false);
+    const saved = JSON.parse(app.values.get('cube_personalization_v1:guest')).profile;
+    assert.deepEqual(saved.home.positions['tile-extra1'], {x:.15, y:130});
+    assert.equal(saved.tiles.metrics.extra1,'ao100');
+    assert.equal(saved.theme,'neon');
+  } finally { await app.dispose(); }
+});
+
+test('failed local save retains draft for retry without replacing the saved profile', async () => {
+  const app = await setup({loading:false,user:null});
+  try {
+    await act(async () => app.model.begin());
+    await act(async () => app.editor.begin());
+    await act(async () => app.editor.change(changeTile(app.model.profile,'add')));
+    globalThis.localStorage.setItem = () => { throw new Error('QuotaExceeded'); };
+    await act(async () => app.editor.save());
+    assert.equal(app.model.hasChanges, true);
+    assert.equal(app.editor.active, true);
+    await act(async () => app.editor.cancel());
+    assert.equal(app.model.profile.tiles.order.length,4);
+  } finally { await app.dispose(); }
+});
+test('texture shared with Settings survives save, undo and cancellation of the editor', async () => {
+  const app = await setup({ loading:false, user:null, localOnly:true });
+  try {
+    await act(async () => { await app.model.setCubeTexture('glossy'); });
+    assert.equal(app.model.profile.cubeTexture,'glossy');
+    await act(async () => app.model.begin());
+    await act(async () => app.editor.begin());
+    const texture = cubeTexture => app.editor.change(p => ({...p, cubeTexture}));
+    await act(async () => texture('carbon'));
+    assert.equal(app.model.profile.cubeTexture,'carbon');
+    await act(async () => app.editor.undo());
+    assert.equal(app.model.profile.cubeTexture,'glossy');
+    await act(async () => texture('classic'));
+    await act(async () => app.editor.cancel());
+    assert.equal(app.model.profile.cubeTexture,'glossy');
+    await act(async () => app.editor.begin());
+    await act(async () => texture('classic'));
+    await act(async () => app.editor.save());
+    assert.equal(JSON.parse(app.values.get('cube_personalization_v1:guest')).profile.cubeTexture,'classic');
   } finally { await app.dispose(); }
 });

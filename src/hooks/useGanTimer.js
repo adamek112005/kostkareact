@@ -172,7 +172,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   const stopManual = useCallback(() => { if (current.current.manual) finish(performance.now()); }, [finish]);
   const applyMove = useCallback((move, now, approximate = false, clocks = {}) => {
     const s = current.current;
-    if (!observeCubeMove(s, move, now, moveListeners.current, error => record('visual_listener_error', { error: error?.name || 'Error' }))) return;
+    if (!observeCubeMove(s, move, now, moveListeners.current, error => record('visual_listener_error', { error: error?.name || 'Error' }), { ...clocks, approximate })) return;
     if (s.phase === 'scrambling') {
       s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
       if (s.facelets === s.target || describeScramble(s.tracker).complete) armScramble(now);

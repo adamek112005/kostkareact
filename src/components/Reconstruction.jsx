@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildReconstruction, reconstructionDisplayStages, reconstructionTimeLabel, replayStepInterval } from '../domain/reconstruction.js';
+import { replayEvent } from '../domain/cubeAnimation.js';
 import { formatSolveTime } from '../domain/statistics.js';
 import { catalogInterpretations } from '../domain/reconstructionCatalog.js';
 import { buildEditedTimeline, parseEditedMoves, reconstructionSource, reconstructionStageKey, reconstructionStageEdits } from '../domain/reconstructionEdits.js';
@@ -46,7 +47,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
   const [speed, setSpeed] = useState(1);
   const [cubeVersion, setCubeVersion] = useState(0);
   const [cubeReady, setCubeReady] = useState(false);
-  const [duration, setDuration] = useState(220);
+  const stepping = useRef(false);
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState('');
   const [editError, setEditError] = useState('');
@@ -65,13 +66,29 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
   }, []);
   const seek = useCallback(next => {
     generation.current++;
+    stepping.current = false;
     inFlight.current = false;
     setPlaying(false);
     setCubeReady(false);
     setIndex(Math.max(0, Math.min(steps.length, next)));
     setCubeVersion(value => value + 1);
   }, [steps.length]);
+  function stepOnce(direction) {
+    const next = index + direction;
+    const step = steps[Math.min(index, next)];
+    // Rapid repeat taps still advance exactly one index per click, with no
+    // backlog of stale transitions after the user stops stepping.
+    if (!step || playing || stepping.current || !subscriber.current ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      seek(next);
+      return;
+    }
+    stepping.current = true;
+    subscriber.current(replayEvent(step, 155, direction < 0));
+    setIndex(next);
+  }
   const onComplete = useCallback(() => {
+    if (stepping.current) { stepping.current = false; return; }
     if (!inFlight.current) return;
     inFlight.current = false;
     setIndex(value => Math.min(steps.length, value + 1));
@@ -82,12 +99,11 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
     const interval = replayStepInterval(data.moves, steps, index, mode, speed);
     const animationTime = Math.max(16, Math.min(220 / speed, interval));
     const currentGeneration = generation.current;
-    setDuration(animationTime);
     const timeout = setTimeout(() => {
       if (currentGeneration !== generation.current || !subscriber.current) return;
       inFlight.current = true;
       const step = steps[index];
-      subscriber.current({ move: step.label, physicalMoves: step.physicalMoves, before: step.before, after: step.after });
+      subscriber.current(replayEvent(step, animationTime));
     }, Math.max(0, interval - animationTime));
     return () => clearTimeout(timeout);
   }, [playing, cubeReady, index, mode, speed, data, steps]);
@@ -104,7 +120,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
   }, [index]);
   const playPause = () => {
     if (playing) { seek(index); return; }
-    if (index >= steps.length) { setCubeReady(false); setIndex(0); setCubeVersion(value => value + 1); }
+    if (index >= steps.length || stepping.current) seek(index >= steps.length ? 0 : index);
     setPlaying(true);
   };
   function openEditor(stage) {
@@ -151,12 +167,12 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
     {timeline.omittedF2lMoves > 0 && <p className="reconstruction-warning">Middle-layer moves and rotations in F2L were omitted from playback. The resulting cube position may differ from the recording.</p>}
     {validEdits && <p className="reconstruction-warning">Edited replay only; recorded moves and solve statistics are unchanged. Stage timings are approximate.{!timeline.solved && ' This edited replay does not end with a solved cube.'}</p>}
     {data.moves.length > 0 && <>
-      <Suspense fallback={<p>Loading cube…</p>}><Cube3D key={cubeVersion} facelets={steps[index - 1]?.after || data.states[0]} subscribeMoves={subscribe} texture={texture} replay replayDuration={duration} onTurnComplete={onComplete} initialRotation={camera.current} onViewRotationChange={value => { camera.current = value; }} /></Suspense>
+      <Suspense fallback={<p>Loading cube…</p>}><Cube3D key={cubeVersion} facelets={steps[index - 1]?.after || data.states[0]} subscribeMoves={subscribe} texture={texture} replay onTurnComplete={onComplete} initialRotation={camera.current} onViewRotationChange={value => { camera.current = value; }} /></Suspense>
       <div className="reconstruction-controls" aria-label="Playback controls">
         <button onClick={() => seek(0)} disabled={index === 0 && !playing} aria-label="Go to start">⏮</button>
-        <button onClick={() => seek(index - 1)} disabled={index === 0 && !playing} aria-label="Previous move" title="Previous move"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(24 0) scale(-1 1)"><path d="M7 5L17 12L7 19Z" fill="currentColor"/><path d="M19 5V19" fill="none" stroke="currentColor" strokeWidth="2"/></g></svg></button>
+        <button onClick={() => stepOnce(-1)} disabled={index === 0 && !playing} aria-label="Previous move" title="Previous move"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(24 0) scale(-1 1)"><path d="M7 5L17 12L7 19Z" fill="currentColor"/><path d="M19 5V19" fill="none" stroke="currentColor" strokeWidth="2"/></g></svg></button>
         <button onClick={playPause} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-        <button onClick={() => seek(index + 1)} disabled={index >= steps.length && !playing} aria-label="Next move" title="Next move"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5L17 12L7 19Z" fill="currentColor"/><path d="M19 5V19" fill="none" stroke="currentColor" strokeWidth="2"/></svg></button>
+        <button onClick={() => stepOnce(1)} disabled={index >= steps.length && !playing} aria-label="Next move" title="Next move"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5L17 12L7 19Z" fill="currentColor"/><path d="M19 5V19" fill="none" stroke="currentColor" strokeWidth="2"/></svg></button>
         <button onClick={() => seek(steps.length)} disabled={index >= steps.length && !playing} aria-label="Go to end">⏭</button>
       </div>
       <p className="reconstruction-position" aria-live="polite">Move {index} / {steps.length} · Time {reconstructionTimeLabel(solve, data.moves, rawIndex)}</p>

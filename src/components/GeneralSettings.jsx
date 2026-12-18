@@ -1,3 +1,4 @@
+import { CUBE_TEXTURES } from '../domain/personalization.js';
 import { lazy, Suspense } from 'react';
 import { SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
@@ -18,12 +19,12 @@ function CubertIcon() {
   return <div className="settings-cubert" aria-hidden="true"><div className="settings-cubert-model"><Suspense fallback={null}><Cube3D facelets={SOLVED_FACELETS} subscribeMoves={noMoves} texture="cubert" interactive={false} /></Suspense></div></div>;
 }
 
-export default function GeneralSettings({ cubeView, setCubeView, cubeTexture, setCubeTexture, hideTime, setHideTime, inspectionEnabled, setInspectionEnabled, onManageCubes, onDiagnostics }) {
+export default function GeneralSettings({ cubeView, setCubeView, cubeTexture, setCubeTexture, textureBusy, hideTime, setHideTime, inspectionEnabled, setInspectionEnabled, onManageCubes, onDiagnostics }) {
   return <div className="general-settings">
     <section className="settings-group" aria-labelledby="settings-cube-title">
       <div className="settings-group-heading"><h3 id="settings-cube-title"><Icon name="cube" /> Cube</h3><CubertIcon /></div>
       <div className="settings-simulation" role="radiogroup" aria-labelledby="settings-simulation-label"><span id="settings-simulation-label">Simulation</span><div className="settings-segmented">{['Off', '2D', '3D'].map(option => <label key={option}><input type="radio" name="cube-simulation" value={option} checked={cubeView === option} onChange={() => setCubeView(option)} /><span>{option}</span></label>)}</div></div>
-      <label className="settings-select-row"><span>3D texture</span><select value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}><option value="cubert">Cubert</option><option value="classic">Classic</option><option value="glossy">Glossy</option><option value="carbon">Carbon</option></select></label>
+      <label className="settings-select-row"><span>3D texture</span><select disabled={textureBusy} value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}>{Object.entries(CUBE_TEXTURES).map(([key,title]) => <option key={key} value={key}>{title}</option>)}</select></label>
     </section>
     <section className="settings-group" aria-labelledby="settings-timer-title">
       <div className="settings-group-heading"><h3 id="settings-timer-title"><Icon name="timer" /> Timer</h3></div>

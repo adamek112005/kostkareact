@@ -11,6 +11,12 @@ function writeLocal(owner, profile, dirty) {
   try { localStorage.setItem(keyFor(owner), JSON.stringify({ profile, dirty })); return true; }
   catch { return false; }
 }
+function loadProfile(raw) {
+  if (raw?.cubeTexture != null) return normalizePersonalization(raw);
+  let texture;
+  try { texture = localStorage.getItem('gan_cube_texture'); } catch { /* Optional pre-profile preference. */ }
+  return normalizePersonalization({ ...(raw || legacyProfile()), cubeTexture:texture });
+}
 function legacyProfile() {
   try {
     const hasLegacyTheme = localStorage.getItem('cube_dark_default_v1') === '1';
@@ -23,7 +29,7 @@ function legacyProfile() {
 
 export function usePersonalization(auth) {
   const owner = auth.user?.id || 'guest';
-  const [saved, setSaved] = useState(() => normalizePersonalization(readLocal('guest')?.profile || legacyProfile()));
+  const [saved, setSaved] = useState(() => loadProfile(readLocal('guest')?.profile));
   const [draft, setDraft] = useState(saved);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -48,7 +54,7 @@ export function usePersonalization(auth) {
     }).catch(() => { if (active) setBackgroundAvailable(false); }).finally(() => { if (active) setBackgroundLoading(false); });
     const local = readLocal(owner);
     const remote = auth.user?.user_metadata?.cube_personalization;
-    const value = normalizePersonalization(auth.localOnly ? local?.profile || remote || readLocal('guest')?.profile || legacyProfile() : local?.dirty ? local.profile : remote || local?.profile || readLocal('guest')?.profile || legacyProfile());
+    const value = loadProfile(auth.localOnly ? local?.profile || remote || readLocal('guest')?.profile : local?.dirty ? local.profile : remote || local?.profile || readLocal('guest')?.profile);
     setSaved(value); setDraft(value); setEditing(false);
     setNeedsSync(Boolean(!auth.localOnly && auth.user && local?.dirty));
     setMessage(local?.dirty && !auth.localOnly ? 'Saved on this device. Save again to sync this profile.' : '');
@@ -84,9 +90,9 @@ export function usePersonalization(auth) {
   }, [backgroundAvailable]);
   const clearBackground = useCallback(() => { setDraftBackground(null); setDraft(value => normalizePersonalization({ ...value, backgroundMode: value.backgroundMode === 'custom' ? 'theme' : value.backgroundMode, lastBackgroundMode: 'theme' })); setBackgroundError(''); }, []);
   const reset = useCallback(() => { setDraft(normalizePersonalization(DEFAULT_PROFILE)); setDraftBackground(null); setBackgroundError(''); }, []);
-  const save = useCallback(async () => {
+  const save = useCallback(async (finishEditing = false, profile = draft) => {
     if (backgroundLoading) return;
-    const value = normalizePersonalization(draft), userId = auth.user?.id;
+    const value = normalizePersonalization(profile), userId = auth.user?.id;
     setSaving(true); setMessage('');
     if (draftBackground !== savedBackground) {
       try { await backgroundStore.current.write(owner, draftBackground); }
@@ -95,12 +101,13 @@ export function usePersonalization(auth) {
       setSavedBackground(draftBackground); setBackgroundError('');
     }
     const localOk = writeLocal(owner, value, Boolean(userId));
-    setSaved(value);
+    if (localOk) setSaved(value);
     if (!userId || auth.localOnly) {
       setNeedsSync(!localOk);
       setMessage(localOk ? 'Saved on this device.' : 'Could not save on this device.');
       setSaving(false);
-      return;
+      if (localOk && finishEditing) setEditing(false);
+      return localOk;
     }
     setNeedsSync(true);
     try {
@@ -108,11 +115,21 @@ export function usePersonalization(auth) {
       if (currentOwner.current !== owner) return;
       writeLocal(owner, value, false);
       setNeedsSync(false);
+      setSaved(value);
       setMessage('Saved and synced to your account.');
+      if (finishEditing) setEditing(false);
+      return true;
     } catch {
       if (currentOwner.current === owner) setMessage(localOk ? 'Saved on this device; sync failed. Save again when online.' : 'Could not save or sync the profile.');
     } finally { setSaving(false); }
   }, [draft, draftBackground, savedBackground, backgroundLoading, owner, auth.user?.id, auth.updatePersonalization, auth.localOnly]);
-  return { profile: active, draft, hasBackground: Boolean(draftBackground), backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground,
+  // General settings commit immediately. Home editing uses the cancellable draft.
+  const setCubeTexture = useCallback(cubeTexture => {
+    if (editing || saving || backgroundLoading) return;
+    const next = normalizePersonalization({ ...saved, cubeTexture });
+    setDraft(next);
+    return save(false, next);
+  }, [editing, saving, backgroundLoading, saved, save]);
+  return { profile: active, draft, setCubeTexture, hasBackground: Boolean(draftBackground), backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground,
     hasChanges: JSON.stringify(draft) !== JSON.stringify(saved) || draftBackground !== savedBackground, needsSync, isAccount: Boolean(auth.user), update, begin, cancel, reset, save, saving, message };
 }
