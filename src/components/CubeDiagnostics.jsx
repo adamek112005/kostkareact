@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react';
 import { saveDiagnosticFile } from '../services/diagnosticFile.js';
 import { copyText } from '../services/nativeUtilities.js';
 
+function measurement(value, unit, ageMs) {
+  if (value == null) return '—';
+  return value + unit + (ageMs == null ? '' : ` · ${Math.round(ageMs / 1000)}s ago`);
+}
+
 export default function CubeDiagnostics({ getDiagnostics, clearDiagnostics }) {
   const [snapshot, setSnapshot] = useState(getDiagnostics);
   const [message, setMessage] = useState('');
@@ -31,6 +36,8 @@ export default function CubeDiagnostics({ getDiagnostics, clearDiagnostics }) {
   return <section className="cube-diagnostics">
     {stats && <dl className="diagnostic-totals">
       <div><dt>Protocol</dt><dd>{stats.generation ? `Gen ${stats.generation}` : '—'}</dd></div>
+      <div><dt>Last signal (RSSI)</dt><dd>{measurement(snapshot.transport?.rssiDbm ?? stats.lastRssiDbm, ' dBm', snapshot.transport?.rssiAgeMs)}</dd></div>
+      <div><dt>Last battery</dt><dd>{measurement(snapshot.transport?.batteryLevel ?? stats.lastBatteryLevel, '%', snapshot.transport?.batteryAgeMs)}</dd></div>
       <div><dt>Moves processed</dt><dd>{stats.processed}</dd></div>
       <div><dt>Recovered moves</dt><dd>{stats.recovered}</dd></div>
       <div><dt>Missing both clocks</dt><dd>{stats.missingBothClocks}</dd></div>
@@ -46,6 +53,8 @@ export default function CubeDiagnostics({ getDiagnostics, clearDiagnostics }) {
       <div><dt>Auto reconnects / failed</dt><dd>{stats.reconnects} / {stats.reconnectFailures}</dd></div>
       <div><dt>Last disconnect</dt><dd>{stats.lastDisconnect || '—'}</dd></div>
       <div><dt>Last GATT status</dt><dd>{stats.lastGattStatus ?? '—'}</dd></div>
+      {stats.disconnectRssiDbm != null && <div><dt>Signal before disconnect</dt><dd>{stats.disconnectRssiDbm} dBm · {Math.round(stats.disconnectRssiAgeMs / 1000)}s prior</dd></div>}
+      {stats.disconnectBatteryLevel != null && <div><dt>Battery before disconnect</dt><dd>{stats.disconnectBatteryLevel}% · {Math.round(stats.disconnectBatteryAgeMs / 1000)}s prior</dd></div>}
       {stats.lastSignalGapMs != null && <div><dt>Silence before disconnect</dt><dd>{stats.lastSignalGapMs} ms</dd></div>}
     </dl>}
     <p>Records recent connection events, move notation, timing and cube states. MAC addresses and device IDs are not included. The log stays in memory until the page is reloaded.</p>

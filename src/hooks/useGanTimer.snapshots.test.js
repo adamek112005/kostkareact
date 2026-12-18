@@ -5,7 +5,7 @@ import { create } from 'react-test-renderer';
 import { useGanTimer } from './useGanTimer.js';
 import { applyFaceletMove, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
-async function setup({ resetGate, saveGate, generateScramble, requestHistory } = {}) {
+async function setup({ resetGate, saveGate, generateScramble, requestHistory, reconnectDeviceId } = {}) {
   const originals = Object.fromEntries(['window', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
   let time = 10000;
@@ -17,7 +17,7 @@ async function setup({ resetGate, saveGate, generateScramble, requestHistory } =
   let latest, renderer, emit;
   const saves = [];
   const commands = [];
-  const connect = async listener => { emit = listener; return { deviceName: 'Test', requestHistory, send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
+  const connect = async listener => { emit = listener; return { deviceName: 'Test', reconnectDeviceId, requestHistory, send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
   const generate = generateScramble || (async () => 'R U F');
   function Harness() { latest = useGanTimer(solve => { saves.push(solve); return saveGate; }, connect, generate); return null; }
   await act(async () => { renderer = create(React.createElement(Harness)); });
@@ -331,6 +331,7 @@ test('a gap can recover after 1550 ms and complete the solve once with exact ord
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 1550)); });
     assert.equal(requests[0][0], 0);
     assert.ok(requests.length <= 5);
+    assert.deepEqual(app.commands, [], 'history retries must not also request the position during a solve');
     await app.send(delayed);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     assert.equal(app.saves.length, 1);
@@ -406,7 +407,7 @@ test('an extra turn received before the finishing turn is still a penalty, not p
   } finally { await app.dispose(); }
 });
 
-test('silent last turn can be recovered from a confirmed checkpoint and is marked approximate', async () => {
+test('a pause sends no command and an unsolicited checkpoint can still recover the final turn', async () => {
   const requests = [];
   const app = await setup({ requestHistory: async (...args) => requests.push(args) });
   try {
@@ -414,7 +415,8 @@ test('silent last turn can be recovered from a confirmed checkpoint and is marke
     await app.send(move(0, "U'"));
     app.advance(1500);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 1540)); });
-    assert.deepEqual(app.commands, ['REQUEST_FACELETS']);
+    assert.deepEqual(app.commands, []);
+    assert.deepEqual(requests, []);
     await app.send(facelets(1, SOLVED_FACELETS));
     app.advance(100);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 110)); });
@@ -426,6 +428,32 @@ test('silent last turn can be recovered from a confirmed checkpoint and is marke
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 670)); });
     assert.equal(app.saves.length, 1);
   } finally { await app.dispose(); }
+});
+
+test('a successful native reconnect cannot resume or validate a solve after a timeout', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { visibilityState: 'visible' } });
+  const app = await setup({ reconnectDeviceId: 'original', requestHistory: async () => {} });
+  try {
+    await startFromRuf(app);
+    await act(async () => { t.mock.timers.tick(2323); });
+    assert.deepEqual(app.commands, []);
+    await app.send({ type: 'DISCONNECT', reason: 'bluetooth' });
+    assert.equal(app.timer.phase, 'interrupted');
+    await act(async () => { t.mock.timers.tick(1000); });
+    assert.equal(app.timer.status, 'connected');
+    await app.send(facelets(2, SOLVED_FACELETS));
+    assert.equal(app.timer.phase, 'interrupted');
+    assert.equal(app.saves.length, 0);
+    await act(async () => app.timer.resolveInterrupted(true));
+    assert.equal(app.saves.length, 1);
+    assert.equal(app.saves[0].dnf, true);
+  } finally {
+    await app.dispose();
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  }
 });
 
 test('disconnecting while waiting for history cancels retries and immediately offers DNF or discard', async () => {

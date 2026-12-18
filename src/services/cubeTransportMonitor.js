@@ -4,10 +4,14 @@
 export function monitorCubeTransport(connection, device, record, now = () => performance.now(), onDisconnect = () => {}) {
   let notifications = 0, lastNotification = null, historyStarted = 0, historyFailed = 0, historyCoalesced = 0;
   let lastHistory = null, closed = false, maxBridgeDelayMs = 0, gattStatus = null, linkSource = null;
+  let signal = null, battery = null, readingSignal = false;
+  const age = sample => sample ? Math.max(0, Math.round(now() - sample.at)) : null;
   const pendingHistory = new Map();
   const snapshot = () => ({
     rawNotifications: notifications,
     maxBridgeDelayMs, gattStatus, linkSource,
+    rssiDbm: signal?.value ?? null, rssiAgeMs: age(signal),
+    batteryLevel: battery?.value ?? null, batteryAgeMs: age(battery),
     sinceRawNotificationMs: lastNotification === null ? null : Math.max(0, Math.round(now() - lastNotification)),
     historyStarted, historyFailed, historyCoalesced, historyInFlight: pendingHistory.size,
     sinceHistoryMs: lastHistory === null ? null : Math.max(0, Math.round(now() - lastHistory)),
@@ -25,7 +29,7 @@ export function monitorCubeTransport(connection, device, record, now = () => per
     record('bluetooth_link_disconnected', snapshot());
     // Driver teardown may be waiting on an outstanding GATT operation.
     // Notify the timer immediately, without awaiting that callback.
-    onDisconnect();
+    onDisconnect(linkSource);
   };
   const characteristic = connection?.stateCharacteristic || connection?.chrGyroNotify;
   try { characteristic?.addEventListener?.('characteristicvaluechanged', notify); } catch { /* Optional diagnostics. */ }
@@ -65,6 +69,22 @@ export function monitorCubeTransport(connection, device, record, now = () => per
 
   return {
     snapshot,
+    batteryReceived(level) {
+      if (!closed && Number.isFinite(level) && level >= 0 && level <= 100) battery = { value: level, at: now() };
+    },
+    async sampleSignal() {
+      const gatt = device?.gatt;
+      if (closed || linkSource || readingSignal || pendingHistory.size || !gatt?.connected || typeof gatt.readRssi !== 'function') return;
+      readingSignal = true;
+      try {
+        const value = await gatt.readRssi();
+        if (closed || linkSource || !gatt.connected || !Number.isInteger(value) || value < -127 || value > 20) return;
+        signal = { value, at: now() };
+        record('signal_sample', { rssiDbm: value });
+      } catch {
+        if (!closed && !linkSource) record('signal_sample_failed');
+      } finally { readingSignal = false; }
+    },
     close() {
       closed = true;
       try { characteristic?.removeEventListener?.('characteristicvaluechanged', notify); } catch { /* Optional diagnostics. */ }

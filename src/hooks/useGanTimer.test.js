@@ -90,3 +90,100 @@ test('only an accidental loss reconnects the original native cube, late events a
     else delete globalThis.document;
   }
 });
+
+async function reconnectSetup(t, onConnect) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const doc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { visibilityState: 'visible' } });
+  const calls = [];
+  const app = await setup(async (emit, options) => {
+    calls.push({ emit, options });
+    if (options.reconnect) await onConnect?.(calls.length - 1, emit);
+    return { close() {}, reconnectDeviceId: 'original' };
+  });
+  t.after(async () => {
+    await app.dispose();
+    if (doc) Object.defineProperty(globalThis, 'document', doc);
+    else delete globalThis.document;
+  });
+  await act(async () => app.timer.connect());
+  const lose = () => act(async () => calls.at(-1).emit({ type: 'DISCONNECT', reason: 'bluetooth' }));
+  const tick = ms => act(async () => { t.mock.timers.tick(ms); });
+  return { app, calls, lose, tick };
+}
+
+test('retries the same cube after a failed connection and a dropped handshake, then stops on success', async t => {
+  const { app, calls, lose, tick } = await reconnectSetup(t, (n, emit) => {
+    if (n === 1) throw new Error('GATT disconnected: 8');
+    if (n === 2) emit({ type: 'DISCONNECT', reason: 'bluetooth' });
+  });
+  await lose();
+  for (const [index, delay] of [1000, 3000, 6000].entries()) {
+    await tick(delay - 1);
+    assert.equal(calls.length, index + 1);
+    await tick(1);
+    assert.equal(calls.length, index + 2);
+    assert.equal(calls.at(-1).options.expectedDeviceId, 'original');
+  }
+  await tick(60000);
+  assert.equal(app.timer.status, 'connected');
+  assert.equal(calls.length, 4);
+  const log = app.timer.getDiagnostics();
+  assert.equal(log.summary.reconnectFailures, 2);
+  assert.equal(log.summary.reconnects, 1);
+  assert.equal(log.entries.find(e => e.type === 'connect_failed').gattStatus, 8);
+  assert.ok(!JSON.stringify(log).includes('original'));
+});
+
+test('three unsuccessful automatic attempts leave manual connection available', async t => {
+  const { app, calls, lose, tick } = await reconnectSetup(t, () => { throw new Error('offline'); });
+  await lose();
+  for (const ms of [1000, 3000, 6000, 60000]) await tick(ms);
+  assert.equal(calls.length, 4);
+  assert.equal(app.timer.status, 'disconnected');
+  assert.match(app.timer.message, /press Connect/);
+  await act(async () => app.timer.connect());
+  assert.equal(app.timer.status, 'connected');
+});
+
+test('a pending retry cannot override manual timing, a new connection, disconnect or page exit', async t => {
+  const { app, calls, lose, tick } = await reconnectSetup(t);
+  await lose();
+  await act(async () => app.timer.connect());
+  await tick(1000);
+  assert.equal(calls.length, 2);
+  await lose();
+  await act(async () => app.timer.disconnect());
+  await tick(1000);
+  assert.equal(calls.length, 2);
+  await act(async () => app.timer.connect());
+  await lose();
+  await app.hide();
+  await tick(1000);
+  assert.equal(calls.length, 3);
+  await act(async () => app.timer.connect());
+  await lose();
+  await act(async () => { app.timer.reuseScramble('R U F'); app.timer.startManual(); });
+  assert.equal(app.timer.manual, true);
+  await act(async () => app.timer.stopManual());
+  await tick(1000);
+  assert.equal(calls.length, 4);
+});
+
+test('rapid reconnect and drop cycles are bounded', async t => {
+  const { calls, lose, tick } = await reconnectSetup(t);
+  for (const ms of [1000, 3000, 6000, 60000]) {
+    await lose();
+    await tick(ms);
+  }
+  assert.equal(calls.length, 4);
+  assert.equal(calls.at(-1).options.reconnect, true);
+});
+
+test('a hidden app does not automatically connect', async t => {
+  const { calls, lose, tick } = await reconnectSetup(t);
+  await lose();
+  document.visibilityState = 'hidden';
+  await tick(1000);
+  assert.equal(calls.length, 1);
+});

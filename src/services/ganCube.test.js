@@ -2,6 +2,51 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectGan } from './ganCube.js';
 
+test('native signal sampling runs between solves and the disconnect log includes battery and RSSI', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });
+  let samples = 0, solving = false, listener, adapter;
+  const intervals = new Map(), diagnostics = [];
+  const device = Object.assign(new EventTarget(), {
+    gatt: { connected: true, readRssi: async () => { samples++; return -50 - samples; } },
+  });
+  const connection = {
+    device, events$: { subscribe(value) { listener = value; return { unsubscribe() {} }; } },
+    async sendCubeCommand() {}, disconnect() {},
+  };
+  try {
+    adapter = await connectGan(() => {}, {
+      isSolving: () => solving,
+      scheduleInterval(fn, ms) { intervals.set(ms, fn); return ms; },
+      cancelInterval: ms => intervals.delete(ms),
+      onDiagnostic: (type, details) => diagnostics.push({ type, ...details }),
+      loadModule: async () => ({ connectGanCube: async () => connection }),
+    });
+    listener.next({ type: 'BATTERY', batteryLevel: 82 });
+    assert.equal(samples, 1);
+    solving = true;
+    intervals.get(15000)();
+    assert.equal(samples, 1);
+    solving = false;
+    intervals.get(15000)();
+    await Promise.resolve();
+    assert.equal(samples, 2);
+    device.gatt.connected = false;
+    device.dispatchEvent(Object.assign(new Event('gattserverdisconnected'), { status: 8 }));
+    const loss = diagnostics.find(event => event.type === 'gatt_disconnect_event');
+    assert.equal(loss.rssiDbm, -52);
+    assert.equal(loss.batteryLevel, 82);
+    assert.ok(loss.batteryAgeMs >= 0);
+    assert.ok(loss.rssiAgeMs >= 0);
+    adapter.close();
+    assert.equal(intervals.size, 0);
+  } finally {
+    adapter?.close();
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  }
+});
+
 test('periodic battery requests are deferred while a solve is active', async () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { bluetooth: {} } });

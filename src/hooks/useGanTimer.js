@@ -14,6 +14,9 @@ import { isValidCubeSnapshot } from '../domain/cubeSnapshot.js';
 import { SCRAMBLE_WAIT_MS, POST_SOLVE_PENALTY_MS, POST_SOLVE_PACKET_GRACE_MS, cubeScrambleProgress } from '../domain/cubeTiming.js';
 import { NEW_SOLVE_MOVE_FORMAT, prepareNewSolveMoves } from '../domain/newSolveMoves.js';
 
+const RECONNECT_DELAYS_MS = [1000, 3000, 6000];
+const STABLE_LINK_MS = 30000;
+
 function measureSolve(s, hostMs, dnf) {
   const calibrated = !s.manual && !dnf ? calibrateSolveMoves(s.moves, hostMs) : { moves: s.moves, duration: null, method: 'host' };
   const ms = calibrated.duration ?? hostMs;
@@ -166,6 +169,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   const startManual = useCallback(() => {
     const s = current.current;
     if (statusRef.current !== 'disconnected' || s.connection || ['running', 'settling', 'saving', 'interrupted'].includes(s.phase) || s.generating || !s.scramble) return;
+    clearTimeout(reconnectTimer.current);
     s.manual = true; s.dataUncertain = false; s.start = performance.now(); s.moves = []; s.phase = 'running';
     setView(v => ({ ...v, phase: 'running', elapsed: 0, manual: true, message: '' }));
   }, []);
@@ -366,9 +370,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       maybeFinish(timing.at);
       const progress = s.phase === 'running' ? null : cubeScrambleProgress(s);
       setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, lastMoveAt: s.lastMoveAt, ...(progress && { scrambleProgress: progress }), ...(recoveredDuringSolve ? { message: 'A move was recovered by the cube, but its timing may be inaccurate.' } : {}) }));
-      // If the last turn vanished there may never be another serial to
-      // reveal the gap. One probe per pause, only on history-capable cubes.
-      scheduleFaceletsRefresh(s, s.phase === 'running' && s.connection?.requestHistory ? 'move_silence' : 'after_move');
+      scheduleFaceletsRefresh(s, 'after_move');
     };
     const serial = cubeSerial(event.serial);
     const at = performance.now();
@@ -424,29 +426,43 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     window.addEventListener('pagehide', onPageHide);
     return () => window.removeEventListener('pagehide', onPageHide);
   }, [handleEvent]);
-  const connect = useCallback(async (options = {}) => {
-    if (current.current.connection) return;
+  const connect = useCallback(async (options = {}, retry = 0) => {
+    if (current.current.connection || current.current.manual) return;
     clearTimeout(reconnectTimer.current);
     const attempt = ++connectAttempt.current;
-    record(options.reconnect ? 'reconnect_requested' : 'connect_requested');
+    let connectedAt = null, lostDuringSetup = false;
+    const queueReconnect = (id, index) => {
+      const token = connectAttempt.current;
+      const canRetry = () => token === connectAttempt.current && !current.current.connection &&
+        !current.current.manual && globalThis.document?.visibilityState === 'visible';
+      if (!id || !canRetry()) return;
+      const delayMs = RECONNECT_DELAYS_MS[index];
+      if (delayMs == null) {
+        record('reconnect_exhausted', { attempts: index });
+        setView(v => ({ ...v, message: 'Could not reconnect. Wake the cube and press Connect.' }));
+        return;
+      }
+      record('reconnect_scheduled', { attempt: index + 1, delayMs });
+      reconnectTimer.current = setTimeout(() => {
+        if (canRetry()) void connect({ expectedDeviceId: id, reconnect: true }, index + 1);
+      }, delayMs);
+    };
+    record(options.reconnect ? 'reconnect_requested' : 'connect_requested', { attempt: retry || undefined });
     setView(v => ({ ...v, status: 'connecting', message: '' }));
     const safeHandleEvent = event => {
-      if (attempt !== connectAttempt.current) return;
+      if (attempt !== connectAttempt.current || lostDuringSetup) return;
       try {
         const s = current.current;
         const id = s.connection?.reconnectDeviceId;
         handleEvent(event);
         if (event?.type !== 'DISCONNECT') return;
-        const token = ++connectAttempt.current;
-        if (event.reason !== 'bluetooth' || !id || globalThis.document?.visibilityState !== 'visible') return;
-        if (s.lastReconnect && performance.now() - s.lastReconnect < 30000) return;
-        // The native bridge can reconnect a previously selected device without
-        // showing a chooser. Never resume or silently validate an interrupted solve.
-        reconnectTimer.current = setTimeout(() => {
-          if (token !== connectAttempt.current || s.connection || s.manual || globalThis.document?.visibilityState !== 'visible') return;
-          s.lastReconnect = performance.now();
-          void connect({ expectedDeviceId: id, reconnect: true });
-        }, 1000);
+        // A failed handshake is handled by the same catch as a failed connect.
+        if (connectedAt === null) { lostDuringSetup = true; return; }
+        ++connectAttempt.current;
+        if (event.reason !== 'bluetooth') return;
+        // A link which drops immediately after reconnect still spends a retry.
+        // Reconnecting never restarts an interrupted attempt.
+        queueReconnect(id, performance.now() - connectedAt < STABLE_LINK_MS ? retry : 0);
       }
       catch (error) {
         const s = current.current;
@@ -462,10 +478,20 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     try {
       const connection = await connectCube(safeHandleEvent, { ...options, onDiagnostic: record, isSolving: () => ['running', 'settling', 'saving'].includes(current.current.phase) });
       if (attempt !== connectAttempt.current) { connection.close('pagehide'); return; }
-      current.current.connection = connection; record('connect_success', { reconnect: !!options.reconnect });
+      if (lostDuringSetup) { connection.close('disconnect_event'); throw new Error('Cube disconnected during setup.'); }
+      connectedAt = performance.now();
+      current.current.connection = connection; record('connect_success', { reconnect: !!options.reconnect, attempt: retry || undefined });
       setView(v => ({ ...v, status: 'connected', deviceName: connection?.deviceName || '', message: current.current.needsReset ? 'Connected. Solve the cube and press Reset before continuing.' : v.message }));
     }
-    catch (error) { if (attempt !== connectAttempt.current) return; record('connect_failed', { error: error?.name || 'Error', reconnect: !!options.reconnect }); setView(v => ({ ...v, status: 'disconnected', message: error.message })); }
+    catch (error) {
+      if (attempt !== connectAttempt.current) return;
+      ++connectAttempt.current;
+      const status = /^GATT disconnected: (\d+)$/.exec(error?.message);
+      record('connect_failed', { error: error?.name || 'Error', reconnect: !!options.reconnect,
+        attempt: retry || undefined, gattStatus: status ? Number(status[1]) : undefined });
+      setView(v => ({ ...v, status: 'disconnected', battery: null, message: error?.message || 'Connection failed.' }));
+      if (options.reconnect) queueReconnect(options.expectedDeviceId, retry);
+    }
   }, [handleEvent, connectCube, record, finish]);
   const disconnect = useCallback((reason = 'user') => {
     const s = current.current;

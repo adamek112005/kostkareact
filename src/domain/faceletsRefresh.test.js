@@ -24,11 +24,19 @@ test('routine refreshes wait for a pause outside a solve and never run during on
   assert.deepEqual(calls, [['REQUEST_FACELETS', { reason: 'after_move' }]]);
 });
 
-test('mismatch recovery remains possible during a solve and ignores stale connections', () => {
+test('mismatch probes wait until outside the solve and ignore stale connections', () => {
   const calls = [];
   let callback;
   const options = { schedule: fn => { callback = fn; return 1; }, cancel: () => {} };
   const state = { phase: 'running', connection: { send: async (...args) => calls.push(args) } };
+  scheduleFaceletsRefresh(state, 'mismatch', options);
+  assert.equal(callback, undefined);
+  state.phase = 'interrupted';
+  scheduleFaceletsRefresh(state, 'mismatch', options);
+  state.phase = 'running';
+  callback();
+  assert.equal(calls.length, 0);
+  state.phase = 'interrupted';
   scheduleFaceletsRefresh(state, 'mismatch', options);
   callback();
   assert.deepEqual(calls, [['REQUEST_FACELETS', { reason: 'mismatch' }]]);

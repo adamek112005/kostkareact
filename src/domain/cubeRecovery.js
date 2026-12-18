@@ -59,7 +59,7 @@ export function updateRecovery(state, record, onTimeout) {
         if (state.gap === gap && state.connection === link) return link.requestHistory(start, count);
       }).catch(() => record('history_failed')).finally(() => { gap.busy = false; });
     }
-    if (delay === 1200 && link && !state.deferredSnapshot) {
+    if (delay === 1200 && link && state.phase !== 'running' && !state.deferredSnapshot) {
       void link.send('REQUEST_FACELETS', { reason: 'gap_recovery' }).catch(() => {});
     }
     if (gap.attempts < RETRIES.length) gap.timer = setTimeout(recover, RETRIES[gap.attempts] - delay);

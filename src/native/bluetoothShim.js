@@ -536,6 +536,11 @@ class BluetoothRemoteGATTServerShim {
     async connect() {
         return this.shim.connectDevice(this.device);
     }
+    async readRssi() {
+        if (!this.connected || typeof this.shim.plugin.readRssi !== 'function') return null;
+        const result = await this.shim.plugin.readRssi({ deviceId: this.device.id });
+        return result?.rssi ?? null;
+    }
     disconnect() {
         this.shim.disconnectDevice(this.device);
     }
@@ -657,6 +662,15 @@ class BluetoothShimFacade extends ShimEventEmitter {
         return this.shim.requestDevice(options);
     }
     get supportsCachedReconnect() { return true; }
+    abortCachedReconnect() {
+        if (!this.shim.cachedReconnect) return;
+        const device = this.shim.deviceCache.get(this.shim.preferredDeviceId);
+        if (!device?.gatt.connected) return;
+        // Service discovery or notification setup can fail after GATT connects.
+        // Release both the link and any partially registered driver listeners.
+        device.gatt.disconnect();
+        device.notifyDisconnected({ source: 'local' });
+    }
     setPreferredDevice(deviceId, reconnect = false) {
         this.shim.cachedReconnect = reconnect;
         this.shim.preferredDeviceId = typeof deviceId === 'string' ? deviceId : null;

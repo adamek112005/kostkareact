@@ -15,6 +15,10 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
   if (setPreferredDevice) setPreferredDevice(expectedDeviceId || null, reconnect);
   let connection;
   try { connection = await connectGanCube(createMacProvider({ expectedDeviceId, ...(reconnect && { prompt: () => null }), onDevice: device => { selectedDevice = device; } })); }
+  catch (error) {
+    if (reconnect) navigator.bluetooth.abortCachedReconnect?.();
+    throw error;
+  }
   finally { if (setPreferredDevice) setPreferredDevice(null); }
   const device = selectedDevice || connection.device;
   let closed = false, disconnectSource = null, stream;
@@ -24,7 +28,7 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
   let nextCommandId = 0;
   const activeCommands = new Map();
   const now = () => globalThis.performance?.now?.() ?? Date.now();
-  const monitor = monitorCubeTransport(connection, device, record, now, () => reportDisconnect('bluetooth'));
+  const monitor = monitorCubeTransport(connection, device, record, now, reportDisconnect);
   const context = () => ({
     gattConnected: typeof device?.gatt?.connected === 'boolean' ? device.gatt.connected : null,
     visibility: globalThis.document?.visibilityState || 'unavailable',
@@ -64,6 +68,7 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
     next: event => {
       if (closed || disconnectReported) return;
       if (event?.type === 'DISCONNECT') { reportDisconnect('bluetooth'); return; }
+      if (event?.type === 'BATTERY') monitor.batteryReceived(event.batteryLevel);
       lastEventAt = now();
       if (!positionReady && (event?.type === 'FACELETS' || event?.type === 'MOVE')) {
         positionReady = true;
@@ -113,14 +118,30 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
     await send('REQUEST_BATTERY', { reason: 'connect' }).catch(() => {});
     if (disconnectSource || device?.gatt?.connected === false) throw new Error('Cube disconnected during setup.');
   }
-  catch (error) { closed = true; monitor.close(); subscription.unsubscribe(); connection.disconnect(); throw error; }
+  catch (error) {
+    closed = true; monitor.close(); subscription.unsubscribe();
+    try { await connection.disconnect(); } catch { /* Preserve the original setup failure. */ }
+    throw error;
+  }
   checkStartup();
   if (selectedDevice) saveCube(selectedDevice, connection.deviceMAC);
   const batteryTimer = scheduleInterval(() => {
-    if (closed || stream.generation === 1) return; // Gen1 polls its own battery.
+    if (closed || disconnectReported || stream.generation === 1) return; // Gen1 polls its own battery.
     if (isSolving()) { record('battery_request_deferred', { reason: 'solve_in_progress' }); return; }
     void send('REQUEST_BATTERY', { reason: 'periodic' }).catch(() => {});
   }, 60000);
+  // Use Android's connected-link measurement, never a cached scan reading.
+  // Browsers without the native bridge simply have no RSSI data.
+  let signalTimer;
+  if (typeof device?.gatt?.readRssi === 'function') {
+    const sample = () => {
+      if (!closed && !disconnectReported && !isSolving() && !activeCommands.size && !globalThis.document?.hidden) {
+        void monitor.sampleSignal();
+      }
+    };
+    sample();
+    signalTimer = scheduleInterval(sample, 15000);
+  }
   return {
     send,
     transportStats: monitor.snapshot,
@@ -133,6 +154,7 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
       closed = true;
       clearTimeout(startupTimer);
       cancelInterval(batteryTimer);
+      if (signalTimer != null) cancelInterval(signalTimer);
       monitor.close();
       subscription.unsubscribe();
       try { void Promise.resolve(connection.disconnect()).catch(() => {}); }

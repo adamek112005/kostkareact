@@ -50,6 +50,35 @@ test('records notification and link timing without packet contents', () => {
   assert.equal(records.length, 1);
 });
 
+test('link diagnostics preserve the last good measurements and ignore a late signal result', async () => {
+  let now = 0, resolve;
+  const device = target(), records = [];
+  device.gatt = { connected: true, readRssi: async () => -72 };
+  const monitor = monitorCubeTransport({}, device, (type, details) => records.push({ type, ...details }), () => now);
+  monitor.batteryReceived(54);
+  now = 100;
+  await monitor.sampleSignal();
+  monitor.batteryReceived(-1);
+  device.gatt.readRssi = async () => 127;
+  await monitor.sampleSignal();
+  device.gatt.readRssi = async () => { throw new Error('redacted'); };
+  await monitor.sampleSignal();
+  device.gatt.readRssi = () => new Promise(done => { resolve = done; });
+  const pending = monitor.sampleSignal();
+  now = 1300;
+  device.emit('gattserverdisconnected');
+  resolve(-33);
+  await pending;
+  const loss = records.at(-1);
+  assert.equal(loss.type, 'bluetooth_link_disconnected');
+  assert.equal(loss.rssiDbm, -72);
+  assert.equal(loss.rssiAgeMs, 1200);
+  assert.equal(loss.batteryLevel, 54);
+  assert.equal(loss.batteryAgeMs, 1300);
+  assert.equal(records.filter(e => e.type === 'signal_sample').length, 1);
+  monitor.close();
+});
+
 test('history write failures are counted and can be retried', async () => {
   let attempts = 0;
   const connection = { async sendCommandMessage() { attempts++; if (attempts === 1) throw new Error('failed'); } };

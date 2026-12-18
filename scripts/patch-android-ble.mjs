@@ -5,12 +5,42 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const root = new URL('../node_modules/@capgo/capacitor-bluetooth-low-energy/', import.meta.url);
 const file = new URL('android/src/main/java/ee/forgr/plugin/bluetooth_low_energy/BluetoothLowEnergyPlugin.java', root);
 if (JSON.parse(readFileSync(new URL('package.json', root))).version !== '9.0.0') throw new Error('Review Cubert BLE patch for this plugin version.');
-const marker = '// Cubert BLE callbacks v1 (MPL-2.0)';
+const previous = '// Cubert BLE callbacks v1 (MPL-2.0)';
+const marker = '// Cubert BLE callbacks v2 (MPL-2.0)';
 let code = readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 if (code.includes(marker)) process.exit(0);
 function edit(before, after, count = 1) {
   if (code.split(before).length !== count + 1) throw new Error('Unexpected BLE source near ' + before);
   code = code.replaceAll(before, after);
+}
+
+// RSSI has a dedicated callback slot. Ignore obsolete GATT instances and
+// settle a missing callback before the JS queue's optional read times out.
+edit('private PluginCall pendingRssiCall;', 'private final java.util.concurrent.atomic.AtomicReference<PluginCall> rssiRead = new java.util.concurrent.atomic.AtomicReference<>();');
+edit(`        pendingRssiCall = call;
+        try {
+            gatt.readRemoteRssi();
+        } catch (SecurityException e) {
+            call.reject("Permission denied: " + e.getMessage());
+        }`, `        if (!rssiRead.compareAndSet(null, call)) { call.reject("RSSI busy"); return; }
+        try {
+            if (!gatt.readRemoteRssi()) {
+                if (rssiRead.compareAndSet(call, null)) call.reject("RSSI unavailable");
+                return;
+            }
+            scanHandler.postDelayed(() -> {
+                if (rssiRead.compareAndSet(call, null)) call.reject("RSSI timed out");
+            }, 500);
+        } catch (SecurityException e) {
+            if (rssiRead.compareAndSet(call, null)) call.reject("RSSI permission denied");
+        }`);
+edit('            if (pendingRssiCall != null) {', `            if (connectedGatts.get(gatt.getDevice().getAddress()) != gatt) return;
+            PluginCall pendingRssiCall = rssiRead.getAndSet(null);
+            if (pendingRssiCall != null) {`);
+edit('                pendingRssiCall = null;\n', '');
+if (code.includes(previous)) {
+  writeFileSync(file, code.replace(previous, marker));
+  process.exit(0);
 }
 
 // This app connects to one cube. Ignore callbacks from an obsolete GATT

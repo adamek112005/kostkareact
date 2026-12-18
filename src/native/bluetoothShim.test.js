@@ -21,6 +21,7 @@ test('native chooser accepts manufacturer filters and connects the selected cube
     async stopScan() {}, async startScan() {}, async connect(options) { calls.push(options.deviceId); },
     async discoverServices() {}, async getServices() { return { services: [{ uuid: '0000180a-0000-1000-8000-00805f9b34fb', characteristics: [{ uuid: '00002a29-0000-1000-8000-00805f9b34fb', properties: {}, descriptors: [] }] }] }; },
     async readCharacteristic() { return { value: [1, 200] }; }, async disconnect() {},
+    async readRssi({ deviceId }) { assert.equal(deviceId, 'aa:bb:cc:dd:ee:02'); return { rssi: -62 }; },
   };
   const root = { navigator: { userAgent: 'Android 14' } };
   try {
@@ -40,6 +41,7 @@ test('native chooser accepts manufacturer filters and connects the selected cube
     await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal(advertisement.get(0x1234).getUint8(0), 0);
     const server = await device.gatt.connect();
+    assert.equal(await server.readRssi(), -62);
     const service = await server.getPrimaryService('180a');
     const characteristic = await service.getCharacteristic('2a29');
     assert.deepEqual([...new Uint8Array((await characteristic.readValue()).buffer)], [1, 200]);
@@ -51,13 +53,18 @@ test('native chooser accepts manufacturer filters and connects the selected cube
     assert.ok(Number.isFinite(characteristic.nativeReceiptTime));
     assert.equal(delivery.target.value.getUint8(1), 8);
     listeners.deviceDisconnected({ deviceId: device.id, status: 8, source: 'bluetooth' });
+    assert.equal(await server.readRssi(), null);
     assert.equal(disconnected.status, 8);
     root.navigator.bluetooth.setPreferredDevice(device.id, true);
     assert.equal(await root.navigator.bluetooth.requestDevice(), device);
+    await device.gatt.connect();
+    root.navigator.bluetooth.abortCachedReconnect();
+    assert.equal(device.gatt.connected, false);
+    assert.equal(disconnected.source, 'local');
     root.navigator.bluetooth.setPreferredDevice('other', true);
     await assert.rejects(root.navigator.bluetooth.requestDevice(), /Reconnect/);
     assert.equal(body.children.length, 1);
-    assert.deepEqual(calls, ['aa:bb:cc:dd:ee:02']);
+    assert.deepEqual(calls, ['aa:bb:cc:dd:ee:02', 'aa:bb:cc:dd:ee:02']);
     assert.equal(body.children[0].removed, true);
   } finally { globalThis.document = oldDocument; }
 });
@@ -68,6 +75,25 @@ test('native Bluetooth serializes characteristic operations', async () => {
   const wrapped = serializeBluetooth(plugin);
   await Promise.all([wrapped.writeCharacteristic({ deviceId: 'cube' }), wrapped.writeCharacteristic({ deviceId: 'cube' })]);
   assert.equal(maximum, 1);
+});
+
+test('RSSI skips a busy queue and a stuck measurement cannot disconnect a cube or block later writes', async () => {
+  let samples = 0, writes = 0, disconnects = 0;
+  const ble = serializeBluetooth({
+    async writeCharacteristic() { writes++; },
+    readRssi() { samples++; return new Promise(() => {}); },
+    async disconnect() { disconnects++; },
+  }, { timeoutMs: 8 });
+  const device = { deviceId: 'live' };
+  const first = ble.writeCharacteristic(device);
+  assert.equal(await ble.readRssi(device), null);
+  await first;
+  assert.equal(samples, 0);
+  await assert.rejects(ble.readRssi(device), /timed out/);
+  await ble.writeCharacteristic(device);
+  assert.equal(samples, 1);
+  assert.equal(writes, 2);
+  assert.equal(disconnects, 0);
 });
 
 test('a saved preferred cube is selected automatically without selecting a different cube', async () => {

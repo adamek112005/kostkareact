@@ -21,7 +21,14 @@ export function createCubeDiagnostics({ limit = 1000, now = () => Date.now() } =
         else if (typeof value === 'string') entry[key] = value.replace(/\b(?:[\da-f]{2}[:-]){5}[\da-f]{2}\b/gi, '[redacted]').slice(0, 120);
       }
       switch (type) {
-        case 'protocol': summary.generation = entry.generation; break;
+        case 'protocol':
+          summary.generation = entry.generation;
+          summary.lastRssiDbm = summary.lastBatteryLevel = null;
+          break;
+        case 'signal_sample': summary.lastRssiDbm = entry.rssiDbm; break;
+        case 'battery':
+          if (entry.level != null && entry.level >= 0 && entry.level <= 100) summary.lastBatteryLevel = entry.level;
+          break;
         case 'connect_success': if (entry.reconnect) summary.reconnects++; break;
         case 'connect_failed': if (entry.reconnect) summary.reconnectFailures++; break;
         case 'poll_failed': summary.pollFailures++; break;
@@ -49,6 +56,10 @@ export function createCubeDiagnostics({ limit = 1000, now = () => Date.now() } =
           summary.lastLinkSource = entry.linkSource ?? entry.source;
           summary.lastSignalGapMs = entry.sinceRawNotificationMs ?? null;
           summary.lastBridgeDelayMs = entry.maxBridgeDelayMs ?? null;
+          summary.disconnectRssiDbm = entry.rssiDbm ?? null;
+          summary.disconnectRssiAgeMs = entry.rssiAgeMs ?? null;
+          summary.disconnectBatteryLevel = entry.batteryLevel ?? null;
+          summary.disconnectBatteryAgeMs = entry.batteryAgeMs ?? null;
           break;
       }
       if (entries.length < limit) entries.push(entry);
