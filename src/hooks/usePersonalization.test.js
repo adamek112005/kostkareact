@@ -192,3 +192,29 @@ test('texture shared with Settings survives save, undo and cancellation of the e
     assert.equal(JSON.parse(app.values.get('cube_personalization_v1:guest')).profile.cubeTexture,'classic');
   } finally { await app.dispose(); }
 });
+
+test('Move isolates undo, Cancel restores previous edits and Done keeps changes undoable', async () => {
+  const app = await setup({loading:false,user:null,localOnly:true});
+  try {
+    await act(async () => app.model.begin());
+    await act(async () => app.editor.begin());
+    await act(async () => app.editor.change(p => changeTile(p,'add')));
+    const before = app.model.profile;
+    const resize = p => setPosition(p, 'tile-Best', {x:.15,y:130,scaleX:1.3,scaleY:.8});
+    await act(async () => app.editor.setMoving(true));
+    assert.equal(app.editor.canUndo,false);
+    await act(async () => app.editor.change(resize));
+    await act(async () => app.editor.change(p => setPosition(p,'menu',{x:.4,y:0})));
+    await act(async () => app.editor.cancelMove());
+    assert.equal(app.editor.moving,false);
+    assert.deepEqual(app.model.profile,before);
+    await act(async () => app.editor.setMoving(true));
+    await act(async () => app.editor.change(resize));
+    await act(async () => app.editor.setMoving(false));
+    assert.equal(app.model.profile.home.positions['tile-Best'].scaleY,.8);
+    await act(async () => app.editor.undo());
+    assert.deepEqual(app.model.profile,before);
+    await act(async () => app.editor.undo());
+    assert.equal(app.model.profile.tiles.order.length,4);
+  } finally { await app.dispose(); }
+});

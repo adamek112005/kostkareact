@@ -197,12 +197,24 @@ export default function HomeEditor({ editor, model, onReturn, cubeView }) {
     }
     change(next);
   }
-  if (editor.moving) return <aside className="move-toolbar" data-top={dockTop} aria-label="Move elements">
-    <button aria-label="Move toolbar" title="Move toolbar" onClick={() => setDockTop(!dockTop)}>{dockTop ? '↓' : '↑'}</button>
-    <span>Drag to move</span>
-    <button disabled={!editor.canUndo} onClick={editor.undo}>Undo</button>
-    <button onClick={() => editor.setMoving(false)}>Done</button>
-  </aside>;
+  if (editor.moving) return <>
+    <div className="move-guides" aria-hidden="true" hidden><i /><i /></div>
+    <div className="move-handles" hidden>
+      <button type="button" data-handle="move" title="Drag to move" aria-label="Move selected element">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" /></svg>
+      </button>
+      <button type="button" data-handle="resize" title="Drag to resize" aria-label="Resize selected element">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 12V5h7M12 19h7v-7" /></svg>
+      </button>
+    </div>
+    <aside className="move-toolbar" data-top={dockTop} aria-label="Move elements">
+      <button aria-label="Move toolbar" title="Move toolbar" onClick={() => setDockTop(!dockTop)}>{dockTop ? '↓' : '↑'}</button>
+      <span>Tap an item</span>
+      <button disabled={!editor.canUndo} onClick={editor.undo}>Undo</button>
+      <button onClick={editor.cancelMove}>Cancel</button>
+      <button onClick={() => editor.setMoving(false)}>Done</button>
+    </aside>
+  </>;
   return <aside ref={panel} className="home-editor" aria-label="Home screen editor" onPointerUp={editor.finishGesture} onKeyUp={editor.finishGesture} onBlur={editor.finishGesture}>
     <fieldset disabled={model.saving}>
       <div className="home-edit-head">

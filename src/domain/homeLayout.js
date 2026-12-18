@@ -1,3 +1,4 @@
+import { normalizeScale } from './homePosition.js';
 export const TILE_IDS = Object.freeze(['Best', 'ao5', 'ao12', 'ao50']);
 export const METRICS = [...TILE_IDS, 'ao100', 'Last', 'Moves', 'TPS', 'Fluency', 'Solves', 'Text'];
 export const FONTS = { system: 'system-ui, sans-serif', sans: 'Arial, sans-serif', serif: 'Georgia, serif', mono: 'monospace', verdana: 'Verdana, sans-serif', trebuchet: 'Trebuchet MS, sans-serif' };
@@ -91,7 +92,7 @@ export function normalizeHome(home, ids) {
     if (recentPart(id)) continue;
     const pt = home?.positions?.[id];
     if (Number.isFinite(pt?.x) && Number.isFinite(pt?.y)) {
-      positions[id] = { x: Math.max(0, Math.min(1, pt.x)), y: Math.max(0, Math.min(id === 'statistics' ? 1 : 10000, pt.y)) };
+      positions[id] = { ...normalizeScale(id,pt), x: Math.max(0, Math.min(1, pt.x)), y: Math.max(0, Math.min(id === 'statistics' ? 1 : 10000, pt.y)) };
     }
   }
   return { rows, items, positions };

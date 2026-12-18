@@ -266,3 +266,52 @@
 .recent-solve-card:is([data-shape="square"],[data-shape="diamond"]) { justify-content:center; line-height:1.15; }
 .recent-solve-card[data-shape="diamond"] .recent-solve-meta { font-size:clamp(.65rem,2.85vw,.8rem); }
 .recent-solve-card[data-shape="diamond"] .recent-solve-top { font-size:.72rem; }
+
+/* Dashed viewport axes stay faint while the active alignments are solid. */
+.move-guides {
+  position:fixed; inset:0; z-index:130; overflow:hidden; pointer-events:none;
+  color:color-mix(in srgb, var(--accent) 65%, var(--text));
+}
+.move-guides::before, .move-guides::after, .move-guides i { content:""; position:absolute; }
+.move-guides::before { inset:0 auto 0 50%; border-left:1px dashed currentColor; opacity:.5; }
+.move-guides::after { inset:50% 0 auto; border-top:1px dashed currentColor; opacity:.5; }
+.move-guides i { background:currentColor; box-shadow:0 0 0 1px #0003, 0 0 6px var(--accent); }
+.move-guides i:first-child { width:2px; top:0; bottom:0; left:calc(var(--line-x, -12px) - 1px); }
+.move-guides i:last-child { height:2px; left:0; right:0; top:calc(var(--line-y, -12px) - 1px); }
+
+/* The selection follows viewport coordinates, independent of the item's zoom. */
+.app[data-moving] [data-home][data-move-selected] {
+  outline:2px solid var(--accent); outline-offset:3px; z-index:100;
+}
+.move-handles {
+  position:fixed; inset:0; z-index:132; pointer-events:none; overflow:hidden;
+}
+.move-handles button {
+  position:absolute; width:44px; height:44px; min-width:0; min-height:0;
+  display:grid; place-items:center; padding:0; border:0; border-radius:50%;
+  transform:translate(-50%,-50%); touch-action:none; pointer-events:auto;
+  color:var(--on-accent); background:transparent; user-select:none;
+  -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+}
+.move-handles button svg {
+  background:var(--accent); border:2px solid var(--surface); border-radius:50%;
+  box-shadow:0 2px 6px #0005; stroke:currentColor; stroke-width:2;
+  stroke-linejoin:round; stroke-linecap:round; fill:none; pointer-events:none;
+  width:32px; height:32px; padding:5px;
+}
+.move-handles [data-handle="move"] { left:var(--handle-left); top:var(--handle-top); cursor:grab; }
+.move-handles [data-handle="resize"] { left:var(--handle-right); top:var(--handle-bottom); cursor:nwse-resize; }
+.move-handles [data-handle="move"]:active { cursor:grabbing; }
+.move-toolbar { z-index:135; }
+@media (max-width:400px) {
+  .move-toolbar { gap:.3rem; }
+  .move-toolbar span { display:none; }
+}
+.app [data-free], .app [data-dragging] { scale:var(--stretch-x,1) var(--stretch-y,1); }
+/* Counteract non-uniform scaling on lettering, keeping the tile frame flexible. */
+.app .solve-overview-tile:is([data-free],[data-dragging]) > :is(span,strong) {
+  --type-scale:min(var(--stretch-x,1),var(--stretch-y,1));
+  scale:calc(var(--type-scale) / var(--stretch-x,1)) calc(var(--type-scale) / var(--stretch-y,1));
+}
+.app .solve-overview-tile:is([data-free],[data-dragging]) > span:has(+ strong) { transform-origin:center bottom; }
+.app .solve-overview-tile:is([data-free],[data-dragging]) > span + strong { transform-origin:center top; }

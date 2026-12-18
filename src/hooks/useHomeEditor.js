@@ -3,17 +3,33 @@ import { useEffect, useRef, useState } from 'react';
 import { elementProps } from '../domain/homeLayout.js';
 
 export function useHomeEditor(model, paused) {
-  const [moveMode,setMoving] = useState(false);
+  const [moveMode,setMoveMode] = useState(null);
   const [session, setSession] = useState(null);
   const [selected, select] = useState('');
   const history = useRef([]);
   const last = useRef(null);
   const active = Boolean(session && !paused);
-  const moving = active && moveMode && !model.saving;
+  const moving = active && !!moveMode && !model.saving;
   const placement = useHomePlacement({ moving, paused, profile:model.profile, change });
   const profile = model.profile;
+  function setMoving(enabled) {
+    last.current = null;
+    if (enabled) {
+      setMoveMode({ profile, history:history.current });
+      history.current = [];
+    } else {
+      history.current = [...moveMode.history, ...history.current].slice(-40);
+      setMoveMode(null);
+    }
+  }
+  function cancelMove() {
+    history.current = moveMode.history;
+    last.current = null;
+    model.update(moveMode.profile);
+    setMoveMode(null);
+  }
   function begin() {
-    setMoving(false);
+    setMoveMode(null);
     history.current = [];
     last.current = null;
     select('');
@@ -47,7 +63,7 @@ export function useHomeEditor(model, paused) {
   useEffect(() => {
     if (!active) return;
     function keyboard(event) {
-      if (event.key === 'Escape' && !document.querySelector('.modal-backdrop')) moveMode ? setMoving(false) : select('');
+      if (event.key === 'Escape' && !document.querySelector('.modal-backdrop')) moveMode ? cancelMove() : select('');
     }
     window.addEventListener('keydown', keyboard);
     return () => window.removeEventListener('keydown', keyboard);
@@ -73,6 +89,6 @@ export function useHomeEditor(model, paused) {
     onClickCapture: pick,
     onKeyDownCapture: event => { if (['Enter', ' '].includes(event.key)) pick(event); },
   } : {};
-  return { begin, active, moving, setMoving, handlers: { ...placement, ...handlers }, item, selected, select, change, undo, canUndo: history.current.length > 0,
+  return { begin, active, moving, setMoving, cancelMove, handlers: { ...placement, ...handlers }, item, selected, select, change, undo, canUndo: history.current.length > 0,
     cancel, save, finishGesture };
 }

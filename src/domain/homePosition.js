@@ -26,7 +26,41 @@ export function positionBounds(rect, viewport, pinned) {
 
 export function setPosition(profile, key, point) {
   const positions = { ...profile.home.positions };
-  if (point) positions[key] = point;
+  if (point) positions[key] = { ...positions[key], ...point };
   else delete positions[key];
   return { ...profile, home: { ...profile.home, positions } };
+}
+
+// Store ratios, so the same layout can follow the responsive base size.
+// Only summary tiles can stretch independently. Other graphics stay proportional.
+export function normalizeScale(key, point) {
+  if (!Number.isFinite(point?.scaleX) || point.scaleX <= 0) return {};
+  const tile = key.startsWith('tile-');
+  const limit = value => Math.max(0.6, Math.min(tile ? 3 : 2, value));
+  const scaleX = limit(point.scaleX);
+  const scaleY = tile && Number.isFinite(point.scaleY) && point.scaleY > 0 ? limit(point.scaleY) : scaleX;
+  return scaleX === 1 && scaleY === 1 ? {} : { scaleX, scaleY };
+}
+
+export function fitScale(key, base, view, point, anchor) {
+  const { scaleX = 1, scaleY = 1 } = normalizeScale(key, point);
+  const width = view.width - view.right - Math.max(view.left, anchor?.left ?? 0);
+  const height = view.height - view.bottom - Math.max(view.top, anchor?.top ?? 0);
+  const maxX = Math.max(0.6, width / base.width);
+  // Long lists can scroll. Do not shrink them to fit a single screen.
+  const maxY = key === 'recentGroup' ? Infinity : Math.max(0.6, height / base.height);
+  if (key.startsWith('tile-')) return { scaleX:Math.min(scaleX,maxX), scaleY:Math.min(scaleY,maxY) };
+  const scale = Math.min(scaleX,maxX,maxY);
+  return { scaleX:scale, scaleY:scale };
+}
+
+export function resizeFromCorner(key, base, start, view, dx, dy) {
+  const w = start.width, h = start.height;
+  const factor = 1 + (dx*w + dy*h) / (w*w + h*h);
+  const requested = key.startsWith('tile-')
+    ? { scaleX:(w+dx)/base.width, scaleY:(h+dy)/base.height }
+    : { scaleX:factor*w/base.width };
+  return fitScale(key, base, view, {
+    scaleX:Math.max(0.6,requested.scaleX), scaleY:Math.max(0.6,requested.scaleY ?? 1),
+  }, start);
 }
