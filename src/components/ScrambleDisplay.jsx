@@ -3,7 +3,7 @@ import { CUBE_FACE_COLORS } from '../domain/cubeColors.js';
 
 export default function ScrambleDisplay({
   scramble, progress, phase, bubble, homeProps, shape, readyToSolve = true,
-  scrambleSettings: { fallingMoves = true, colorfulMoves = false } = {},
+  scrambleSettings: { fallingMoves = true, disappearingMoves = true, colorfulMoves = false } = {},
 }) {
   const lastCorrect = useRef({ scramble, tokens: [] });
   if (lastCorrect.current.scramble !== scramble) lastCorrect.current = { scramble, tokens: [] };
@@ -17,7 +17,8 @@ export default function ScrambleDisplay({
   const hideSequence = wrong || armed;
   const original = scramble ? scramble.trim().split(/\s+/) : [];
   const moves = tokens.length ? tokens : original.map(token => ({ token }));
-  return <div {...homeProps} data-falling-moves={fallingMoves} className={`scramble solve-hidden${isBubble ? ' scramble-bubble bubble-' + type : ''}`}>
+  const completedMoves = !disappearingMoves ? 'keep' : fallingMoves ? 'fall' : 'hide';
+  return <div {...homeProps} data-completed-moves={completedMoves} className={`scramble solve-hidden${isBubble ? ' scramble-bubble bubble-' + type : ''}`}>
     {type === 'cloud' && <svg className="cloud-frame" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
       <path vectorEffect="non-scaling-stroke" d="M22 78 Q1 74 9 54 Q-2 32 22 26 Q21 6 55 12 Q77 0 106 10 Q132 0 153 9 Q186 0 206 11 Q244 1 257 14 Q282 10 282 30 Q304 38 290 58 Q298 74 273 79 Q272 96 240 88 Q209 99 188 89 Q164 100 142 90 Q111 99 90 89 Q56 99 49 87 Q23 92 22 78Z"/>
     </svg>}

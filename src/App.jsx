@@ -130,9 +130,13 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
   const [scrambleSettings, setScrambleSettings] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('cube_scramble_settings'));
-      return { fallingMoves: saved?.fallingMoves !== false, colorfulMoves: saved?.colorfulMoves === true };
+      return {
+        fallingMoves: saved?.fallingMoves !== false,
+        disappearingMoves: saved?.disappearingMoves !== false,
+        colorfulMoves: saved?.colorfulMoves === true,
+      };
     } catch {
-      return { fallingMoves: true, colorfulMoves: false };
+      return { fallingMoves: true, disappearingMoves: true, colorfulMoves: false };
     }
   });
   const inspection = useInspection(inspectionEnabled, timer);

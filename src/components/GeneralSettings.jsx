@@ -43,8 +43,13 @@ export default function GeneralSettings({
     <section className="settings-group" aria-labelledby="settings-scramble-title">
       <div className="settings-group-heading"><h3 id="settings-scramble-title"><Icon name="scramble" /> Scramble</h3></div>
       <label className="settings-toggle-row">
+        <span>Disappearing moves</span>
+        <input type="checkbox" role="switch" checked={scrambleSettings.disappearingMoves}
+          onChange={({ target: { checked } }) => setScrambleSettings(settings => ({ ...settings, disappearingMoves: checked }))} />
+      </label>
+      <label className="settings-toggle-row">
         <span>Falling moves</span>
-        <input type="checkbox" role="switch" checked={scrambleSettings.fallingMoves}
+        <input type="checkbox" role="switch" checked={scrambleSettings.fallingMoves} disabled={!scrambleSettings.disappearingMoves}
           onChange={({ target: { checked } }) => setScrambleSettings(settings => ({ ...settings, fallingMoves: checked }))} />
       </label>
       <label className="settings-toggle-row">
