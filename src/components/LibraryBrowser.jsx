@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { useAlgorithmPreferences } from './AlgorithmPreferences.jsx';
+import { inUse, manualLevel } from '../domain/algorithmPreferences.js';
 import { browseCases } from '../domain/libraryBrowser.js';
 import { levels } from '../domain/mastery.js';
 import { Coverage, LevelBadge } from './Mastery.jsx';
@@ -21,7 +23,8 @@ export default function LibraryBrowser({ set, items, advanced, switchTab, master
   const [more, setMore] = useState(false);
   const f2l = set === 'F2L';
   const groups = useMemo(() => [...new Set(items.map(item => item.group))], [items]);
-  const rows = useMemo(() => browseCases(items, set, stats, mastery, filters), [items, set, stats, mastery, filters]);
+  const { preferences } = useAlgorithmPreferences();
+  const rows = useMemo(() => browseCases(items, set, stats, mastery, filters, preferences), [items, set, stats, mastery, filters, preferences]);
   const { query, group, level, sort } = filters;
   const visibleGroups = f2l ? [...new Set(rows.map(item => item.group))] : [''];
   const change = patch => setFilters(old => ({ ...old, ...patch }));
@@ -61,11 +64,13 @@ export default function LibraryBrowser({ set, items, advanced, switchTab, master
       </select> : <select aria-label="Occurrences" value={filters.seen || ''} onChange={e => change({seen:e.target.value})}>
         <option value="">All occurrences</option><option value="yes">Seen in solves</option><option value="no">Never seen</option>
       </select>}
+      <label className="settings-toggle-row">In use<input type="checkbox" role="switch" checked={!!filters.used} onChange={e => change({ used: e.target.checked })} /></label>
       <button onClick={() => setFilters(defaults)}>Reset</button>
     </div>}
     <div className="library-order">
       <strong>{f2l ? group || 'All groups' : level === 'All' ? 'All cases' : level}
         {filters.seen && <small>{filters.seen === 'yes' ? ' · Seen' : ' · Never seen'}</small>}
+        {filters.used && <small> · In use</small>}
       </strong>
       {sortControl}
     </div>
@@ -81,7 +86,8 @@ export default function LibraryBrowser({ set, items, advanced, switchTab, master
           const label = item.advanced ? item.name : set + ' ' + item.id;
           return <button className="algorithm-case" key={item.id} onClick={() => openCase(item)} title={item.name || label}>
             <span className="library-image"><CaseImage instant set={set} item={item} /></span>
-            <strong>{label}</strong>
+            <strong>{label}{item.algs.some(alg => inUse(preferences,set,item,alg)) && <span aria-label="In use"> ✓</span>}</strong>
+            {f2l && <small>{manualLevel(preferences,set,item)}</small>}
             {!f2l && <>
               <LevelBadge set={set} id={item.id} counts={mastery} />
               <small>{loading ? '…' : sort.startsWith('time') ? entry?.mean ? (entry.mean/1000).toFixed(2)+'s avg' : 'No time' : '× ' + (entry?.count ?? 0)}</small>

@@ -49,6 +49,7 @@ function Improvement({ snapshot, prior, range }) {
 
 function Stages({ stages }) {
   const max = Math.max(0,...(stages || []).map(s => s.time));
+  const total = (stages || []).reduce((sum, row) => sum + (row.time || 0), 0);
   return <StatsSection name="cfop" title="Stage performance">
     {!max ? <p className="stats-empty">Stage averages require timed cube moves.</p> : stages.map(row =>
       <details className="stage-insight" key={row.kind}>
@@ -56,8 +57,15 @@ function Stages({ stages }) {
           <span><i style={{width:100*row.time/max+'%',background:STAGE_COLORS[row.kind]}} /></span>
           <strong>{seconds(row.time)}</strong>
         </summary>
-        <Metrics entries={[['Recognition',seconds(row.rec)],['Execution',seconds(row.exe)],['Samples',row.count]]} />
+        <Metrics entries={[['Recognition',seconds(row.rec)],['Execution',seconds(row.exe)],
+          row.kind === 'cross' ? ['Samples',row.count] : ['Fluency',pct(row.time - row.rec,row.time)]]} />
       </details>)}
+    {total > 0 && <div className="overview-stage stage-total" title="Sum of available stage averages">
+      <span>Total</span>
+      <span>{stages.filter(row => row.time > 0).map(row =>
+        <i key={row.kind} style={{width:100*row.time/total+'%', background:STAGE_COLORS[row.kind]}} />)}</span>
+      <strong>{seconds(total)}</strong>
+    </div>}
   </StatsSection>;
 }
 

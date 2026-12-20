@@ -5,7 +5,7 @@
   --active-text:var(--on-accent);
   font-variant-numeric:tabular-nums;
 }
-:root[data-theme="night"] .library-browser { --active:var(--stats-custom-accent,#6969ed); --active-text:white; }
+.stats-overlay[data-theme="night"] .library-browser { --active:var(--stats-custom-accent,#6969ed); --active-text:white; }
 .library-browser header,.library-tabs,.library-search,.library-order,.library-options,.library-browser h3 {
   display:flex; align-items:center; gap:.45rem;
 }
@@ -21,7 +21,7 @@
 .library-summary,.library-options { background:var(--tile); padding:clamp(.65rem,3.8vw,1.1rem); border-radius:1rem; }
 .library-summary .mastery-row { margin:0; font-size:.95rem; }
 .library-summary .mastery-row b { color:var(--gain,#65e8c1); }
-:root[data-dark="false"] .library-summary .mastery-row b { color:#037050; }
+.stats-overlay[data-dark="false"] .library-summary .mastery-row b { color:#037050; }
 .library-summary .level-track { margin:.8rem 0; }
 .library-tabs { margin:1rem 0; flex-wrap:wrap; gap:.35rem; }
 .library-tabs button {
@@ -41,7 +41,18 @@
 .library-search input::placeholder { color:var(--subtle); }
 .library-search button { color:var(--stats-ink); }
 .library-search button[aria-expanded=true] { background:color-mix(in srgb,var(--accent) 15%,transparent); }
-.library-options { margin-top:.5rem; padding:.55rem; }
+.library-options { margin-top:.5rem; padding:.55rem; flex-wrap:wrap; }
+.algorithm-list li > div:has(.variant-controls) { width:100%; }
+.variant-controls { width:100%; margin-top:.55rem; border-top:1px solid color-mix(in srgb,var(--border) 65%,transparent); }
+.variant-controls .settings-toggle-row,.library-options .settings-toggle-row {
+  min-height:44px; font-size:.86rem; font-weight:600; color:var(--text);
+}
+.variant-controls .settings-toggle-row > span { display:flex; flex-wrap:wrap; gap:.35rem .65rem; align-items:center; }
+.variant-controls small { font-size:.75rem; font-weight:500; color:var(--subtle); }
+.case-analysis-algorithms li:has(.variant-controls input:checked) {
+  border-color:color-mix(in srgb,var(--accent) 70%,var(--border));
+  background:color-mix(in srgb,var(--accent) 8%,var(--tile));
+}
 .library-options select,.library-order select { min-width:0; font:inherit; font-size:.85rem; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:.55rem; padding:.5rem; min-height:40px; }
 .library-options select { flex:1; }
 .library-order { justify-content:space-between; margin:.6rem 0; }

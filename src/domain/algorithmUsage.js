@@ -3,6 +3,10 @@ import { VERIFY_ENGINE } from './diagrams.js';
 import { normalizeFaceMove } from './faceMove.js';
 import { buildReconstruction } from './reconstruction.js';
 import { lastLayerTiming } from './caseAnalysis.js';
+import { inUse } from './algorithmPreferences.js';
+import { matchRecordedAlgorithm } from './reconstructionCatalog.js';
+import { libraryCases } from './libraryCases.js';
+import { OLL_CASES, PLL_CASES } from './algorithms.js';
 
 const reference = Array.from({ length: 54 }, (_, i) => String.fromCharCode(0x100 + i)).join('');
 const faceMoves = [...'URFDLBMES'].flatMap(face => [face, `${face}2`, `${face}'`]);
@@ -27,12 +31,13 @@ function unrotateMove(move, rotations) {
   return mapped;
 }
 
-function combineDoubleTurns(moves) {
+function combineTurns(moves) {
   const out = [];
-  for (let i = 0; i < moves.length; i++) {
-    const move = moves[i];
-    if (moves[i + 1] === move && !move.endsWith('2')) { out.push(`${move[0]}2`); i++; }
-    else out.push(move);
+  const turns = move => move.endsWith('2') ? 2 : move.endsWith("'") ? 3 : 1;
+  for (const move of moves) {
+    if (out.at(-1)?.[0] !== move[0]) { out.push(move); continue; }
+    const q = (turns(out.pop()) + turns(move)) % 4;
+    if (q) out.push(token(move[0], q));
   }
   return out;
 }
@@ -42,7 +47,7 @@ function sequenceKey(moves, set) {
   const variants = [[], ['y'], ['y2'], ["y'"]].map(rotations => {
     let turns = moves.map(move => unrotateMove(move, rotations));
     if (turns.some(move => !move)) return null;
-    turns = combineDoubleTurns(turns);
+    turns = combineTurns(turns);
     if (set === 'OLL' || set === 'PLL') {
       while (turns.length && turns[0][0] === 'U') turns.shift();
       while (turns.length && turns.at(-1)[0] === 'U') turns.pop();
@@ -71,6 +76,25 @@ export function algorithmKey(algorithm, set) {
 function recordedKey(moves, set) {
   const normalized = moves.map(move => normalizeFaceMove(move.m));
   return normalized.every(Boolean) ? algorithmKey(normalized.join(' '), set) : null;
+}
+
+const candidates = new Map();
+function catalogMatches(set, id, moves, key, allowTimedSlices) {
+  const name = set + id;
+  if (!candidates.has(name)) {
+    const listed = libraryCases[set].find(item => item.id === id)?.algs || [];
+    const base = (set === 'OLL' ? OLL_CASES : PLL_CASES).find(item => item.id === id)?.algs || [];
+    candidates.set(name, [...new Set([...listed, ...base])].map(alg => ({ alg, key: algorithmKey(alg, set) })));
+  }
+  const options = candidates.get(name);
+  const matched = new Set();
+  for (const candidate of options) {
+    if (!candidate.key || matched.has(candidate.key)) continue;
+    if (candidate.key === key || matchRecordedAlgorithm(moves, candidate.alg, { ignoreBoundaryU: true, allowTimedSlices }).length) {
+      matched.add(candidate.key);
+    }
+  }
+  return [...matched];
 }
 
 function caseKey(state, includeSlot = false) {
@@ -116,7 +140,11 @@ export function prepareUsageStages(solve) {
   return reconstruction.stages.flatMap(stage => {
     const set = stage.kind?.toUpperCase();
     if (!['OLL', 'PLL'].includes(set) || !stage.caseId || stage.caseId === 'skip' || stage.end <= stage.start) return [];
-    return [{ set, caseId: stage.caseId, key: recordedKey(reconstruction.moves.slice(stage.start, stage.end), set), advancedKeys: [], advancedSpecificKeys: [], timing: timing[set] || null }];
+    const moves = reconstruction.moves.slice(stage.start, stage.end);
+    const key = recordedKey(moves, set);
+    const allowTimedSlices = !solve.timingApproximate || reconstruction.moves.some(move => move.approximate);
+    const matches = catalogMatches(set, stage.caseId, moves, key, allowTimedSlices);
+    return [{ set, caseId: stage.caseId, key, matches, advancedKeys: [], advancedSpecificKeys: [], timing: timing[set] || null }];
   });
 }
 
@@ -145,22 +173,25 @@ export function createAdvancedCaseCounter(items) {
   };
 }
 
-export function createUsageMatcher(set, item) {
+export function createUsageMatcher(set, item, preferences) {
   const keys = item.algs.map(alg => algorithmKey(alg, set));
+  const preferred = item.algs.map(alg => inUse(preferences, set, item, alg));
   const advanced = item.advanced ? advancedCaseKey(item.setup, Boolean(item.speedcubedb)) : null;
   const match = stages => {
     const counts = keys.map(() => 0);
     for (const stage of stages || []) {
       const advancedMatches = item.speedcubedb ? stage.advancedSpecificKeys?.includes(advanced) : stage.advancedKeys?.includes(advanced);
       if (stage.set !== set || (item.advanced ? !advanced || !advancedMatches : stage.caseId !== item.id) || !stage.key) continue;
-      const matches = keys.flatMap((key, index) => key && key === stage.key ? [index] : []);
+      const matches = keys.flatMap((key, index) => key && (key === stage.key || stage.matches?.includes(key)) ? [index] : []);
       // Regrips are not recorded, so variants producing the same physical
       // sequence share a count rather than being attributed arbitrarily.
-      for (const index of matches) counts[index]++;
+      const selected = matches.filter(index => preferred[index]);
+      for (const index of selected.length ? selected : matches) counts[index]++;
     }
     return counts;
   };
-  match.shared = keys.map((key, index) => Boolean(key && keys.some((other, otherIndex) => otherIndex !== index && other === key)));
+  match.shared = keys.map((key, index) => Boolean(key && keys.some((other, otherIndex) =>
+    otherIndex !== index && other === key && preferred[otherIndex] === preferred[index])));
   return match;
 }
 

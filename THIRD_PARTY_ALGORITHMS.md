@@ -1,5 +1,13 @@
 # Algorithm sources
 
+The first five OLL and PLL entries retain the SpeedcubeQuest order described below.
+The expandable alternatives in `src/domain/additionalAlgorithms.js` are unranked.
+They include algorithms from [CubingApp](https://github.com/spencerchubb/cubingapp/tree/main/tanstack/src/routes/algorithms/algs)
+(OLL.json and PLL.json, [MIT license](public/CUBINGAPP_LICENSE.txt)), local
+catalogs and generated mirrors, inverses and cyclic shifts. Each alternative
+is aligned to and tested against the corresponding Cubert diagram.
+No SpeedCubeDB votes or OLL/PLL lists are included in this expansion.
+
 The recommended OLL, PLL and F2L lists are a curated snapshot of public
 [SpeedcubeQuest](https://speedcube.quest/) case pages, accessed on 12 December
 2026. A “most used by pros” label means the most-used option among the

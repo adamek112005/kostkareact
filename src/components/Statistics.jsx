@@ -68,7 +68,7 @@ function Statistics({ solves, onOpenSet, onReplay, children }) {
     setChartRequest(previous => ({ range, id: (previous?.id ?? 0) + 1 }));
     navigate('Performance');
   }
-  return <div className="statistics-dashboard" ref={dashboard}>
+  return <div className="statistics-dashboard" data-view={tab} ref={dashboard}>
     <header className="stats-title">
       <h2>Statistics</h2>
       {['Overview','Performance'].includes(tab) && <select aria-label="Results range" value={isCustom ? 'custom' : choice} onChange={e => choose(e.target.value)}>
@@ -90,8 +90,8 @@ function Statistics({ solves, onOpenSet, onReplay, children }) {
       <input type="number" min="1" max="1000000" inputMode="numeric" value={range} onChange={e => { choose('custom'); setCustom(e.target.value); }} />
     </label>}
     {!valid && ['Overview','Performance'].includes(tab) && <p>Enter a whole number from 1 to 1,000,000.</p>}
-    <div hidden={tab !== 'Overview' || !valid}>
-      <StatsOverview solves={solves} rows={rows} range={range} snapshot={snapshot} onExpand={expand} />
+    <div className="overview-page" hidden={tab !== 'Overview' || !valid}>
+      <StatsOverview solves={solves} rows={rows} range={range} snapshot={snapshot} onExpand={expand} onRecords={() => navigate('Records')} />
     </div>
     <div hidden={tab !== 'Performance' || !valid} className="stats-stack">
       <ProgressChart key={range+'-'+(chartRequest?.id || 0)} solves={solves} count={range} request={chartRequest} />

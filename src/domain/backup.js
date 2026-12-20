@@ -1,13 +1,16 @@
+import { normalizePreferences } from './algorithmPreferences.js';
 import { decodeSolve, encodeSolve } from '../services/solveCodec.js';
 import { NEW_SOLVE_MOVE_FORMAT } from './newSolveMoves.js';
 
 const FORMAT = 'smart-cube-timer-backup';
 const VERSION = 1;
 
-export function exportBackup(solves) {
+export function exportBackup(solves, preferences) {
+  const algorithms = normalizePreferences(preferences);
+  const extra = Object.keys(algorithms).length ? `  "algorithmPreferences": ${JSON.stringify(algorithms)},\n` : '';
   const rows = solves.map(solve => JSON.stringify(solve?.moveFormat === NEW_SOLVE_MOVE_FORMAT ? encodeSolve(solve) : solve) ?? 'null');
   const items = rows.length ? `\n    ${rows.join(',\n    ')}\n  ` : '';
-  return `{\n  "format": ${JSON.stringify(FORMAT)},\n  "version": ${VERSION},\n  "exportedAt": ${JSON.stringify(new Date().toISOString())},\n  "solves": [${items}]\n}`;
+  return `{\n  "format": ${JSON.stringify(FORMAT)},\n  "version": ${VERSION},\n  "exportedAt": ${JSON.stringify(new Date().toISOString())},\n${extra}  "solves": [${items}]\n}`;
 }
 
 export function parseBackup(text) {

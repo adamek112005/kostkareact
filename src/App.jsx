@@ -8,6 +8,8 @@ import { getSummarySelections, withPendingSolve } from './domain/summarySelectio
 import { getSolveStages } from './domain/solveStages.js';
 import { importSolves } from './domain/csv.js';
 import { parseCsTimer, parseCsTimerCsv, parseTwistyTimer } from './domain/foreignSolves.js';
+import { AlgorithmProvider } from './components/AlgorithmPreferences.jsx';
+import { normalizePreferences } from './domain/algorithmPreferences.js';
 import { exportBackup, parseBackup, planBackupImport } from './domain/backup.js';
 import { useGanTimer } from './hooks/useGanTimer.js';
 import Cube2D from './components/Cube2D.jsx';
@@ -29,6 +31,7 @@ import { useScreenWakeLock } from './hooks/useScreenWakeLock.js';
 import { useCubeInactivity } from './hooks/useCubeInactivity.js';
 import { useCubertReaction } from './hooks/useCubertReaction.js';
 import { cubeMood } from './domain/cubertReactions.js';
+import { statisticsAppearance } from './domain/personalization.js';
 import { usePersonalization } from './hooks/usePersonalization.js';
 import { useInspection } from './hooks/useInspection.js';
 import { useAppUpdates } from './hooks/useAppUpdates.js';
@@ -220,11 +223,11 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
       if (trimmed.startsWith('{') || /\.json$/i.test(file.name)) {
         let parsed;
         try { parsed = JSON.parse(trimmed); } catch { throw new Error('The JSON file is not valid.'); }
-        result = parseCsTimer(parsed) || { solves: parseBackup(trimmed), source: 'Cubert', skipped: 0 };
+        result = parseCsTimer(parsed) || { solves: parseBackup(trimmed), source: 'Cubert', skipped: 0, preferences: normalizePreferences(parsed.algorithmPreferences) };
       } else {
         result = parseTwistyTimer(text) || parseCsTimerCsv(text) || { solves: importSolves(text), source: 'Cubert CSV', skipped: 0 };
       }
-      setImportInfo({ source: result.source, skipped: result.skipped });
+      setImportInfo({ source: result.source, skipped: result.skipped, preferences: result.preferences, restore: false });
       setBackupPreview(result.solves);
       setSkipBackupDuplicates(true);
     } catch (err) {
@@ -234,15 +237,20 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
 
   async function handleBackupExport() {
     try {
-      const saved = await saveTextFile(exportBackup(solves), { fileName: `cubert_solves_${new Date().toISOString().slice(0, 10)}.json`, mimeType: 'application/json' });
+      const saved = await saveTextFile(exportBackup(solves, profile.algorithmPreferences), { fileName: `cubert_solves_${new Date().toISOString().slice(0, 10)}.json`, mimeType: 'application/json' });
       if (saved) setMessage('Solves export ready.');
     } catch { setMessage('Could not export solves. Please try again.'); }
   }
   async function confirmBackupImport() {
     try {
-      const result = await importBackup(backupPreview, skipBackupDuplicates);
+      const result = backupPreview.length ? await importBackup(backupPreview, skipBackupDuplicates) : { imported: [], duplicates: 0 };
       setBackupPreview(null);
-      setMessage(`Imported ${result.imported.length} solves. ${result.duplicates} possible duplicates detected${skipBackupDuplicates ? ' and skipped' : ''}.`);
+      let note = '';
+      if (importInfo.restore) {
+        const ok = await personalization.setAlgorithms({ ...profile.algorithmPreferences, ...importInfo.preferences }).catch(() => false);
+        note = ok ? ' Algorithm preferences restored.' : ' Could not save or sync algorithm preferences.';
+      }
+      setMessage(`Imported ${result.imported.length} solves. ${result.duplicates} possible duplicates detected${skipBackupDuplicates ? ' and skipped' : ''}.${note}`);
     } catch (err) { setMessage(err.message || 'Could not save the backup. Nothing was imported.'); setBackupPreview(null); }
   }
   async function confirmDeleteAll() {
@@ -288,6 +296,7 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
     setShowStatistics(true);
   }
   return (
+    <AlgorithmProvider personalization={personalization} solves={solves} active={showStatistics || !!selectedSolve}>
     <main {...editor.handlers} data-cubert-mouth-animations={cubertMouthAnimations}
       className={`app${running ? ' is-solving' : ''}${editing ? ' editing-home' : ''}${editing && editor.selected ? ' editing-item' : ''}`}>
       <header className="app-header">
@@ -363,7 +372,7 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
           <RecordReplay solve={recordSolve} texture={cubeTexture} onUpdate={change => update(recordSolve.id, change)} />
         </Suspense>
       </Modal>}
-      {showStatistics && <div className="stats-overlay" inert={!!recordSolve} role="dialog" aria-modal="true" aria-label="Statistics">
+      {showStatistics && <div className="stats-overlay stats-palette" {...statisticsAppearance(profile)} inert={!!recordSolve} role="dialog" aria-modal="true" aria-label="Statistics">
         <div className="stats-window">
           {message && <Notice key={message}>{message}</Notice>}
           {showAlgorithms && <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} texture={cubeTexture} onUpdateSolve={update} /></Suspense>}
@@ -387,11 +396,23 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
       {showPersonalization && <Modal title="Personalization" onClose={closePersonalization} className="settings-modal"><Suspense fallback={<p>Loading personalization…</p>}><Personalization model={personalization} onClose={closePersonalization} onEditHome={() => { setShowPersonalization(false); editor.begin(); }} /></Suspense></Modal>}
       {showAccount && <Modal title="Account & sync" onClose={() => setShowAccount(false)}><AccountPanel auth={auth} syncStatus={solvesState.syncStatus} onSync={reload} onGuest={() => setShowAccount(false)} devices={solvesState.devices} outgoingTransfers={solvesState.outgoingTransfers} transferMessage={solvesState.transferMessage} transferWarnings={solvesState.transferWarnings} onSend={solvesState.sendTransfer} onCancelTransfer={solvesState.cancelTransfer} onClearWarnings={solvesState.clearTransferWarnings} /></Modal>}
       {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}
-      {backupPreview && <Modal title="Import solves" onClose={() => setBackupPreview(null)}><p>Source: <strong>{importInfo?.source}</strong></p><p>Results in file: <strong>{backupPreview.length}</strong></p>{importInfo?.skipped > 0 && <p>Skipped unsupported puzzle results: <strong>{importInfo.skipped}</strong></p>}<p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p><p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p><label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label><div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div></Modal>}
+      {backupPreview && <Modal title="Import solves" onClose={() => setBackupPreview(null)}>
+        <p>Source: <strong>{importInfo?.source}</strong></p><p>Results in file: <strong>{backupPreview.length}</strong></p>
+        {importInfo?.skipped > 0 && <p>Skipped unsupported puzzle results: <strong>{importInfo.skipped}</strong></p>}
+        <p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p>
+        <p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p>
+        <label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label>
+        {Object.keys(importInfo.preferences || {}).length > 0 && <label className="backup-choice">
+          <input type="checkbox" checked={importInfo.restore} onChange={event => setImportInfo({ ...importInfo, restore: event.target.checked })} />
+          Restore algorithm levels and selections ({Object.keys(importInfo.preferences).length}). Replace matching preferences.
+        </label>}
+        <div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div>
+      </Modal>}
       {showDeleteAll && <Modal title="Delete all solves?" className="disconnect-window" onClose={() => { if (!deletingAll) setShowDeleteAll(false); }}><p>Permanently delete all {solves.length} solves in this history? This cannot be undone.</p><p>Export solves first if you want to keep a copy.</p>{deleteAllError && <p role="alert" className="error">{deleteAllError}</p>}<div className="disconnect-actions"><button disabled={deletingAll} onClick={() => setShowDeleteAll(false)}>Cancel</button><button className="disconnect-confirm" disabled={deletingAll || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={confirmDeleteAll}>{deletingAll ? 'Deleting…' : 'Delete all solves'}</button></div></Modal>}
       {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} onDisconnect={() => disconnectInactiveCube('user')} running={running} />}
     </main>
+    </AlgorithmProvider>
   );
 }
 import LaunchScreen from './components/LaunchScreen.jsx';

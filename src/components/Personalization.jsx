@@ -1,7 +1,7 @@
 import TileFrame from './TileFrame.jsx';
 
 import { useState } from 'react';
-import { DEFAULT_PROFILE, applyThemePreset } from '../domain/personalization.js';
+import { DEFAULT_PROFILE, applyThemePreset, statisticsAppearance } from '../domain/personalization.js';
 import { THEMES, THEME_GROUPS, NEON_VARIANTS, themePreview, themeDesign } from '../domain/themes.js';
 import SolveStageChart from './SolveStageChart.jsx';
 
@@ -22,19 +22,72 @@ function FontSelect({ label, value, onChange }) {
 function Check({ label, checked, onChange }) {
   return <label className="personal-check"><input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} /> {label}</label>;
 }
-function ThemePicker({ profile: p, onChange, onRestore }) {
-  const selected = THEMES[p.theme];
-  const modeDescription = selected.dark === null ? p.darkMode ? 'On' : 'Off' : `Always ${p.darkMode ? 'on' : 'off'} for ${selected.label}`;
-  return <section><h3>Choose a theme</h3>
-    <p className="personal-hint">Choose a theme, then adjust it to your liking.</p>
-    {THEME_GROUPS.map(group => <div key={group.label} className="personal-theme-group"><h4>{group.label}</h4><div className="personal-theme-grid">{group.items.map(key => {
-      const colors = themePreview(key, p.darkMode, p.neonVariant);
-      const accent = key === 'neon' ? NEON_VARIANTS[p.neonVariant] : THEMES[key].accent || colors[1];
-      return <button key={key} type="button" className="personal-theme-choice" aria-pressed={p.theme === key} onClick={() => onChange('theme', key)}><span className="personal-theme-swatch" style={{ background: colors[0], color: colors[1], borderColor: colors[2] }}><span>Aa</span><span className="personal-theme-colors" aria-hidden="true"><i style={{ background: accent }} /><i style={{ background: colors[2] }} /><i style={{ background: colors[1] }} /></span></span><span>{THEMES[key].label}</span></button>;
-    })}</div>{group.label === 'Futuristic' && p.theme === 'neon' && <div className="personal-neon"><h4>Neon accent</h4><div role="group" aria-label="Neon accent" className="personal-neon-options">{Object.entries(NEON_VARIANTS).map(([key, color]) => <button key={key} type="button" aria-pressed={p.neonVariant === key} onClick={() => onChange('neonVariant', key)}><span style={{ background: color }} />{key[0].toUpperCase() + key.slice(1)}</button>)}</div></div>}</div>)}
-    {p.theme === 'custom' && <Color label="Theme color" value={p.customColor} fallback="#2563eb" onChange={value => onChange('customColor', value)} />}
-    <label className="personal-dark-switch"><span>Dark mode <small>{modeDescription}</small></span><input type="checkbox" role="switch" checked={p.darkMode} disabled={selected.dark !== null} onChange={event => onChange('darkMode', event.target.checked)} /></label>
-    <button className="personal-restore-theme" type="button" onClick={onRestore}>Restore theme defaults</button>
+function MiniBars() {
+  return <span className="theme-bars" aria-hidden="true">
+    {[22, 56, 100, 82, 43, 16].map(height => <i key={height} style={{height: height + '%'}} />)}
+  </span>;
+}
+
+function StatisticsPreview({ profile }) {
+  return <div className="stats-palette theme-stats-preview" {...statisticsAppearance(profile)} aria-label="Statistics preview">
+    <strong>Live preview</strong>
+    <div>
+      <span>Time distribution<b>12.89s</b></span>
+      <MiniBars />
+    </div>
+    <div>
+      <span>Turning<b>4.90 TPS</b></span>
+      <svg viewBox="0 0 110 36" aria-hidden="true"><path d="M2 30 Q12 18 21 22 T40 17 T59 15 T78 13 T93 10 L108 3" /></svg>
+    </div>
+  </div>;
+}
+
+function ThemePicker({ profile: p, onChange, onRestore, stats, onTarget }) {
+  const linked = stats && p.statsTheme === 'inherit';
+  const theme = stats ? p.statsTheme : p.theme;
+  const selected = THEMES[linked ? p.theme : theme];
+  const dark = selected.dark ?? (stats ? p.statsDark : p.darkMode);
+  const neon = stats ? p.statsNeon : p.neonVariant;
+  const choose = id => onChange(stats ? 'statsTheme' : 'theme', id);
+  return <section>
+    <div className="theme-target" role="group" aria-label="Choose screen">
+      {[false,true].map(isStats => <button key={String(isStats)} type="button" aria-pressed={stats === isStats} onClick={() => onTarget(isStats)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">{isStats
+          ? <path d="M5 19v-5m7 5V9m7 10V4" strokeWidth="3.5"/>
+          : <path d="m3 10 9-7 9 7v10H15v-7H9v7H3Z"/>}</svg>
+        <span>{isStats ? 'Statistics' : 'Home'}<small>{isStats ? THEMES[p.statsTheme]?.label || 'Same as home' : THEMES[p.theme].label}</small></span>
+      </button>)}
+    </div>
+    {stats && <button className="theme-link-home" type="button" aria-pressed={linked} onClick={() => choose('inherit')}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4m-6 2-2 2a4 4 0 0 0 6 6l3-3m1-5 2-2a4 4 0 0 0-6-6L9 7"/></svg>
+      Same as home
+      <span aria-hidden="true">{linked ? '✓' : ''}</span>
+    </button>}
+    {THEME_GROUPS.map(group => <div key={group.label} className="personal-theme-group">
+      <h4>{group.label}</h4>
+      <div className="personal-theme-grid">{group.items.map(key => {
+        const colors = themePreview(key, stats ? p.statsDark : p.darkMode, neon);
+        const accent = key === 'neon' ? NEON_VARIANTS[neon] : key === 'custom' ? (stats ? p.statsColor : p.customColor) : THEMES[key].accent || colors[1];
+        return <button key={key} type="button" className="personal-theme-choice" aria-pressed={theme === key} onClick={() => choose(key)}>
+          <span className="personal-theme-swatch" style={{ background: colors[0], color: colors[1], borderColor: colors[2], '--swatch-accent':accent }}>
+            {stats ? <MiniBars /> : <><span>Aa</span><span className="personal-theme-colors" aria-hidden="true"><i style={{ background: accent }} /><i style={{ background: colors[2] }} /><i style={{ background: colors[1] }} /></span></>}
+          </span>
+          <span>{THEMES[key].label}</span>
+        </button>;
+      })}</div>
+      {group.label === 'Futuristic' && theme === 'neon' && <div className="personal-neon"><h4>Neon accent</h4>
+        <div role="group" aria-label="Neon accent" className="personal-neon-options">
+          {Object.entries(NEON_VARIANTS).map(([key, color]) => <button key={key} type="button" aria-pressed={neon === key} onClick={() => onChange(stats ? 'statsNeon' : 'neonVariant', key)}>
+            <span style={{ background: color }} />{key[0].toUpperCase() + key.slice(1)}
+          </button>)}
+        </div>
+      </div>}
+    </div>)}
+    {theme === 'custom' && <Color label="Theme color" value={stats ? p.statsColor : p.customColor} fallback="#2563eb" onChange={value => onChange(stats ? 'statsColor' : 'customColor', value)} />}
+    {!linked && <label className="personal-dark-switch"><span>Dark mode <small>{selected.dark === null ? dark ? 'On' : 'Off' : `Always ${dark ? 'on' : 'off'} for ${selected.label}`}</small></span>
+      <input type="checkbox" role="switch" checked={dark} disabled={selected.dark !== null} onChange={event => onChange(stats ? 'statsDark' : 'darkMode', event.target.checked)} />
+    </label>}
+    {!stats && <button className="personal-restore-theme" type="button" onClick={onRestore}>Restore theme defaults</button>}
   </section>;
 }
 function Preview({ profile }) {
@@ -53,6 +106,8 @@ export default function Personalization({ model, onClose, onEditHome }) {
   const { draft: p, hasChanges, needsSync, isAccount, update, reset, save, saving, message, hasBackground, backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground } = model;
   const [section, setSection] = useState('appearance');
   const [showPreview, setShowPreview] = useState(true);
+  const [stats, setStats] = useState(false);
+  const previewStats = stats && section === 'appearance';
   const palette = themePreview(p.theme, p.darkMode, p.neonVariant);
   const field = (key, value) => update(current => key === 'theme' ? applyThemePreset(current, value) : ({ ...current, [key]: value }));
   const chartColors = colors => update(current => ({ ...current, chart: { ...current.chart, colors } }));
@@ -64,7 +119,13 @@ export default function Personalization({ model, onClose, onEditHome }) {
     return { ...current, surfaceColor: null, buttonColor: null, buttonTextColor: null, borderColor: null, accentColor: null, onAccentColor: null, radius: DEFAULT_PROFILE.radius, chart: { ...current.chart, colors: themeDesign(current.theme).chartColors } };
   }); };
   return <div className="personalization">
-    <div className="personal-preview-sticky"><div className="personal-preview-bar"><span>{THEMES[p.theme].label} · {hasChanges ? 'Unsaved changes' : needsSync ? isAccount ? 'Waiting to sync' : 'Save failed' : 'All changes saved'}</span><button type="button" onClick={() => setShowPreview(value => !value)}>{showPreview ? 'Hide preview' : 'Show preview'}</button></div>{showPreview && <Preview profile={p} />}</div>
+    <div className="personal-preview-sticky">
+      <div className="personal-preview-bar">
+        <span>{(previewStats && THEMES[p.statsTheme] || THEMES[p.theme]).label} · {hasChanges ? 'Unsaved changes' : needsSync ? isAccount ? 'Waiting to sync' : 'Save failed' : 'All changes saved'}</span>
+        <button type="button" onClick={() => setShowPreview(value => !value)}>{showPreview ? 'Hide preview' : 'Show preview'}</button>
+      </div>
+      {showPreview && (previewStats ? <StatisticsPreview profile={p} /> : <Preview profile={p} />)}
+    </div>
     <button className="home-edit-button" type="button" disabled={saving} onClick={onEditHome} aria-label="Edit home screen">
       <svg className="home-edit-symbol" aria-hidden="true" viewBox="0 0 24 24">
         <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -77,7 +138,7 @@ export default function Personalization({ model, onClose, onEditHome }) {
     <h3 className="personal-scope">General appearance</h3>
     <nav className="personal-sections" aria-label="Personalization sections">{sections.map(([key, name]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}>{name}</button>)}</nav>
     <fieldset className="personal-fields" disabled={saving}>
-      {section === 'appearance' && <ThemePicker profile={p} onChange={field} onRestore={() => update(current => applyThemePreset(current, current.theme))} />}
+      {section === 'appearance' && <ThemePicker profile={p} stats={stats} onTarget={setStats} onChange={field} onRestore={() => update(current => applyThemePreset(current, current.theme))} />}
       {section === 'text' && <section><h3>Typography</h3><p className="personal-hint">Set the default text style across Cubert.</p><FontSelect label="App font" value={p.font} onChange={value => field('font', value)} /><Range label="App text size" value={p.fontSize} min={85} max={125} onChange={value => field('fontSize', value)} /><label className="personal-field">Text weight<select value={p.fontWeight} onChange={event => field('fontWeight', Number(event.target.value))}><option value={400}>Regular</option><option value={500}>Medium</option><option value={600}>Semibold</option><option value={700}>Bold</option></select></label><Range label="Letter spacing" value={p.letterSpacing} min={-2} max={10} display={(p.letterSpacing / 10).toFixed(1)} unit="px" onChange={value => field('letterSpacing', value)} /><Color label="App text color" value={p.textColor} fallback={palette[1]} optional onChange={value => field('textColor', value)} /></section>}
       {section === 'controls' && <section><h3>Stage colors</h3><p className="personal-hint">Shared by the pie chart and Solve Breakdown.</p>{Object.entries(colorNames).map(([key, name]) => <Color key={key} label={name} value={p.chart.colors[key]} fallback={DEFAULT_PROFILE.chart.colors[key]} onChange={value => chartColors({ ...p.chart.colors, [key]: value })} />)}</section>}
 

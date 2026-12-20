@@ -56,11 +56,11 @@ export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto
       });
     } catch { /* Statistics remain available in memory if storage is unavailable. */ }
   }
-  async function cached(key, input, calculate) {
+  async function cached(key, input, calculate, refresh = false) {
     let signature;
     try { signature = await digest([VERSION, input]); } catch { signature = null; }
     if (!signature) return calculate();
-    const record = await read(key);
+    const record = refresh ? null : await read(key);
     if (record?.signature === signature) return record.value;
     const taskKey = `${key}:${signature}`;
     if (pending.has(taskKey)) return pending.get(taskKey);
@@ -91,8 +91,8 @@ export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto
         if (signature) await write(`derived:${key}`, { signature, value });
       } catch { /* Continue without persistent caching. */ }
     },
-    usageStages(solve) {
-      return cached(`usage-timing-v2:${String(solve.id)}`, { dnf: solve.dnf, manual: solve.manual, scramble: solve.scramble, moves: solve.moves, timingApproximate: solve.timingApproximate, ms: solve.ms, time: solve.time }, () => computeUsage(solve));
+    usageStages(solve, refresh = false) {
+      return cached(`usage-timing-v3:${String(solve.id)}`, { catalogVersion: 4, dnf: solve.dnf, manual: solve.manual, scramble: solve.scramble, moves: solve.moves, timingApproximate: solve.timingApproximate, ms: solve.ms, time: solve.time }, () => computeUsage(solve), refresh);
     },
     statistics(solves, overview = false) {
       return cached('stats-cards-' + (overview || 'all'), [STAGE_VERSION, solves], async () => {

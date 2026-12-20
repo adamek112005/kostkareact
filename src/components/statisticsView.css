@@ -4,7 +4,7 @@
   padding-top:max(1rem,env(safe-area-inset-top));
   padding-bottom:calc(2rem + env(safe-area-inset-bottom));
 }
-:root[data-theme="night"] .stats-window { --stats-ink:var(--stats-custom-accent,#8484ff); }
+.stats-overlay[data-theme="night"] .stats-window { --stats-ink:var(--stats-custom-accent,#8484ff); }
 
 .statistics-dashboard { gap: .95rem; min-width:0; }
 .stats-window:has(.statistics-dashboard) { padding-inline:clamp(.65rem,2.4vw,1.35rem); }
@@ -19,11 +19,11 @@
 .stats-tabs { gap:.15rem; justify-content:space-between; overflow-x:auto; }
 .stats-tabs button { color:var(--subtle); flex:1 0 auto; padding:0 .25rem; font-size:clamp(.72rem,3.55vw,1rem); font-weight:650; border-radius:.72rem; }
 .stats-tabs button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
-:root[data-theme="night"] .stats-tabs button[aria-pressed=true] { background:var(--stats-custom-accent,#6969ed); color:white; }
+.stats-overlay[data-theme="night"] .stats-tabs button[aria-pressed=true] { background:var(--stats-custom-accent,#6969ed); color:white; }
 .statistics-dashboard button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .statistics-dashboard > div { min-width:0; }
 .stats-overview { --gain:#73efbc; --dial-track:color-mix(in srgb,var(--surface) 88%,var(--text)); --pad:clamp(.75rem,4vw,1.4rem); }
-:root[data-dark="false"] .stats-overview { --gain:#037050; }
+.stats-overlay[data-dark="false"] .stats-overview { --gain:#037050; }
 .distribution-card,.overview-gauges section,.overview-awards {
   border-radius:calc(.65rem + var(--personal-radius,.5rem) * .6);
   padding:var(--pad); background:color-mix(in srgb,var(--surface) 98%,var(--text));
@@ -51,7 +51,7 @@
 .stats-overview .overview-change { color:var(--subtle); font-weight:600; font-size:clamp(.93rem,4vw,1.1rem); }
 .overview-change [data-direction="-1"] { color:var(--gain); }
 .overview-change [data-direction="1"] { color:#ff858c; }
-:root[data-dark="false"] .overview-change [data-direction="1"] { color:#af2446; }
+.stats-overlay[data-dark="false"] .overview-change [data-direction="1"] { color:#af2446; }
 .time-bars { position:relative; display:grid; grid-template-columns:repeat(6,1fr); gap:.32rem; margin:1.2rem -.25rem 0; border-bottom:1px solid var(--border); }
 .time-bars > button[aria-pressed=true] small {
   width:max-content; max-width:100%; height:auto; clip-path:none; left:50%; top:-2.7rem;
@@ -67,13 +67,7 @@
 .time-bars > button { appearance:none; padding:0; border:none; background:none; color:var(--text); align-items:stretch; height:clamp(7.7rem,31vw,12rem); display:flex; flex-direction:column; justify-content:end; text-align:center; min-width:0; }
 .time-bars span { font-size:clamp(.75rem,3.6vw,1.1rem); font-weight:700; margin-bottom:.28rem; }
 .time-bars small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.time-bars button { --bin:#8680fc; }
 .time-bars i { background:var(--bin); transition:opacity .15s; border-radius:.7rem .7rem 0 0; }
-.time-bars > button:nth-child(2) { --bin:#41cfac; }
-.time-bars > button:nth-child(3) { --bin:#459cff; }
-.time-bars > button:nth-child(4) { --bin:#ffca3c; }
-.time-bars > button:nth-child(5) { --bin:#ff9849; }
-.time-bars > button:nth-child(6) { --bin:#ff6463; }
 .sub-results { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:1.05rem 0 0; text-align:center; }
 .sub-results dt,.overview-awards span { color:var(--subtle); font-size:clamp(.75rem,3.6vw,1rem); font-weight:600; overflow-wrap:anywhere; }
 .sub-results dd { margin:.12rem 0 0; color:var(--gain); font-size:clamp(1.2rem,6.1vw,1.85rem); font-weight:750; }
@@ -105,7 +99,7 @@
 .custom-count input,.stats-action select { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:.6rem; padding:.45rem; width:7rem; }
 .stats-action select { width:auto; font-size:.85rem; }
 .stats-stack { --gain:#73efbc; --card-bg:color-mix(in srgb,var(--surface) 98%,var(--text)); }
-:root[data-dark="false"] .stats-stack { --gain:#037050; }
+.stats-overlay[data-dark="false"] .stats-stack { --gain:#037050; }
 .stats-stack > :is(section,.training-stats) { margin:0 0 .75rem; background:var(--card-bg); padding:.35rem clamp(.8rem,3.8vw,1.3rem) .6rem; border-radius:1rem; border:none; }
 .stats-stack h3 { display:flex; align-items:center; flex-direction:row-reverse; }
 .stats-stack .stats-toggle { font-size:clamp(1.05rem,4.6vw,1.28rem); letter-spacing:-.02em; }
@@ -170,3 +164,65 @@
 .progress-settings form button { min-height:44px; }
 .progress-settings form .primary { background:var(--accent); color:var(--on-accent); font-weight:700; border-color:var(--accent); }
 .stats-graph svg:not(:has(polyline)) .stats-chart-point { stroke:var(--stats-ink); stroke-width:2.5px; }
+
+body:has(.stats-overlay) { overflow:hidden; }
+.stats-overlay { overscroll-behavior:contain; }
+.overview-awards .open-records {
+  display:grid; place-items:center; padding:0; border:0; min-height:44px;
+  background:transparent; color:inherit; border-radius:.6rem;
+}
+.open-records svg { max-height:8dvh; }
+.open-records:hover,.open-records:active { background:color-mix(in srgb,#f8bf28 12%,transparent); }
+
+/* Keep the scrolling library separate from its hidden dashboard. */
+.stats-overlay:has(.stats-window > div:not([hidden]) > [data-view="Overview"]) {
+  overflow:clip;
+}
+.stats-window:has(> div:not([hidden]) > [data-view="Overview"]) {
+  height:100%; padding-block:max(.65rem,env(safe-area-inset-top)) max(.65rem,env(safe-area-inset-bottom));
+}
+.stats-window > div:not([hidden]):has(> [data-view="Overview"]) { height:100%; }
+.statistics-dashboard[data-view="Overview"] {
+  --space:clamp(.35rem,1.35dvh,1rem);
+  display:flex; flex-direction:column; height:100%; gap:var(--space);
+}
+.overview-page { flex:1; min-height:0; }
+.overview-page .stats-overview {
+  --pad:clamp(.5rem,min(3.6vw,2dvh),1.4rem);
+  height:100%; display:grid; gap:var(--space);
+  grid-template-rows:minmax(0,59fr) minmax(0,27fr) minmax(3.8rem,14fr);
+}
+.overview-page .distribution-card { display:flex; flex-direction:column; min-height:0; }
+.overview-page .time-bars { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); margin-top:var(--space); }
+.overview-page .time-bars:has([aria-pressed=true]) { margin-top:2.8rem; }
+.overview-page .time-bars > button { height:100%; min-height:0; }
+.overview-page .time-bars span { flex:none; }
+.overview-page .sub-results { margin-top:var(--space); }
+.overview-page .overview-mean { font-size:clamp(2rem,min(12vw,7.2dvh),4.2rem); }
+.overview-page .overview-gauges { margin:0; gap:var(--space); grid-template-rows:minmax(0,1fr); }
+.overview-page .overview-gauges section { min-height:0; max-height:none; gap:.3rem; }
+.overview-page .overview-gauges svg { min-height:0; max-height:none; flex:1; }
+.overview-page .fluency-dial { flex:1; min-height:0; }
+.overview-page .fluency-dial svg { height:100%; }
+.overview-page .overview-gauges strong { font-size:clamp(1.15rem,min(7.5vw,4dvh),2.5rem); }
+.overview-page .overview-awards { margin:0; padding-block:.25rem; }
+.overview-page .overview-awards span { font-size:clamp(.68rem,3vw,1rem); }
+@media(max-height:740px) {
+  .overview-page .stats-overview { --pad:.6rem; }
+  .overview-page .overview-mean { line-height:1; }
+  .overview-page .distribution-title button,.overview-page .stats-overview .overview-change { min-height:30px; }
+  .overview-page .sub-results dd { font-size:1.3rem; }
+  .overview-page .distribution-title,.overview-page .overview-gauges h3 { font-size:1rem; }
+}
+@media(max-height:590px) and (min-width:560px) {
+  .overview-page .stats-overview { grid-template-columns:58fr 42fr; grid-template-rows:minmax(0,1fr) 3.8rem; }
+  .overview-page .distribution-card { grid-row:1/3; }
+  .overview-page .overview-gauges { grid-template-columns:1fr; grid-template-rows:repeat(2,minmax(0,1fr)); }
+  .overview-page .overview-gauges section { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; align-items:center; }
+  .overview-page .overview-gauges section > :is(svg,.fluency-dial) { grid-column:2; grid-row:1/3; height:100%; }
+  .overview-page .overview-awards { gap:.15rem; padding:.2rem; }
+  .overview-page .overview-awards > div { padding-left:.2rem; }
+  .overview-page .overview-awards span { font-size:.65rem; }
+  .overview-page .overview-awards strong { font-size:.85rem; }
+  .overview-page .sub-results dt { font-size:.75rem; }
+}

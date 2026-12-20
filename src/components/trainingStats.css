@@ -1,3 +1,6 @@
+.overview-stage.stage-total { cursor:default; border-top:1px solid var(--border); margin-top:.4rem; padding-top:.35rem; font-weight:700; }
+.stage-total > span:nth-child(2) { display:flex; overflow:hidden; }
+.overview-stage.stage-total i { border-radius:0; }
 .training-stats { min-width: 0; font-variant-numeric: tabular-nums; }
 .training-stats .stats-fold {
   padding: .2rem .85rem;

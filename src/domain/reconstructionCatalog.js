@@ -1,8 +1,9 @@
 import { applyCubeRotation, applyFaceletMove } from './cubeEngine.js';
 import { VERIFY_ENGINE } from './diagrams.js';
 import { OLL_CASES, PLL_CASES } from './algorithms.js';
-import { RECOMMENDED_ALGORITHMS } from './recommendedAlgorithms.js';
-import { areMovesNearlySimultaneous } from './sliceInference.js';
+import { libraryCases } from './libraryCases.js';
+import { areMovesNearlySimultaneous, inferSlicePair } from './sliceInference.js';
+import { inUse } from './algorithmPreferences.js';
 import { normalizeFaceMove } from './faceMove.js';
 
 const reference = Array.from({ length: 54 }, (_, index) => String.fromCharCode(0x100 + index)).join('');
@@ -18,6 +19,34 @@ const rotations = (() => {
 const notation = ({ sym, q }) => sym + (q === 2 ? '2' : q === 3 ? "'" : '');
 const opposite = { U:'D', D:'U', R:'L', L:'R', F:'B', B:'F' };
 const sliceFaces = { M:'RL', E:'UD', S:'FB' };
+// A wide turn and its cancelling outer layer leave only a slice.
+// The sign is relative to the standard M, E and S directions.
+function compactSlices(tokens) {
+  const out = [];
+  for (const token of tokens) {
+    const prev = out.at(-1);
+    if (prev && prev.sym !== token.sym && prev.sym.toUpperCase() === token.sym.toUpperCase() &&
+        prev.q + token.q === 4 && 'URFDLB'.includes(token.sym.toUpperCase())) {
+      const wide = token.sym === token.sym.toLowerCase() ? token : prev;
+      out.pop();
+      out.push({ sym: 'rl'.includes(wide.sym) ? 'M' : 'ud'.includes(wide.sym) ? 'E' : 'S',
+        q: 'rub'.includes(wide.sym) ? 4 - wide.q : wide.q });
+    } else out.push(token);
+  }
+  return out;
+}
+
+// Two adjacent labelled centres uniquely determine a rigid orientation.
+// Check the full permutation only in that orientation, not all 24.
+const orientations = new Map(rotations.map(path => {
+  const frame = rotate(reference, path);
+  return [frame[4] + frame[22], path];
+}));
+function samePosition(raw, expected) {
+  const up = raw.indexOf(expected[4]), front = raw.indexOf(expected[22]);
+  const path = orientations.get(reference[up] + reference[front]);
+  return path && rotate(raw, path) === expected;
+}
 const isFaceAndSlice = (first, second) => Boolean(
   (sliceFaces[first.m[0]]?.includes(second.m[0]) || sliceFaces[second.m[0]]?.includes(first.m[0])) &&
   /^[URFDLBMES](?:2|')?$/.test(first.m) && /^[URFDLBMES](?:2|')?$/.test(second.m),
@@ -45,6 +74,11 @@ export function matchRecordedAlgorithm(moves, algorithm, { allowTimedSlices = tr
   if (moves.some(move => /[13w]|2'/.test(move.m))) {
     moves = moves.map(move => ({ ...move, m: normalizeFaceMove(move.m) || move.m }));
   }
+  const compact = compactSlices(parsed);
+  if (compact.length < parsed.length) {
+    const equivalent = matchRecordedAlgorithm(moves, compact.map(notation).join(' '), { allowTimedSlices, ignoreBoundaryU });
+    if (equivalent.length) return equivalent;
+  }
   if (ignoreBoundaryU) {
     // Only the original upper face is AUF. After x/z, a written U can
     // be an essential side turn (e.g. Ja or Na).
@@ -59,8 +93,15 @@ export function matchRecordedAlgorithm(moves, algorithm, { allowTimedSlices = tr
     const first = roles.indexOf('turn'), last = roles.lastIndexOf('turn');
     if (first < 0) return [];
     parsed = parsed.filter((_, i) => roles[i] !== 'auf' || (i >= first && i <= last));
-    const starts = [0], ends = [moves.length];
-    while (starts.at(-1) < moves.length && /^U(?:2|')?$/.test(moves[starts.at(-1)].m)) starts.push(starts.at(-1) + 1);
+    // Keep indexes in the original recording. Allow the last U to belong
+    // to an E pair, but never treat an explicit setup y as a face move.
+    let start = 0, afterYaw = 0;
+    while (start < moves.length && /^[Uy](?:[123])?'?$/.test(moves[start].m)) {
+      if (moves[start].m.startsWith('y')) afterYaw = start + 1;
+      start++;
+    }
+    const starts = Array.from({length: start - afterYaw + 1}, (_, i) => afterYaw + i);
+    const ends = [moves.length];
     while (ends.at(-1) > 0 && /^U(?:2|')?$/.test(moves[ends.at(-1) - 1].m)) ends.push(ends.at(-1) - 1);
     const normalized = parsed.map(notation).join(' ');
     const matches = [];
@@ -88,11 +129,23 @@ export function matchRecordedAlgorithm(moves, algorithm, { allowTimedSlices = tr
         const move = moves[rawIndex + length - 1].m;
         if (move[0] !== first.m[0] || !/^[URFDLBMESurfdlb](?:2|')?$/.test(move)) break;
         quarterTurns = (quarterTurns + (move.endsWith('2') ? 2 : move.endsWith("'") ? 3 : 1)) % 4;
-        if (quarterTurns === token.q) options.push(length);
+        // A reoriented slice can reverse direction. The labelled stickers
+        // below decide which sign actually matches.
+        if (quarterTurns === token.q || quarterTurns === 4 - token.q) options.push(length);
       }
     }
     if (allowTimedSlices && second && 'MES'.includes(token.sym) && opposite[first.m[0]] === second.m[0] &&
         areMovesNearlySimultaneous(first, second)) options.push(2);
+    if (second && 'MES'.includes(token.sym)) {
+      const pair = [first, second].map(move => VERIFY_ENGINE.parseAlg(move.m)?.[0]);
+      if (pair.every(Boolean) && compactSlices(pair).length === 1) options.push(2);
+      if (allowTimedSlices && token.q === 2 && rawIndex + 3 < moves.length) {
+        const third = moves[rawIndex + 2], fourth = moves[rawIndex + 3];
+        const a = inferSlicePair(first, second), b = inferSlicePair(first, third);
+        if ((a && a === inferSlicePair(third, fourth)) ||
+            (b && b === inferSlicePair(second, fourth))) options.push(4);
+      }
+    }
     // A wide turn may also arrive as a face turn plus its adjacent slice.
     // The state comparison below verifies both the axis and direction.
     if (allowTimedSlices && second && 'urfdlb'.includes(token.sym) && isFaceAndSlice(first, second) &&
@@ -100,7 +153,7 @@ export function matchRecordedAlgorithm(moves, algorithm, { allowTimedSlices = tr
     for (const length of options) {
       let next = rawState;
       for (let i = 0; i < length; i++) next = applyFaceletMove(next, moves[rawIndex + i].m);
-      if (!rotations.some(path => rotate(next, path) === expected)) continue;
+      if (!samePosition(next, expected)) continue;
       const exact = length === 1 && first.m === label;
       const ordinaryDouble = length === 2 && first.m === second.m && label === `${first.m[0]}2`;
       const inferred = !exact && !ordinaryDouble;
@@ -119,10 +172,13 @@ export function catalogInterpretations(moves, stages, options = {}) {
     const set = stage.kind?.toUpperCase();
     if (!['OLL', 'PLL'].includes(set) || !stage.caseId || stage.caseId === 'skip') continue;
     const item = ({ OLL: OLL_CASES, PLL: PLL_CASES })[set].find(entry => entry.id === stage.caseId);
-    const recommended = RECOMMENDED_ALGORITHMS[set]?.[stage.caseId] || [];
-    const algorithms = [...new Set([...recommended.map(entry => entry.alg), ...(item?.algs || [])])];
+    const listed = libraryCases[set].find(entry => entry.id === stage.caseId)?.algs || [];
+    const algorithms = [...new Set([...listed, ...(item?.algs || [])])];
     const recorded = moves.slice(stage.start, stage.end);
-    const matches = algorithms.flatMap(alg => matchRecordedAlgorithm(recorded, alg, { ...options, ignoreBoundaryU: true }));
+    const preferred = algorithms.filter(alg => inUse(options.preferences, set, item, alg));
+    const match = alg => matchRecordedAlgorithm(recorded, alg, { ...options, ignoreBoundaryU: true });
+    const selected = preferred.flatMap(match);
+    const matches = selected.length ? selected : algorithms.filter(alg => !preferred.includes(alg)).flatMap(match);
     if (!matches.length) continue;
     output.matchedStages.add(stageIndex);
     // A compatible catalog algorithm may treat a near-simultaneous pair as ordinary

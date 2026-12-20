@@ -83,7 +83,7 @@ function Gauges({ rows, stats, averageFluency, explain }) {
 }
 
 const time = value => Number.isFinite(Number(value)) ? value + 's' : value;
-export default function StatsOverview({ solves, rows, range, snapshot, onExpand }) {
+export default function StatsOverview({ solves, rows, range, snapshot, onExpand, onRecords }) {
   const [topic, explain] = useState(null);
   const closeHelp = useCallback(() => explain(null), []);
 
@@ -110,10 +110,13 @@ export default function StatsOverview({ solves, rows, range, snapshot, onExpand 
       <Gauges rows={rows} stats={stats} averageFluency={snapshot.averageFluency} explain={explain} />
       {topic && <MetricHelp topic={topic} stats={stats} previous={previous} count={rows.length} onClose={closeHelp} />}
       <div className="overview-awards">
+        <button type="button" className="open-records" aria-label="Open records" onClick={onRecords}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 3h12v5q0 8-6 8T6 8z M6 5H2q0 8 6 8 M18 5h4q0 8-6 8 M12 16v4 M7 22h10l-1-2H8z"/>
         </svg>
-        {['Best','ao5','ao12'].map(key => <div key={key}><span>{key}</span><strong>{time(stats[key.toLowerCase()])}</strong></div>)}
+        </button>
+        {[['Best',stats.best],['Best ao5',stats.bestAo5],['Best ao12',stats.bestAo12]].map(([label,value]) =>
+          <div key={label}><span>{label}</span><strong>{time(value)}</strong></div>)}
       </div>
 
     </>}

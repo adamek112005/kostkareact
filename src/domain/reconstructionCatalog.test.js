@@ -233,3 +233,18 @@ test('does not match Advanced F2L algorithms in reconstruction', () => {
   assert.equal(groups.size, 0);
   assert.equal(catalogInterpretations(moves, [{ ...stage, colors: null }], { states: [state] }).size, 0);
 });
+test('cancelling outer and wide turns match a slice in either notation and order', () => {
+  for (const [face, slice] of [['F','S'],['B',"S'"],['L','M'],['R',"M'"],['D','E'],['U',"E'"]]) {
+    for (const [outer, wide, expected] of [
+      [face + "'", face + 'w', slice],
+      [face, face.toLowerCase() + "'", slice.length === 2 ? slice[0] : slice + "'"],
+      [face + '2', face + 'w2', slice[0] + '2'],
+    ]) {
+      for (const pair of [[outer,wide],[wide,outer]]) {
+        const events = pair.map((m,i) => ({m,t:i*100}));
+        assert.ok(matchRecordedAlgorithm(events, expected).length);
+        assert.ok(matchRecordedAlgorithm([{m:expected}], pair.join(' ')).length);
+      }
+    }
+  }
+});

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VERIFY_ENGINE as verifier } from './diagrams.js';
+import { libraryCases } from './libraryCases.js';
 import { OLL_CASES, PLL_CASES, F2L_CASES } from './algorithms.js';
 import { RECOMMENDED_ALGORITHMS, F2L_CASE_SETUPS, ADVANCED_F2L_CASES } from './recommendedAlgorithms.js';
 import { SPEEDCUBEDB_CASES } from './speedcubedbCases.js';
@@ -52,7 +53,12 @@ for (const [set, cases, count] of [['OLL', OLL_CASES, 57], ['PLL', PLL_CASES, 21
       if (set === 'F2L') assert.equal(classifyF2lPair(before, 'D', ['F','R']), item.id);
       const protectedSlots = otherSlots.filter(slot => lastLayer || set === 'F2L' || intact(before, slot));
       const lists = [item.algs];
-      if (RECOMMENDED_ALGORITHMS[set]) lists.push(RECOMMENDED_ALGORITHMS[set][item.id].map(entry => entry.alg));
+      if (lastLayer) {
+        const displayed = libraryCases[set].find(entry => entry.id === item.id).algs;
+        assert.ok(displayed.length > 5 && displayed.length <= 15);
+        assert.deepEqual(displayed.slice(0, 5), RECOMMENDED_ALGORITHMS[set][item.id].map(entry => entry.alg));
+        lists.push(displayed);
+      } else if (RECOMMENDED_ALGORITHMS[set]) lists.push(RECOMMENDED_ALGORITHMS[set][item.id].map(entry => entry.alg));
       for (const list of lists) {
         assert.ok(list.length);
         const seen = new Set();

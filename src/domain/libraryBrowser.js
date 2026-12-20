@@ -1,3 +1,5 @@
+import { inUse } from './algorithmPreferences.js';
+import { algorithmKey } from './algorithmUsage.js';
 import { levelFor } from './mastery.js';
 
 const byId = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
@@ -25,16 +27,19 @@ export function libraryStats(solves, set) {
   return stats;
 }
 
-export function browseCases(items, set, stats, mastery, { query, group, level, sort, seen }) {
+export function browseCases(items, set, stats, mastery, { query, group, level, sort, seen, used }, preferences) {
   const needle = normalize(query);
+  const sequence = set !== 'F2L' && /\s/.test(query?.trim()) ? algorithmKey(query.trim(), set) : null;
   const rows = items.filter(item => {
+    if (used && !item.algs.some(alg => inUse(preferences, set, item, alg))) return false;
     if (group && item.group !== group) return false;
     if (seen && stats.has(String(item.id)) !== (seen === 'yes')) return false;
     if (level !== 'All' && (!mastery || levelFor(mastery[set + item.id]) !== level)) return false;
     const id = item.advanced ? item.name : set + item.id;
     const aliases = [id, item.name, item.group, set + item.name];
     if (set === 'PLL') aliases.push(item.id + ' perm', 'PLL ' + item.id + ' perm');
-    return !needle || aliases.some(value => value && normalize(value).includes(needle));
+    return !needle || aliases.some(value => value && normalize(value).includes(needle)) ||
+      Boolean(sequence && item.algs?.some(alg => algorithmKey(alg, set) === sequence));
   });
   const metric = item => {
     const row = stats.get(String(item.id));

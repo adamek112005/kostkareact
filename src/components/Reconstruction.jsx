@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { buildReconstruction, reconstructionDisplayStages, reconstructionTimeLabel, replayStepInterval } from '../domain/reconstruction.js';
 import { replayEvent } from '../domain/cubeAnimation.js';
 import { formatSolveTime } from '../domain/statistics.js';
+import { useAlgorithmPreferences } from './AlgorithmPreferences.jsx';
 import { catalogInterpretations } from '../domain/reconstructionCatalog.js';
 import { buildEditedTimeline, parseEditedMoves, reconstructionSource, reconstructionStageKey, reconstructionStageEdits } from '../domain/reconstructionEdits.js';
 import { copyText } from '../services/nativeUtilities.js';
@@ -46,7 +47,8 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
   // When uncertainty is marked per move, reliable pairs elsewhere can still
   // be inferred. Old solves marked only globally remain conservative.
   const inferSlices = !solve.timingApproximate || data.moves.some(move => move.approximate);
-  const catalogGroups = useMemo(() => catalogInterpretations(data.moves, data.stages, { allowTimedSlices: inferSlices, states: data.states }), [data, inferSlices]);
+  const { preferences } = useAlgorithmPreferences();
+  const catalogGroups = useMemo(() => catalogInterpretations(data.moves, data.stages, { allowTimedSlices: inferSlices, states: data.states, preferences }), [data, inferSlices, preferences]);
   const source = useMemo(() => reconstructionSource(solve), [solve]);
   const saved = solve.reconstructionEdits;
   const validEdits = [1, 2].includes(saved?.version) && saved.source === source && saved.stages && typeof saved.stages === 'object' && !Array.isArray(saved.stages);

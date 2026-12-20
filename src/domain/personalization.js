@@ -1,3 +1,4 @@
+import { normalizePreferences } from './algorithmPreferences.js';
 import { recentSettings } from './recentColumns.js';
 import { THEMES, NEON_VARIANTS, themeVariables, themeDesign } from './themes.js';
 
@@ -13,6 +14,8 @@ export const DEFAULT_PROFILE = Object.freeze({
   timer: { size: 100, color: null, font: 'mono' },
   chart: { size: 100, labelSize: 100, showLabels: true, showPercent: false, labelColor: '#101827', outlineColor: '#ffffff', outlineWidth: 14, labelFont: 'system', colors: STAGE_DEFAULTS },
   home: normalizeHome(null, TILE_IDS),
+  algorithmPreferences: {},
+  statsTheme: 'inherit', statsNeon: 'pink', statsDark: true, statsColor: '#2563eb',
   tiles: { metrics: {}, size: 100, color: null, textColor: null, colors: {}, showName: true, showValue: true, ...recentSettings(), order: TILE_IDS, visible: TILE_IDS },
 });
 
@@ -33,6 +36,10 @@ export function normalizePersonalization(input) {
     cubeTexture: choice(source.cubeTexture, Object.keys(CUBE_TEXTURES), DEFAULT_PROFILE.cubeTexture),
     theme, darkMode: THEMES[theme].dark === null ? bool(source.darkMode, false) : THEMES[theme].dark,
     neonVariant: choice(source.neonVariant, Object.keys(NEON_VARIANTS), 'pink'),
+    statsTheme: choice(source.statsTheme, Object.keys(THEMES), 'inherit'),
+    statsNeon: choice(source.statsNeon, Object.keys(NEON_VARIANTS), 'pink'),
+    statsDark: bool(source.statsDark, true),
+    statsColor: hex(source.statsColor, '#2563eb'),
     customColor: hex(source.customColor, '#2563eb'),
     font: choice(source.font, ['system', 'sans', 'serif', 'mono', 'verdana', 'trebuchet'], 'system'),
     fontSize: bounded(source.fontSize, 100, 85, 125), fontWeight: choice(source.fontWeight, [400, 500, 600, 700], 400),
@@ -48,6 +55,7 @@ export function normalizePersonalization(input) {
       outlineWidth: bounded(chart.outlineWidth, 14, 0, 30), labelFont: choice(chart.labelFont, Object.keys(FONTS), 'system'),
       colors: Object.fromEntries(Object.entries(STAGE_DEFAULTS).map(([key, fallback]) => [key, hex(colors[key], fallback)])) },
     home: normalizeHome(source.home, order),
+    algorithmPreferences: normalizePreferences(source.algorithmPreferences),
     tiles: { metrics, size: bounded(tiles.size, 100, 75, 135), color: hex(tiles.color), textColor: hex(tiles.textColor),
       colors: Object.fromEntries(order.map(id => [id, hex(tileColors[id])])), showName: bool(tiles.showName, true), showValue: bool(tiles.showValue, true),
       ...recentSettings(tiles), order,
@@ -69,6 +77,22 @@ export function applyThemePreset(input, id) {
     chart: { ...current.chart, colors: design.chartColors, labelColor: DEFAULT_PROFILE.chart.labelColor, outlineColor: DEFAULT_PROFILE.chart.outlineColor },
     tiles: { ...current.tiles, color: null, textColor: null, colors: {} },
   });
+}
+
+export function statisticsAppearance(p) {
+  const theme = p.statsTheme;
+  if (!Object.hasOwn(THEMES, theme)) return { 'data-theme':p.theme, 'data-dark':String(p.darkMode) };
+  const dark = THEMES[theme].dark ?? p.statsDark;
+  const palette = theme === 'night' ? THEMES.night : null;
+  return {
+    'data-theme':theme, 'data-dark':String(dark), 'data-independent':'true',
+    style: {
+      '--custom-color':p.statsColor, '--on-accent':dark ? '#090d16' : '#ffffff',
+      ...(palette && { '--page-bg':palette.background, '--surface':palette.surface, '--text':palette.text,
+        '--subtle':palette.subtle, '--border':palette.border, '--accent':palette.accent }),
+      ...themeVariables(theme, p.statsNeon),
+    },
+  };
 }
 
 export function profileVariables(profile) {
