@@ -134,7 +134,7 @@
   .timer-controls { margin-inline: 0; }
 }
 
-/* Column order and visibility are shared with the Personalization tab. */
+/* Recent solves is positioned as a single section. */
 .recent-columns { display:grid; gap:.3rem; padding:.7rem 0; }
 .recent-columns > div { display:grid; grid-template-columns:1fr 40px 40px; align-items:center; gap:.45rem; }
 .recent-columns > div label { display:flex; align-items:center; justify-content:start; gap:.5rem; cursor:pointer; }
@@ -346,3 +346,73 @@
 }
 .app .solve-overview-tile:is([data-free],[data-dragging]) > span:has(+ strong) { transform-origin:center bottom; }
 .app .solve-overview-tile:is([data-free],[data-dragging]) > span + strong { transform-origin:center top; }
+
+/* Keep controls readable independently of the size of the edited item. */
+.personal-scope { margin: 1.25rem 0 0; font-size: 1rem; }
+.personalization .personal-sections {
+  grid-template-columns: 1fr .85fr 1.65fr 1fr;
+  margin-top: .55rem;
+}
+.personalization .personal-sections button { font-size: clamp(.74rem,3.3vw,.92rem); min-height: 42px; }
+.personal-fields section, .home-detail {
+  padding: .8rem;
+  background: color-mix(in srgb,var(--surface) 94%,var(--text));
+  border: 1px solid var(--border);
+  border-radius: .9rem;
+  min-width: 0;
+}
+.personal-fields section + section { margin-top: .8rem; }
+.personal-fields section h3:first-child { margin-top: 0; }
+.personal-fields :is(.personal-field,.personal-color label) { flex-wrap: wrap; }
+.personal-fields input[type=file], .personal-fields select { min-width:0; max-width:100%; }
+.home-editor fieldset { grid-template-columns:minmax(0,1fr); }
+.home-context { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+.home-context strong { font-size:16px; }
+.home-context small,.home-required {
+  padding:.25rem .55rem; background:color-mix(in srgb,var(--accent) 12%,var(--surface));
+  border-radius:.55rem; color:var(--text); text-transform:capitalize;
+}
+.home-required { justify-self:start; }
+.home-detail { padding:.15rem .65rem; }
+.home-detail summary { cursor:pointer; padding:.65rem 0; font-weight:650; }
+.home-detail[open] { padding-bottom:.6rem; }
+.home-detail[open] > * + * { margin-top:.4rem; }
+.home-detail summary::marker { color:var(--accent); }
+.home-overview { height:auto; max-height:min(45dvh,26rem); }
+.home-editor .home-options { scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+.home-editor .home-options select { min-width:0; max-width:60%; }
+.home-editor .home-actions { position:sticky; bottom:0; background:var(--surface); padding-block:.2rem; }
+.home-editor button { min-height:40px; }
+.home-editor .home-edit-head { gap:.4rem; }
+.home-options label { overflow-wrap:anywhere; }
+.home-options input[type=checkbox] { flex-shrink:0; }
+.static-tile,.solve-overview-tile > :is(span,strong) { overflow-wrap:anywhere; max-width:100%; }
+@media(max-width:1099px) {
+  .home-editor .home-options { height:clamp(7rem,calc(54dvh - 13rem),22rem); }
+  .home-editor .home-overview { height:auto; max-height:max(8rem,calc(54dvh - 10rem)); }
+  .editing-home { padding-bottom:calc(59dvh + env(safe-area-inset-bottom)); }
+}
+@media(max-height:500px) {
+  .home-editor .home-options { height:auto; max-height:none; overflow:visible; }
+}
+@media(max-width:380px) {
+  .personalization .personal-sections { grid-template-columns:1fr .75fr 1.65fr 1fr; }
+  .personalization .personal-sections button { font-size:11.5px; }
+  .personal-fields section { padding:.55rem; }
+}
+.home-editor .home-edit-head label { font-size:0; gap:0; }
+.home-editor .home-edit-head select { font-size:14px; }
+.home-editor .home-actions { z-index:1; }
+.personal-fields, .home-options { scroll-padding-block: .5rem; }
+.personal-fields :is(input,select,button) { scroll-margin-block: 1rem 6rem; }
+@media (max-height:700px) and (max-width:1099px) {
+  .home-editor { max-height:62dvh; padding-block:.45rem max(.45rem,env(safe-area-inset-bottom)); }
+  .home-editor fieldset { gap:.3rem; }
+  .home-editor .home-options { height:auto; max-height:max(8rem,calc(60dvh - 12rem)); }
+  .home-editor .home-overview { max-height:max(8rem,calc(60dvh - 9.5rem)); }
+  .editing-home { padding-bottom:68dvh; }
+}
+@media (max-height:450px) {
+  .home-editor .home-options { max-height:none; }
+  .home-context { display:none; }
+}

@@ -42,6 +42,7 @@ import { saveTextFile } from './services/diagnosticFile.js';
 const Personalization = lazy(() => import('./components/Personalization.jsx'));
 const HomeEditor = lazy(() => import('./components/HomeEditor.jsx'));
 const Statistics = lazy(() => import('./components/Statistics.jsx'));
+const RecordReplay = lazy(() => import('./components/Reconstruction.jsx'));
 const Algorithms = lazy(() => import('./components/Algorithms.jsx'));
 const SolveDetail = lazy(() => import('./components/SolveDetail.jsx'));
 const SolveList = lazy(() => import('./components/SolveList.jsx'));
@@ -94,6 +95,13 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
     try { const saved = localStorage.getItem('cube_simulation_view'); return ['Off', '2D', '3D'].includes(saved) ? saved : 'Off'; } catch { return 'Off'; }
   });
   const [showStatistics, setShowStatistics] = useState(false);
+  const [recordId, setRecordId] = useState(null);
+  const recordSolve = recordId == null ? null : solves.find(solve => solve.id === recordId);
+  function openRecord(id) {
+    history.pushState({ screen: 'statistics', recordId: id }, '');
+    setRecordId(id);
+  }
+  const closeRecord = useCallback(() => history.back(), []);
   const [showAlgorithms, setShowAlgorithms] = useState(false);
   const [algorithmInitialSet, setAlgorithmInitialSet] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -179,7 +187,10 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
   function openMenuSection(section) {
     setShowMainMenu(false);
     if (section === 'account') { setShowAccount(true); return; }
-    if (section === 'personalization') {
+    if (section === 'layout') {
+      personalization.begin();
+      editor.begin(true);
+    } else if (section === 'personalization') {
       personalization.begin();
       setShowPersonalization(true);
     } else if (section === 'settings') setShowSettings(true);
@@ -264,10 +275,11 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
   useEffect(() => {
     if (!showStatistics) return;
     function onBack(event) {
+      setRecordId(event.state?.screen === 'statistics' ? event.state.recordId ?? null : null);
       if (event.state?.screen !== 'statistics') { setShowStatistics(false); setShowAlgorithms(false); }
     }
     window.addEventListener('popstate', onBack);
-    function onKey(event) { if (event.key === 'Escape') history.back(); }
+    function onKey(event) { if (event.key === 'Escape' && !history.state?.recordId) history.back(); }
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('popstate', onBack); window.removeEventListener('keydown', onKey); };
   }, [showStatistics]);
@@ -345,15 +357,21 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
       </Modal>}
       {selectedSolve && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail solve={selectedSolve} texture={cubeTexture} onClose={closeSolveDetail} onUpdate={async change => { await timer.waitForSave(selectedId); return update(selectedId, change); }} onDelete={async () => { await timer.waitForSave(selectedId); await remove(selectedId); setSelectedId(null); }} onReuseScramble={async () => { try { await timer.waitForSave(selectedId); timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); setSummaryKind(null); } catch { /* The interrupted-save dialog explains the failure. */ } }} /></Suspense></Modal>}
       <button {...item('statistics')} className="primary-action" onClick={openStatistics}>{icon('statistics')}{label('statistics')}</button>
-      {editing && <Suspense fallback={<div className="home-editor">Loading editor…</div>}><HomeEditor cubeView={cubeView} editor={editor} model={personalization} onReturn={() => setShowPersonalization(true)} /></Suspense>}
-      {showStatistics && <div className="stats-overlay" role="dialog" aria-modal="true" aria-label="Statistics">
+      {editing && <Suspense fallback={<div className="home-editor">Loading editor…</div>}><HomeEditor cubeView={cubeView} editor={editor} model={personalization} onReturn={() => editor.direct ? personalization.cancel() : setShowPersonalization(true)} /></Suspense>}
+      {showStatistics && recordSolve && <Modal title="Reconstruction" className="reconstruction-window" onClose={closeRecord}>
+        <Suspense fallback={<p>Loading reconstruction…</p>}>
+          <RecordReplay solve={recordSolve} texture={cubeTexture} onUpdate={change => update(recordSolve.id, change)} />
+        </Suspense>
+      </Modal>}
+      {showStatistics && <div className="stats-overlay" inert={!!recordSolve} role="dialog" aria-modal="true" aria-label="Statistics">
         <div className="stats-window">
-          <div className="section-heading"><h2>Statistics</h2><button onClick={() => history.back()} aria-label="Close statistics">✕</button></div>
           {message && <Notice key={message}>{message}</Notice>}
-          {showAlgorithms ? <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} texture={cubeTexture} onUpdateSolve={update} /></Suspense> : <>
-            <Suspense fallback={<p>Loading statistics…</p>}><Statistics solves={solves} onOpenSet={name => { history.pushState({ screen: 'statistics', algorithms: { set: name } }, ''); setAlgorithmInitialSet(name); setShowAlgorithms(true); }} /></Suspense>
-            <div className="csv-actions"><label className="file-button">Import solves<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" onChange={handleImport} /></label><button onClick={handleBackupExport} disabled={!solves.length}>Export solves</button><button className="disconnect-confirm" disabled={!solves.length || solvesState.loading || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={() => { setDeleteAllError(''); setShowDeleteAll(true); }}>Delete all solves</button></div>
-          </>}
+          {showAlgorithms && <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={solves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} texture={cubeTexture} onUpdateSolve={update} /></Suspense>}
+          <div hidden={showAlgorithms}>
+            <Suspense fallback={<p>Loading statistics…</p>}><Statistics solves={solves} onReplay={openRecord} onOpenSet={(name,id) => { history.pushState({ screen: 'statistics', algorithms: { set: name, id } }, ''); setAlgorithmInitialSet(name); setShowAlgorithms(true); }}>
+              <div className="csv-actions"><label className="file-button">Import solves<input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" onChange={handleImport} /></label><button onClick={handleBackupExport} disabled={!solves.length}>Export solves</button><button className="disconnect-confirm" disabled={!solves.length || solvesState.loading || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={() => { setDeleteAllError(''); setShowDeleteAll(true); }}>Delete all solves</button></div>
+            </Statistics></Suspense>
+          </div>
         </div>
       </div>}
       {showMainMenu && <Modal title="Menu" onClose={closeMainMenu} className="main-menu-modal"><MainMenu onSelect={openMenuSection} /></Modal>}

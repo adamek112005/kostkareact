@@ -7,6 +7,27 @@ import { buildEditedTimeline, parseEditedMoves, reconstructionSource, reconstruc
 import { copyText } from '../services/nativeUtilities.js';
 import { reconstructionCopyText } from '../domain/reconstructionCopy.js';
 
+import Modal from './Modal.jsx';
+import { colorFor } from '../domain/stageColors.js';
+import { preparePhaseBreakdown } from '../domain/phaseBreakdown.js';
+import './reconstruction.css';
+
+function ReplayIcon({ path, solid }) {
+  return <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"
+    fill={solid ? 'currentColor' : 'none'} stroke={solid ? 'none' : 'currentColor'}
+    strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>;
+}
+
+function StageTime({ stage, phases, data, edited }) {
+  if (!data.hasTiming || stage.end === stage.start) return null;
+  const i = phases.findIndex(p => p.kind === stage.kind && p.moveStart === stage.start && p.moveEnd === stage.end);
+  if (i < 0 || data.moves[stage.end - 1]?.t == null || (stage.start && data.moves[stage.start - 1]?.t == null)) return null;
+  // Pair boundaries are available for replay even when pair statistics are off.
+  const ms = stage.kind === 'slot' ? phases[i].cum - phases[i - 1]?.cum : phases[i].time;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  return <small>{(edited || data.partialTiming) && '~'}{(ms / 1000).toFixed(2)}s</small>;
+}
+
 const Cube3D = lazy(() => import('./Cube3D.jsx'));
 
 function stageCase(stage) {
@@ -109,7 +130,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
   }, [playing, cubeReady, index, mode, speed, data, steps]);
   useEffect(() => {
     const list = stageList.current;
-    if (!list) return;
+    if (!list || editing) return;
     if (index === 0) { list.scrollTo({ top: 0, behavior: 'auto' }); return; }
     const active = list.querySelector('[aria-current="step"]');
     if (!active) return;
@@ -117,7 +138,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
     const target = active.getBoundingClientRect();
     const offset = target.top < bounds.top ? target.top - bounds.top : target.bottom > bounds.bottom ? target.bottom - bounds.bottom : 0;
     if (offset) list.scrollBy({ top: offset + (offset > 0 ? 8 : -8), behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  }, [index]);
+  }, [index, editing]);
   const playPause = () => {
     if (playing) { seek(index); return; }
     if (index >= steps.length || stepping.current) seek(index >= steps.length ? 0 : index);
@@ -157,38 +178,82 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
     try { await copyText(value); setCopyMessage(`${label} copied.`); }
     catch { setCopyMessage(`Could not copy ${label.toLowerCase()}.`); }
   }
+  const [copyOpen, setCopyOpen] = useState(false);
+  const closeCopy = useCallback(() => setCopyOpen(false), []);
+  const [scrambleOpen, setScrambleOpen] = useState(false);
+  const [elapsed, total] = reconstructionTimeLabel(solve, data.moves, rawIndex).split(' / ');
+  const currentStage = steps[Math.max(0, index - 1)]?.stageIndex;
+  const phases = useMemo(() => preparePhaseBreakdown(data.rawAnalysis, solve, data.moves)?.steps ?? [], [solve, data]);
+  const hasMoves = data.moves.length > 0;
+  const toggleScramble = () => {
+    setScrambleOpen(!scrambleOpen);
+    if (!scrambleOpen) stageList.current?.scrollTo({ top: 0 });
+  };
   return <section className="reconstruction">
-    <p className="reconstruction-intro">{formatSolveTime(solve)} · Scramble: <code>{solve.scramble || '—'}</code></p>
-    <div className="csv-actions"><button type="button" disabled={!copyContent.scramble} onClick={() => copyReconstruction(copyContent.scramble, 'Scramble')}>Copy scramble</button><button type="button" disabled={!copyContent.moves} onClick={() => copyReconstruction(copyContent.moves, 'Moves')}>Copy moves</button><button type="button" disabled={!copyContent.all} onClick={() => copyReconstruction(copyContent.all, 'All')}>Copy all</button>{copyMessage && <span role="status">{copyMessage}</span>}</div>
-    {data.error && <p className="reconstruction-warning">{data.error}</p>}
+    <button className="replay-copy" aria-label="Copy reconstruction" aria-haspopup="dialog" onClick={() => { setCopyMessage(''); setCopyOpen(true); }}>
+      <ReplayIcon path="M9 8H21V21H9Z M5 16H3V3H15V5"/>
+    </button>
+    {copyOpen && <Modal title="Copy reconstruction" className="replay-copy-panel" onClose={closeCopy}>
+      {['scramble','moves','all'].map(key => <button key={key} disabled={!copyContent[key]}
+        onClick={() => copyReconstruction(copyContent[key], key === 'all' ? 'Reconstruction' : key === 'moves' ? 'Moves' : 'Scramble')}>Copy {key}</button>)}
+      <span role="status">{copyMessage}</span>
+    </Modal>}
+    {hasMoves && <div className="replay-player">
+      <div className="replay-meta">
+        <b>{displayStages[currentStage]?.label || 'Replay'}</b>
+        <span>Move <strong>{index}</strong> / {steps.length}</span>
+        <button aria-label="Reset cube view" title="Reset cube view" onClick={() => { camera.current = null; seek(index); }}>
+          <ReplayIcon path="M3 9Q12 3 21 9Q24 14 15 15M18 11L14 15L18 19M3 9Q0 13 8 15"/>
+        </button>
+      </div>
+      <Suspense fallback={<p>Loading cube…</p>}><Cube3D key={cubeVersion} facelets={steps[index - 1]?.after || data.states[0]} subscribeMoves={subscribe} texture={texture} replay onTurnComplete={onComplete} initialRotation={camera.current} onViewRotationChange={value => { camera.current = value; }} /></Suspense>
+      <div className="replay-clock"><strong>{elapsed}</strong><span>{total}</span></div>
+      <input className="replay-track" type="range" min="0" max={steps.length} value={index} disabled={!steps.length}
+        aria-label="Replay position" aria-valuetext={`Move ${index} of ${steps.length}, ${elapsed}`}
+        style={{ '--progress': (steps.length ? 100 * index / steps.length : 0) + '%' }}
+        onChange={event => seek(Number(event.target.value))} />
+      <div className="reconstruction-controls" role="group" aria-label="Playback controls">
+        <button onClick={() => seek(0)} disabled={index === 0 && !playing} aria-label="Go to start"><ReplayIcon path="M5 5V19M19 5L9 12L19 19Z"/></button>
+        <button onClick={() => stepOnce(-1)} disabled={index === 0 && !playing} aria-label="Previous move"><ReplayIcon path="M15 5L8 12L15 19"/></button>
+        <button className="replay-play" disabled={!steps.length} onClick={playPause} aria-label={playing ? 'Pause' : 'Play'}>
+          <ReplayIcon solid path={playing ? 'M6 4H10V20H6Z M14 4H18V20H14Z' : 'M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z'}/>
+        </button>
+        <button onClick={() => stepOnce(1)} disabled={index >= steps.length && !playing} aria-label="Next move"><ReplayIcon path="M9 5L16 12L9 19"/></button>
+        <button onClick={() => seek(steps.length)} disabled={index >= steps.length && !playing} aria-label="Go to end"><ReplayIcon path="M19 5V19M5 5L15 12L5 19Z"/></button>
+      </div>
+      <div className="reconstruction-settings"><select aria-label="Timing" value={mode} onChange={event => { if (playing) seek(index); setMode(event.target.value); }}><option value="original" disabled={!data.hasTiming}>Original timing</option><option value="even">Even speed</option></select><select aria-label="Speed" value={speed} onChange={event => { if (playing) seek(index); setSpeed(Number(event.target.value)); }}><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></div>
+    </div>}
+    {hasMoves && <div className="replay-heading"><h3>Stages</h3>
+      <button aria-expanded={scrambleOpen} onClick={toggleScramble}>Scramble <ReplayIcon path="M6 9L12 15L18 9"/></button>
+    </div>}
+    <div className="reconstruction-stages" ref={stageList} aria-label="Reconstruction stages">
+      {(!hasMoves || scrambleOpen) && <p className="reconstruction-intro">{formatSolveTime(solve)} · Scramble: <code>{solve.scramble || '—'}</code></p>}
+      {data.error && <p className="reconstruction-warning">{data.error}</p>}
     {data.warnings?.map(warning => <p className="reconstruction-warning" key={warning}>{warning}</p>)}
     {saved && !validEdits && <p className="reconstruction-warning">Saved edits do not match these recorded moves and were not applied.</p>}
     {timeline.error && <p className="reconstruction-warning">{timeline.error}</p>}
     {timeline.omittedF2lMoves > 0 && <p className="reconstruction-warning">Middle-layer moves and rotations in F2L were omitted from playback. The resulting cube position may differ from the recording.</p>}
     {validEdits && <p className="reconstruction-warning">Edited replay only; recorded moves and solve statistics are unchanged. Stage timings are approximate.{!timeline.solved && ' This edited replay does not end with a solved cube.'}</p>}
-    {data.moves.length > 0 && <>
-      <Suspense fallback={<p>Loading cube…</p>}><Cube3D key={cubeVersion} facelets={steps[index - 1]?.after || data.states[0]} subscribeMoves={subscribe} texture={texture} replay onTurnComplete={onComplete} initialRotation={camera.current} onViewRotationChange={value => { camera.current = value; }} /></Suspense>
-      <div className="reconstruction-controls" aria-label="Playback controls">
-        <button onClick={() => seek(0)} disabled={index === 0 && !playing} aria-label="Go to start">⏮</button>
-        <button onClick={() => stepOnce(-1)} disabled={index === 0 && !playing} aria-label="Previous move" title="Previous move"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(24 0) scale(-1 1)"><path d="M7 5L17 12L7 19Z" fill="currentColor"/><path d="M19 5V19" fill="none" stroke="currentColor" strokeWidth="2"/></g></svg></button>
-        <button onClick={playPause} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-        <button onClick={() => stepOnce(1)} disabled={index >= steps.length && !playing} aria-label="Next move" title="Next move"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5L17 12L7 19Z" fill="currentColor"/><path d="M19 5V19" fill="none" stroke="currentColor" strokeWidth="2"/></svg></button>
-        <button onClick={() => seek(steps.length)} disabled={index >= steps.length && !playing} aria-label="Go to end">⏭</button>
-      </div>
-      <p className="reconstruction-position" aria-live="polite">Move {index} / {steps.length} · Time {reconstructionTimeLabel(solve, data.moves, rawIndex)}</p>
-      <div className="reconstruction-settings"><label>Timing <select value={mode} onChange={event => { if (playing) seek(index); setMode(event.target.value); }}><option value="original" disabled={!data.hasTiming}>Original timing</option><option value="even">Even speed</option></select></label><label>Speed <select value={speed} onChange={event => { if (playing) seek(index); setSpeed(Number(event.target.value)); }}><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label></div>
-      <p className="reconstruction-caption">Drag the cube to rotate the view. Stage boundaries and cases are an automatic CFOP interpretation. Pair boundaries are approximate without cube orientation tracking.{data.orientation.length > 0 && ' The initial rotation is inferred; it was not recorded.'}</p>
-      {validEdits && data.stages.some((stage, stageIndex) => stage.kind === 'slot' && Object.hasOwn(edits, reconstructionStageKey(stage, stageIndex))) && <p className="reconstruction-caption">An older edit of the combined F2L section may put moves from several pairs in Pair 1. Review the individual pairs if needed.</p>}
-      {steps.some(step => step.inferred) && <p className="reconstruction-caption">~ marks an inferred move or rotation. Fast opposite turns may appear as one slice with an implicit orientation change. The original recorded moves are preserved.</p>}
-      <div className="reconstruction-stages" ref={stageList} aria-label="Reconstruction stages">{displayStages.map(stage => { const stageIndex = stage.indices[0]; return <div className="reconstruction-stage" key={`${stage.label}-${stageIndex}`}>
-        <button className="reconstruction-stage-name" onClick={() => { const position = steps.findIndex(step => step.stageIndex >= stageIndex); seek(position < 0 ? steps.length : position); }}>{stage.label}{stageCase(stage) && <small>{stageCase(stage)}</small>}{catalogGroups.matchedStages?.has(stageIndex) && !Object.hasOwn(edits, reconstructionStageKey(stage, stageIndex)) && <small>Algorithm matched</small>}</button>
+      {hasMoves && <>
+      {displayStages.map(stage => { const stageIndex = stage.indices[0]; return <div className="reconstruction-stage" data-active={currentStage === stageIndex} key={`${stage.label}-${stageIndex}`}>
+        <button className="reconstruction-stage-name" onClick={() => { const position = steps.findIndex(step => step.stageIndex >= stageIndex); seek(position < 0 ? steps.length : position); }}>
+          <i style={{ background: stage.kind ? colorFor(stage, stageIndex + 1) : 'var(--subtle)' }} />
+          {stage.label}
+          <StageTime stage={stage} phases={phases} data={data} edited={validEdits} />
+          {stageCase(stage) && <small>{stageCase(stage)}</small>}{catalogGroups.matchedStages?.has(stageIndex) && !Object.hasOwn(edits, reconstructionStageKey(stage, stageIndex)) && <small>Algorithm matched</small>}</button>
         <div className="reconstruction-moves">
           {stage.kind === 'cross' && data.orientation.map(rotation => <button key={rotation} className="reconstruction-orientation" onClick={() => seek(0)} title="Inferred setup rotation, already applied to the starting position" aria-label={`${rotation}, inferred starting orientation`}>{rotation}</button>)}
           {!steps.some(step => stage.indices.includes(step.stageIndex)) ? <span className="reconstruction-skip">Skip</span> : steps.map((group, stepNumber) => !stage.indices.includes(group.stageIndex) ? null : (() => { const current = index === stepNumber + 1; return <button key={stepNumber} className={`${current ? 'is-current' : ''}${group.rotation ? ' reconstruction-orientation' : ''}`} aria-label={`${group.label}, move ${stepNumber + 1}${group.inferred ? ', inferred move' : group.approximate ? ', approximate timing' : ''}`} title={group.source === 'catalog' && group.inferred ? 'Inferred by matching a catalog algorithm; cube rotations were not recorded' : group.source === 'orientation' ? 'Move notation adjusted for an inferred or edited rotation' : group.inferred ? 'Inferred from near-simultaneous opposite face turns' : group.approximate ? 'Timing unavailable or approximate' : undefined} aria-current={current ? 'step' : undefined} onClick={() => seek(stepNumber + 1)}>{group.label}{(group.approximate || group.inferred) && <sup>~</sup>}</button>; })())}
         </div>
-        {onUpdate && <button className="reconstruction-edit-button" aria-label={`Edit ${stage.label} moves`} onClick={() => openEditor(stage)}>Edit</button>}
-        {editing?.stageIndex === stageIndex && <div className="reconstruction-editor"><label>Moves for {stage.label}<textarea value={draft} onChange={event => setDraft(event.target.value)} rows="3" spellCheck="false" /></label><p>{stage.kind === 'slot' ? 'Add x/y/z and M/E/S manually where needed; they are not detected automatically in F2L.' : 'Add x/y/z where needed; saving replaces inferred moves in this stage.'} Original recording and statistics stay unchanged.</p>{editError && <p role="alert">{editError}</p>}<div><button disabled={saving} onClick={() => saveEdit(false)}>Save</button>{editing.keys.some(key => Object.hasOwn(edits, key)) && <button disabled={saving} onClick={() => saveEdit(true)}>Restore original</button>}<button disabled={saving} onClick={() => { setEditing(null); setEditError(''); }}>Cancel</button></div></div>}
-      </div>; })}</div>
-    </>}
+        {onUpdate && <button className="reconstruction-edit-button" aria-label={`Edit ${stage.label} moves`} onClick={() => openEditor(stage)}><ReplayIcon path="M4 16L16 4Q18 2 20 4T20 8L8 20L3 21Z M14 6L18 10"/></button>}
+        {editing?.stageIndex === stageIndex && <div className="reconstruction-editor"><label>Moves for {stage.label}<textarea autoFocus value={draft} onChange={event => setDraft(event.target.value)} rows="3" spellCheck="false" /></label><p>{stage.kind === 'slot' ? 'Add x/y/z and M/E/S manually where needed; they are not detected automatically in F2L.' : 'Add x/y/z where needed; saving replaces inferred moves in this stage.'} Original recording and statistics stay unchanged.</p>{editError && <p role="alert">{editError}</p>}<div><button disabled={saving} onClick={() => saveEdit(false)}>Save</button>{editing.keys.some(key => Object.hasOwn(edits, key)) && <button disabled={saving} onClick={() => saveEdit(true)}>Restore original</button>}<button disabled={saving} onClick={() => { setEditing(null); setEditError(''); }}>Cancel</button></div></div>}
+      </div>; })}
+      <details className="replay-guide"><summary>About this replay</summary>
+      <p className="reconstruction-caption">Drag the cube to rotate the view. Stage boundaries and cases are an automatic CFOP interpretation. Pair boundaries are approximate without cube orientation tracking.{data.orientation.length > 0 && ' The initial rotation is inferred; it was not recorded.'}</p>
+      {validEdits && data.stages.some((stage, stageIndex) => stage.kind === 'slot' && Object.hasOwn(edits, reconstructionStageKey(stage, stageIndex))) && <p className="reconstruction-caption">An older edit of the combined F2L section may put moves from several pairs in Pair 1. Review the individual pairs if needed.</p>}
+      {steps.some(step => step.inferred) && <p className="reconstruction-caption">~ marks an inferred move or rotation. Fast opposite turns may appear as one slice with an implicit orientation change. The original recorded moves are preserved.</p>}
+      </details>
+      </>}
+    </div>
   </section>;
 }

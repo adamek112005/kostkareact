@@ -1,13 +1,65 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import StatsSection from './StatsSection.jsx';
+import Modal from './Modal.jsx';
+import HomeIcon from './HomeIcon.jsx';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatSolveTime } from '../domain/statistics.js';
 import { chartEntries, chartGeometry, zoomChartView } from '../domain/statisticsChart.js';
 
 const metricLabels = { single: 'Single', ao5: 'ao5', ao12: 'ao12', ao50: 'ao50', ao100: 'ao100' };
 
-export default function ProgressChart({ solves }) {
-  const [range, setRange] = useState('50');
-  const [customRange, setCustomRange] = useState('50');
-  const [metric, setMetric] = useState('single');
+const sources = { all: 'All solves', cube: 'Smart cube', manual: 'Manual' };
+const styles = { area: 'Shaded line', line: 'Line', dots: 'Points' };
+const ranges = { follow: 'Follow Statistics', all: 'All results', 50: 'Last 50', 100: 'Last 100', 500: 'Last 500', 1000: 'Last 1000', custom: 'Custom' };
+const defaults = { metric: 'single', source: 'all', style: 'area', range: 'follow', custom: '100' };
+const storageKey = 'cubert.stats.progress.v1';
+
+function readOptions() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    const options = { ...defaults };
+    for (const [key, choices] of Object.entries({ metric: metricLabels, source: sources, style: styles, range: ranges })) {
+      if (typeof saved?.[key] === 'string' && Object.hasOwn(choices, saved[key])) options[key] = saved[key];
+    }
+    if (/^[1-9]\d{0,5}$|^1000000$/.test(saved?.custom)) options.custom = String(saved.custom);
+    return options;
+  } catch { return defaults; }
+}
+
+function ChartOptions({ options, onApply, onClose }) {
+  const [draft, setDraft] = useState(options);
+  const field = (key, title, choices) => <label>{title}
+    <select value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })}>
+      {Object.entries(choices).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+  </label>;
+  return <Modal title="Chart settings" className="progress-settings" onClose={onClose}>
+    <form onSubmit={e => { e.preventDefault(); onApply(draft); }}>
+      {field('metric', 'Statistic', metricLabels)}
+      {field('source', 'Source', sources)}
+      {field('range', 'Results', ranges)}
+      {draft.range === 'custom' && <label>Latest attempts
+        <input type="number" inputMode="numeric" min="1" max="1000000" required value={draft.custom}
+          onChange={e => setDraft({ ...draft, custom: e.target.value })} /></label>}
+      {field('style', 'Chart style', styles)}
+      <small>Only the Progress chart uses these settings. DNF times stay hidden.</small>
+      <div><button type="button" onClick={() => setDraft(defaults)}>Reset</button>
+        <button className="primary" type="submit">Apply</button></div>
+    </form>
+  </Modal>;
+}
+
+export default function ProgressChart({ solves, request, count }) {
+  const [options, setOptions] = useState(readOptions);
+  const [editing, setEditing] = useState(false);
+  const close = useCallback(() => setEditing(false), []);
+  const { metric, source, style, range, custom } = options;
+  const limit = range === 'follow' ? count : range === 'custom' ? custom : range;
+  function apply(next) {
+    setOptions(next);
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Session only */ }
+    resetView();
+    close();
+  }
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState(1);
   const [selection, setSelection] = useState(null);
@@ -15,9 +67,7 @@ export default function ProgressChart({ solves }) {
   const pointers = useRef(new Map());
   const chartRef = useRef(null);
   const viewRef = useRef({ length: 0, zoom: 1, offset: 1 });
-  const parsedCustom = Number(customRange);
-  const count = range === 'all' ? 'all' : range === 'custom' ? (Number.isSafeInteger(parsedCustom) && parsedCustom > 0 ? Math.min(parsedCustom, 1000000) : 50) : Number(range);
-  const entries = useMemo(() => chartEntries(solves, count, metric).filter(entry => entry.status !== 'dnf'), [solves, count, metric]);
+  const entries = useMemo(() => chartEntries(solves, limit, metric, source).filter(entry => entry.status !== 'dnf'), [solves, limit, metric, source]);
   const maxZoom = Math.max(1, entries.length / 2);
   const currentZoom = Math.min(zoom, maxZoom);
   const visibleCount = Math.min(entries.length, Math.max(2, Math.ceil(entries.length / currentZoom)));
@@ -121,27 +171,30 @@ export default function ProgressChart({ solves }) {
     else drag.current = { mode: 'suppressed' };
   }
 
-  return <section className="stats-progress card">
-    <div className="stats-section-heading"><div><h3>Progress</h3><span className="stats-caption">{metricLabels[metric]} · seconds</span></div></div>
-    <div className="stats-chart-controls">
-      <label title="Sessions will be available later">Session<select disabled value="all" aria-label="Session (coming soon)"><option value="all">All</option></select></label>
-      <label>Statistic<select value={metric} onChange={event => { setMetric(event.target.value); resetView(); }}>{Object.entries(metricLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <label>Results<select value={range} onChange={event => { setRange(event.target.value); resetView(); }}><option value="50">Last 50</option><option value="100">Last 100</option><option value="500">Last 500</option><option value="1000">Last 1000</option><option value="all">All</option><option value="custom">Custom</option></select></label>
-      {range === 'custom' && <label>Last results<input type="number" min="1" max="1000000" step="1" value={customRange} onChange={event => { setCustomRange(event.target.value); resetView(); }} /></label>}
-    </div>
+  return <><StatsSection name="progress" title="Progress" initiallyExpanded={!!request} className="stats-progress" action={
+    <><select value={metric} aria-label="Statistic" onChange={event => apply({ ...options, metric: event.target.value })}>
+      {Object.entries(metricLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+    <button type="button" className="chart-gear" aria-label="Chart settings" aria-haspopup="dialog" onClick={() => setEditing(true)}><HomeIcon name="Gear" /></button></>}>
+    {(source !== 'all' || range !== 'follow') && <p className="stats-chart-note">{sources[source]} · {limit === 'all' ? 'All results' : 'Last ' + limit}</p>}
     {!entries.length ? <p className="stats-empty">{solves.length ? 'No results to display in this range.' : 'Complete a solve to see your progress.'}</p> : <>
-      <div className="stats-chart-zoom"><span>Drag to move · scroll or pinch to zoom</span><div><button type="button" onClick={() => changeZoom(.5)} disabled={currentZoom <= 1} aria-label="Zoom out">−</button><button type="button" onClick={resetView} disabled={currentZoom <= 1}>Reset</button><button type="button" onClick={() => changeZoom(2)} disabled={currentZoom >= maxZoom} aria-label="Zoom in">+</button></div></div>
+
       <div className="stats-graph"><div className="stats-y-labels"><span>{geometry.max.toFixed(1)}s</span><span>{((geometry.min + geometry.max) / 2).toFixed(1)}s</span><span>{geometry.min.toFixed(1)}s</span></div>
         <svg ref={chartRef} viewBox="-8 -2 616 164" preserveAspectRatio="none" role="slider" tabIndex="0" aria-label={`${metricLabels[metric]} progress. Use arrow keys to select a result.`} aria-valuemin="1" aria-valuemax={visible.length} aria-valuenow={Math.max(1, visible.findIndex(entry => entry.number === selected?.number) + 1)} aria-valuetext={selected ? `Solve ${selected.number}: ${valueLabel(selected)}` : ''} onKeyDown={onKeyDown}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={event => onPointerEnd(event)} onPointerCancel={event => onPointerEnd(event, true)} onLostPointerCapture={event => onPointerEnd(event, true)}>
           {[10, 80, 150].map(y => <line key={y} x1="0" x2="600" y1={y} y2={y} className="stats-grid-line" vectorEffect="non-scaling-stroke" />)}
-          {geometry.segments.map((segment, i) => <polyline key={i} points={segment.map(point => `${point.x},${point.y}`).join(' ')} className="stats-chart-line" vectorEffect="non-scaling-stroke" />)}
+          <defs><linearGradient id="progressShade" x2="0" y2="1"><stop stopColor="var(--stats-ink)" stopOpacity=".4"/><stop offset="1" stopColor="var(--stats-ink)" stopOpacity=".02"/></linearGradient></defs>
+          {style === 'area' && geometry.segments.map((segment, i) => <polygon key={i} fill="url(#progressShade)" points={[segment[0].x+',160',...segment.map(p => p.x+','+p.y),segment.at(-1).x+',160'].join(' ')} />)}
+          {style !== 'dots' && geometry.segments.map((segment, i) => <polyline key={i} points={segment.map(point => `${point.x},${point.y}`).join(' ')} className="stats-chart-line" vectorEffect="non-scaling-stroke" />)}
           {geometry.points.filter((point, index) => point.status === 'valid' && (geometry.points.length <= 500 || point.number === selected?.number || index % Math.ceil(geometry.points.length / 300) === 0)).map(point => <circle key={point.number} cx={point.x} cy={point.y} r={2.5} className="stats-chart-point" vectorEffect="non-scaling-stroke" />)}
         </svg></div>
       <div className="stats-x-labels"><span>#{visible[0].number}</span><span>Solves</span><span>#{visible.at(-1).number}</span></div>
+      <details className="zoom-tools"><summary>Zoom controls</summary>      <div className="stats-chart-zoom"><span>Drag to move · scroll or pinch to zoom</span><div><button type="button" onClick={() => changeZoom(.5)} disabled={currentZoom <= 1} aria-label="Zoom out">−</button><button type="button" onClick={resetView} disabled={currentZoom <= 1}>Reset</button><button type="button" onClick={() => changeZoom(2)} disabled={currentZoom >= maxZoom} aria-label="Zoom in">+</button></div></div></details>
       <div className="stats-chart-foot"><span>{selected ? <>#{selected.number} <strong>{valueLabel(selected)}</strong></> : '—'}</span><span>Best in view <strong>{Number.isFinite(best) ? `${best.toFixed(2)}s` : '—'}</strong></span></div>
       {metric !== 'single' && <p className="stats-chart-note">Each average uses the preceding solves, including those outside the selected range.</p>}
       {metric !== 'single' && visible.some(entry => entry.status === 'unavailable') && <p className="stats-chart-note">Some averages need more valid solve data.</p>}
     </>}
-  </section>;
+  </StatsSection>
+    {editing && <ChartOptions options={options} onClose={close} onApply={apply} />}
+  </>;
 }

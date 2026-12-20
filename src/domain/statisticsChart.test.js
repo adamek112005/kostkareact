@@ -4,6 +4,12 @@ import { chartEntries, chartGeometry, zoomChartView } from './statisticsChart.js
 
 const solve = (time, extra = {}) => ({ time, ...extra });
 
+test('progress filters before averaging and keeps original solve numbers', () => {
+  const rows = [solve(15),solve(50,{manual:true}),solve(14),solve(13),solve(12),solve(11),solve(10)];
+  assert.deepEqual(chartEntries(rows, 2, 'ao5', 'cube').map(e => [e.number,e.time]), [[5,12],[7,13]]);
+  assert.deepEqual(chartEntries(rows, 'all', 'single', 'manual').map(e => e.number), [6]);
+});
+
 test('single results keep numbering, penalties and unavailable data', () => {
   const entries = chartEntries([solve(10, { plus2: true }), solve(9, { dnf: true }), solve(null), solve(8)], 3);
   assert.deepEqual(entries.map(({ number, time, status }) => [number, time, status]), [[2, null, 'unavailable'], [3, null, 'dnf'], [4, 12, 'valid']]);

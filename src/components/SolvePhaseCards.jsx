@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react';
 import { analyzeTimedSolve } from '../domain/solveAnalysis.js';
 import { crossPairLabel, fullF2lSummary, preparePhaseBreakdown } from '../domain/phaseBreakdown.js';
-import { STAGE_COLORS } from '../domain/stageColors.js';
+import { colorFor } from '../domain/stageColors.js';
 import { OLL_CASES, PLL_CASES } from '../domain/algorithms.js';
 import CaseImage from './CaseImage.jsx';
 
-const colors = { white: '#f8fafc', yellow: '#facc15', red: '#ef4444', orange: '#f97316', green: '#22c55e', blue: '#3b82f6' };
-const faceColors = { U: colors.white, D: colors.yellow, R: colors.red, L: colors.orange, F: colors.green, B: colors.blue };
 const number = (value, suffix = '') => Number.isFinite(value) ? `${value.toFixed(2)}${suffix}` : '—';
 const time = value => Number.isFinite(value) ? number(value / 1000, 's') : '—';
 
@@ -15,12 +13,6 @@ export function getPhaseAnalysis(solve) {
   return analyzed ? preparePhaseBreakdown(analyzed.rawResult, solve, analyzed.moves) : null;
 }
 
-function colorFor(step, index) {
-  if (step.kind === 'cross') return STAGE_COLORS.cross;
-  if (step.kind === 'fullF2l') return STAGE_COLORS.f2l;
-  if (step.kind === 'slot') return faceColors[step.colors?.[0]] || ['#ef4444', '#22c55e', '#3b82f6', '#f97316'][index - 2];
-  return step.kind === 'oll' ? STAGE_COLORS.oll : STAGE_COLORS.pll;
-}
 
 function StepMetrics({ step }) {
   const missing = !step.done || step.skipped;

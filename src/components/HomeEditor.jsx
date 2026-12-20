@@ -2,9 +2,9 @@ import { setPosition } from '../domain/homePosition.js';
 import { recentSettings } from '../domain/recentColumns.js';
 import RecentColumns from './RecentColumns.jsx';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { canHide, setVisibility, recentPart, HOME_ELEMENTS, HOME_LABELS, TILE_SHAPES, BUBBLES, ICONS, METRICS, TILE_IDS, changeTile, nextTileId, metricFor, tileKey, TIMER_ROWS } from '../domain/homeLayout.js';
+import { resetHomeLayout, canHide, setVisibility, recentPart, HOME_ELEMENTS, HOME_LABELS, TILE_SHAPES, BUBBLES, ICONS, METRICS, TILE_IDS, changeTile, nextTileId, metricFor, tileLabel, tileKey, TIMER_ROWS } from '../domain/homeLayout.js';
 import { CUBE_TEXTURES, DEFAULT_PROFILE } from '../domain/personalization.js';
-import { themeDesign } from '../domain/themes.js';
+import { THEMES, themeDesign } from '../domain/themes.js';
 
 const fonts = { system: 'System', sans: 'Arial', mono: 'Monospace', serif: 'Georgia', verdana: 'Verdana', trebuchet: 'Trebuchet MS' };
 function Choice({ label, value, options, onChange }) {
@@ -13,9 +13,9 @@ function Choice({ label, value, options, onChange }) {
     {values.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
   </select></label>;
 }
-function Slider({ label, value, min, max, unit = '%', onChange }) {
-  return <label className="home-slider"><span>{label} <output>{value}{unit}</output></span>
-    <input type="range" aria-label={label} aria-valuetext={`${value}${unit}`} min={min} max={max} value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
+function Slider({ label, value, divisor = 1, min, max, unit = '%', onChange }) {
+  return <label className="home-slider"><span>{label} <output>{value / divisor}{unit}</output></span>
+    <input type="range" aria-label={label} aria-valuetext={`${value / divisor}${unit}`} min={min} max={max} value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
 }
 function Swatch({ label, value, fallback, onChange }) {
   return <label className="home-swatch">{label}<input type="color" value={value || fallback} onChange={event => onChange(event.target.value)} /></label>;
@@ -83,15 +83,20 @@ function Options({ editor, profile: p, tab, cubeView }) {
     {customText}
     {id === 'chart' ? <>
       <Toggle label="Show times" checked={p.chart.showLabels} onChange={v => field('chart','showLabels',v)} />
-      <Toggle label="Percentages" checked={p.chart.showPercent} onChange={v => field('chart','showPercent',v)} />
+      <Choice label="Label font" options={fonts} value={item.font || p.chart.labelFont}
+        onChange={labelFont => change({ ...p, chart: { ...p.chart, labelFont },
+          home: { ...p.home, items: { ...items, chart: { ...item, font: undefined } } } })} />
+      <Slider label="Outline width" value={p.chart.outlineWidth} min={0} max={30} unit="px" divisor={10} onChange={v => field('chart','outlineWidth',v,'outline')} />
+      <Toggle label="Percentages" checked={p.chart.showPercent && p.chart.showLabels} onChange={v => change({ ...p, chart: { ...p.chart, showPercent:v, showLabels:v || p.chart.showLabels } })} />
       <Slider label="Label size" value={p.chart.labelSize} min={70} max={130} onChange={v => field('chart','labelSize',v,'labelSize')} />
       <Swatch label="Labels" value={p.chart.labelColor} onChange={v => field('chart','labelColor',v,'labelColor')} />
       <Swatch label="Outline" value={p.chart.outlineColor} onChange={v => field('chart','outlineColor',v,'outlineColor')} />
     </> : <>
       {id === 'timer' ? <Slider label="Digits" min={70} max={130} value={p.timer.size} onChange={v => field('timer','size',v,'timerSize')} /> : slider('textSize','Text size',75,135,100,'%')}
+      {id === 'timer' && p.timer.color && <button onClick={() => field('timer','color',null)}>Use default timer color</button>}
       <Swatch label="Text" value={id === 'timer' ? p.timer.color : item.color} fallback={p.textColor || (p.darkMode ? '#ffffff' : '#111827')} onChange={v => id === 'timer' ? field('timer','color',v,'timerColor') : set('color',v,'color')} />
     </>}
-    <Choice label="Font" value={id === 'timer' ? p.timer.font : item.font || ''} options={id === 'timer' ? fonts : { '': 'Default', ...fonts }} onChange={v => id === 'timer' ? field('timer','font',v) : set('font',v)} />
+    {id !== 'chart' && <Choice label="Font" value={id === 'timer' ? p.timer.font : item.font || ''} options={id === 'timer' ? fonts : { '': 'Default', ...fonts }} onChange={v => id === 'timer' ? field('timer','font',v) : set('font',v)} />}
     <Choice label="Weight" value={item.weight || ''} options={{ '': 'Default', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 900: 'Black' }} onChange={v => set('weight',v ? Number(v) : undefined)} />
     <Toggle label="Italic" checked={!!item.italic} onChange={v => set('italic', v)} />
     {slider('spacing','Letter spacing',-1,4,0)}
@@ -137,16 +142,48 @@ function Options({ editor, profile: p, tab, cubeView }) {
       <div className="home-swatches">{Object.entries(p.chart.colors).map(([stage, value]) => <Swatch key={stage} label={stage === 'cross' ? 'Cross' : stage.toUpperCase()} value={value}
         onChange={v => field('chart','colors',{ ...p.chart.colors, [stage]: v }, stage)} />)}</div>
     </> : id === 'timer' ? <Slider label="Timer size" min={70} max={130} value={p.timer.size} onChange={v => field('timer','size',v,'timerSize')} /> : slider('size','Size',75,135,100,'%')}
+    <details className="home-detail"><summary>Edges & spacing</summary>
     {slider('radius','Corners',0,48,id === 'scramble' ? 16 : ['square','diamond'].includes(item.tileShape) ? 0 : p.radius,item.tileShape === 'diamond' ? '%' : 'px')}
+    {item.frame !== false && slider('borderWidth','Border width',0,4,1)}
+    {id !== 'fluency' && item.tileShape !== 'diamond' && slider('padding','Padding',0,24,8)}
+    </details>
     <div className="home-swatches">
-      <Swatch label="Fill" value={tile ? p.tiles.colors[tile] : item.background} fallback={p.surfaceColor || (p.darkMode ? '#131b2e' : '#ffffff')}
-        onChange={v => tile ? field('tiles','colors',{ ...p.tiles.colors, [tile]: v },'fill') : set('background',v,'fill')} />
+      {item.fill !== false && <Swatch label="Fill" value={tile ? p.tiles.colors[tile] : item.background} fallback={p.surfaceColor || (p.darkMode ? '#131b2e' : '#ffffff')}
+        onChange={v => tile ? field('tiles','colors',{ ...p.tiles.colors, [tile]: v },'fill') : set('background',v,'fill')} />}
       {item.frame !== false && <Swatch label="Border" value={item.border} fallback={p.borderColor || '#64748b'} onChange={v => set('border',v,'border')} />}
     </div>
-    {slider('opacity','Fill opacity',0,100,100,'%')}
-    {item.frame !== false && slider('borderWidth','Border width',0,4,1)}
-    {id !== 'fluency' && slider('padding','Padding',0,24,8)}
+    {item.fill !== false && slider('opacity','Fill opacity',0,100,100,'%')}
+    {tile && p.tiles.colors[tile] && <button onClick={() => field('tiles','colors',{ ...p.tiles.colors, [tile]:null })}>Use default tile fill</button>}
   </>;
+}
+
+function HomeOverview({ profile: p, editor }) {
+  const tiles = p.tiles;
+  const update = (key, value, gesture) => editor.change({ ...p, tiles: { ...tiles, [key]: value } }, gesture);
+  return <div className="home-options home-overview">
+    <small>Tap an element to edit it. Missing data uses examples.</small>
+    <div className="home-inline">
+      <button onClick={() => editor.select('recentGroup')}>Recent solves</button>
+      <button onClick={() => editor.change(resetHomeLayout(p))}>Reset layout</button>
+    </div>
+    <details className="home-detail"><summary>Tile defaults</summary>
+      <Slider label="Tile size" value={tiles.size} min={75} max={135} onChange={v => update('size',v,'tileSize')} />
+      <Choice label="Show" options={{ both:'Name and value', name:'Name only', value:'Value only' }}
+        value={tiles.showName ? tiles.showValue ? 'both' : 'name' : 'value'}
+        onChange={v => editor.change({ ...p, tiles: { ...tiles, showName:v !== 'value', showValue:v !== 'name' } })} />
+      {['color','textColor'].map(key => <div className="home-inline" key={key}>
+        <Swatch label={key === 'color' ? 'Fill' : 'Text'} value={tiles[key]} fallback={key === 'color' ? p.surfaceColor || THEMES[p.theme].surface || '#131b2e' : p.textColor || (p.darkMode ? '#ffffff' : '#111827')} onChange={v => update(key,v,key)} />
+        <button disabled={!tiles[key]} onClick={() => update(key,null)}>Use default</button>
+      </div>)}
+    </details>
+    <details className="home-detail"><summary>Visibility</summary>
+      <small>Required items and important alerts stay visible.</small>
+      {Object.entries(HOME_ELEMENTS).filter(([id]) => canHide(id)).map(([id,label]) =>
+        <Toggle key={id} label={label} checked={!p.home.items[id]?.hidden} onChange={v => editor.change(setVisibility(p,id,v))} />)}
+      {tiles.order.map((id,i) => <Toggle key={id} label={'Tile ' + (i+1) + ' · ' + tileLabel(p,id)} checked={tiles.visible.includes(id)}
+        onChange={v => editor.change(changeTile(p,v ? 'show' : 'hide',id))} />)}
+    </details>
+  </div>;
 }
 
 export default function HomeEditor({ editor, model, onReturn, cubeView }) {
@@ -217,6 +254,7 @@ export default function HomeEditor({ editor, model, onReturn, cubeView }) {
   </>;
   return <aside ref={panel} className="home-editor" aria-label="Home screen editor" onPointerUp={editor.finishGesture} onKeyUp={editor.finishGesture} onBlur={editor.finishGesture}>
     <fieldset disabled={model.saving}>
+      <div className="home-context"><strong>Home screen</strong><small>{THEMES[p.theme].label}{p.theme === 'neon' && ' · ' + p.neonVariant}</small></div>
       <div className="home-edit-head">
         <Choice label="Edit home" value={selected} options={choices} onChange={select} />
         <button onClick={() => editor.setMoving(true)}>Move</button>
@@ -226,17 +264,18 @@ export default function HomeEditor({ editor, model, onReturn, cubeView }) {
       {selected ? <>
         <nav aria-label="Element options">{tabs.map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
         <div className="home-options" key={selected + tab}>
+          {!tile && !canHide(selected) && <small className="home-required">Required · Always visible</small>}
           {canHide(selected) && <Toggle label="Visible" checked={!p.home.items[selected]?.hidden}
             onChange={visible => change(setVisibility(p,selected,visible))} />}
           {selected === 'notice' && <small>Important alerts always stay visible.</small>}
           {recentPart(selected) && p.home.items.recentGroup?.hidden && <button onClick={() => change(setVisibility(p,'recentGroup',true))}>Show Recent solves section</button>}
           <Options editor={editor} profile={p} tab={tab} cubeView={cubeView} />
         </div>
-      </> : <small>Tap to edit or choose Move to drag. Missing data uses examples.</small>}
+      </> : <HomeOverview profile={p} editor={editor} />}
       {(model.backgroundError || model.needsSync) && <small role="alert">{model.backgroundError || model.message}</small>}
       <div className="home-actions">
         <button disabled={!editor.canUndo} onClick={editor.undo}>Undo</button>
-        <button title={selected ? 'Reset element' : 'Reset home layout'} onClick={reset}>Reset</button>
+        <button title={selected ? 'Reset element' : 'Reset all home settings'} onClick={reset}>{selected ? 'Reset' : 'Reset all'}</button>
         <button onClick={() => { editor.cancel(); onReturn(); }}>Cancel</button>
         <button disabled={model.backgroundLoading} onClick={editor.save}>{model.saving ? 'Saving…' : 'Save'}</button>
       </div>

@@ -98,6 +98,16 @@ export function normalizeHome(home, ids) {
   return { rows, items, positions };
 }
 
+export function resetHomeLayout(profile) {
+  const items = {};
+  for (const [id, settings] of Object.entries(profile.home.items)) {
+    const { x, y, placement, ...style } = settings;
+    if (Object.keys(style).length) items[id] = style;
+  }
+  return { ...profile, home: { rows: [...TIMER_ROWS], positions: {}, items },
+    tiles: { ...profile.tiles, order: [...TILE_IDS, ...profile.tiles.order.filter(id => !TILE_IDS.includes(id))] } };
+}
+
 export function changeTile(profile, action, id, value) {
   const tiles = profile.tiles;
   const order = [...tiles.order], visible = [...tiles.visible], metrics = { ...tiles.metrics }, colors = { ...tiles.colors };
@@ -129,7 +139,9 @@ export function changeTile(profile, action, id, value) {
       delete metrics[id];
     }
   }
-  return { ...profile, home: { ...profile.home, items }, tiles: { ...tiles, order, visible, metrics, colors } };
+  const positions = { ...profile.home.positions };
+  if (!order.includes(id)) delete positions[tileKey(id)];
+  return { ...profile, home: { ...profile.home, items, positions }, tiles: { ...tiles, order, visible, metrics, colors } };
 }
 
 // Use normal layout for reordering and reserved vertical space for offsets.

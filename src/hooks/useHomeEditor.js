@@ -28,12 +28,12 @@ export function useHomeEditor(model, paused) {
     model.update(moveMode.profile);
     setMoveMode(null);
   }
-  function begin() {
+  function begin(direct = false) {
     setMoveMode(null);
     history.current = [];
     last.current = null;
     select('');
-    setSession(profile);
+    setSession({ profile, direct });
     window.scrollTo(0, 0);
   }
   function change(update, gesture) {
@@ -53,7 +53,7 @@ export function useHomeEditor(model, paused) {
   }
   function cancel() {
     if (model.saving) return;
-    model.update(session);
+    model.update(session.profile);
     setSession(null);
   }
   async function save() {
@@ -89,6 +89,6 @@ export function useHomeEditor(model, paused) {
     onClickCapture: pick,
     onKeyDownCapture: event => { if (['Enter', ' '].includes(event.key)) pick(event); },
   } : {};
-  return { begin, active, moving, setMoving, cancelMove, handlers: { ...placement, ...handlers }, item, selected, select, change, undo, canUndo: history.current.length > 0,
+  return { begin, direct: session?.direct, active, moving, setMoving, cancelMove, handlers: { ...placement, ...handlers }, item, selected, select, change, undo, canUndo: history.current.length > 0,
     cancel, save, finishGesture };
 }

@@ -1,31 +1,20 @@
-import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
-import { OLL_CASES, PLL_CASES, F2L_CASES, F2L_GROUPS } from '../domain/algorithms.js';
-import { RECOMMENDED_ALGORITHMS, F2L_CASE_SETUPS, ADVANCED_F2L_CASES } from '../domain/recommendedAlgorithms.js';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useMemo, useState } from 'react';
+import LibraryBrowser from './LibraryBrowser.jsx';
+import { libraryStats } from '../domain/libraryBrowser.js';
+import { ADVANCED_F2L_CASES } from '../domain/recommendedAlgorithms.js';
 import { SPEEDCUBEDB_CASES } from '../domain/speedcubedbCases.js';
 import { getF2lCaseFacelets } from '../domain/diagrams.js';
 import CaseImage from './CaseImage.jsx';
 import { getCaseCache, loadCaseCache, cachedCases, caseSignature, compactCaseEntries, analyzeCases, saveCaseEntries } from '../domain/caseCache.js';
-import { createAdvancedCaseCounter } from '../domain/algorithmUsage.js';
-import { statisticsCache } from '../domain/statisticsCache.js';
 import AlgorithmCaseAnalysis from './AlgorithmCaseAnalysis.jsx';
 
-function recommendedCases(set, cases) {
-  return cases.map(item => {
-    const choices = RECOMMENDED_ALGORITHMS[set][item.id] || [];
-    return choices.length ? { ...item, diagramAlg: item.algs[0], algs: choices.map(choice => choice.alg), usage: choices.map(choice => choice.count), ...(set === 'F2L' ? { setup: F2L_CASE_SETUPS[item.id] } : {}) } : item;
-  });
-}
-const sets = {
-  OLL: recommendedCases('OLL', OLL_CASES),
-  PLL: recommendedCases('PLL', PLL_CASES),
-  F2L: recommendedCases('F2L', F2L_CASES),
-};
+import { libraryCases as sets } from '../domain/libraryCases.js';
+import { useMastery, LevelBadge } from './Mastery.jsx';
+
 const allCases = { ...sets, F2L: [...sets.F2L, ...SPEEDCUBEDB_CASES, ...ADVANCED_F2L_CASES] };
 const Cube3D = lazy(() => import('./Cube3D.jsx'));
 const noMoves = () => () => {};
-const advancedGroups = ['Trapped Corner', 'Trapped Edge', 'Both Pieces Trapped'];
-const F2L_STATISTICS_ENABLED = false;
-let advancedCaseCounter;
+
 
 function cachedSolves(solves, cache) {
   return solves.flatMap(solve => {
@@ -35,31 +24,18 @@ function cachedSolves(solves, cache) {
   });
 }
 
-function computeStats(solves) {
-  const maps = { OLL: new Map(), PLL: new Map(), F2L: new Map() };
-  function add(set, entry) {
-    if (!Array.isArray(entry)) return;
-    const [id, ms, turns] = entry;
-    if (id == null || id === 'skip') return;
-    const stats = maps[set].get(id) || { count: 0, totalMs: 0, bestMs: Infinity, turns: 0 };
-    stats.count++; stats.totalMs += Number(ms) || 0; stats.turns += Number(turns) || 0;
-    if (ms > 0) stats.bestMs = Math.min(stats.bestMs, ms);
-    maps[set].set(id, stats);
-  }
-  for (const solve of solves) {
-    if (solve.dnf || !solve.cases) continue;
-    add('OLL', solve.cases.o); add('PLL', solve.cases.p);
-    if (F2L_STATISTICS_ENABLED) for (const entry of solve.cases.f || []) add('F2L', entry);
-  }
-  return maps;
-}
-
 function Algorithms({ solves, onClose, initialSet = null, texture, onUpdateSolve }) {
   const [set, setSet] = useState(initialSet);
-  const [selected, setSelected] = useState(null);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const mastery = useMastery(solves, set === 'OLL' || set === 'PLL');
+  const [selected, setSelected] = useState(() => allCases[initialSet]?.find(item => item.id === history.state?.algorithms?.id) ?? null);
+  const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(history.state?.algorithms?.advanced));
   const [analysed, setAnalysed] = useState(() => cachedSolves(solves, getCaseCache()));
-  const [advancedCounts, setAdvancedCounts] = useState(null);
+  const pane = useRef(null);
+  const position = useRef(0);
+  useLayoutEffect(() => {
+    const overlay = pane.current?.closest('.stats-overlay');
+    if (overlay) overlay.scrollTop = selected ? 0 : position.current;
+  }, [selected, set, advancedOpen]);
   useEffect(() => {
     let active = true;
     let offset = 0;
@@ -107,39 +83,7 @@ function Algorithms({ solves, onClose, initialSet = null, texture, onUpdateSolve
     });
     return () => { active = false; clearTimeout(timer); clearTimeout(compactTimer); };
   }, [solves]);
-  const stats = useMemo(() => computeStats(analysed), [analysed]);
-  useEffect(() => {
-    if (!F2L_STATISTICS_ENABLED || set !== 'F2L' || !advancedOpen) return undefined;
-    setAdvancedCounts(null);
-    let active = true;
-    let timer;
-    let offset = 0;
-    const counts = new Map();
-    const snapshotInput = [solves, [...SPEEDCUBEDB_CASES, ...ADVANCED_F2L_CASES].map(item => [item.id, item.setup, item.speedcubedb])];
-    advancedCaseCounter ||= createAdvancedCaseCounter([...SPEEDCUBEDB_CASES, ...ADVANCED_F2L_CASES]);
-    async function processBatch() {
-      const end = Math.min(offset + 10, solves.length);
-      for (; offset < end; offset++) {
-        try {
-          const stages = await statisticsCache.usageStages(solves[offset]);
-          if (!active) return;
-          for (const [id, amount] of advancedCaseCounter(stages)) counts.set(id, (counts.get(id) || 0) + amount);
-        } catch { /* Skip results without a reliable reconstruction. */ }
-      }
-      if (!active) return;
-      if (offset < solves.length) timer = setTimeout(processBatch, 0);
-      else {
-        setAdvancedCounts(counts);
-        void statisticsCache.writeDerived('advanced-cases', snapshotInput, [...counts]);
-      }
-    }
-    statisticsCache.readDerived('advanced-cases', snapshotInput).then(result => {
-      if (!active) return;
-      if (result.hit) setAdvancedCounts(new Map(result.value));
-      else timer = setTimeout(processBatch, 0);
-    });
-    return () => { active = false; clearTimeout(timer); };
-  }, [set, advancedOpen, solves]);
+  const stats = useMemo(() => libraryStats(analysed, set), [analysed, set]);
   const otherCase = { id: 'other', name: 'A piece started outside the top layer or target slot', algs: [] };
   useEffect(() => {
     function onBack(event) {
@@ -156,18 +100,23 @@ function Algorithms({ solves, onClose, initialSet = null, texture, onUpdateSolve
   function switchF2lTab(advanced) {
     if (advanced === advancedOpen) return;
     history.replaceState({ ...history.state, screen: 'statistics', algorithms: { set: 'F2L', advanced } }, '');
+    position.current = 0;
     setAdvancedOpen(advanced);
   }
-  function openCase(item) { history.pushState({ screen: 'statistics', algorithms: { set, id: item.id, advanced: advancedOpen } }, ''); setSelected(item); }
-  const count = item => stats[set].get(item.id)?.count || 0;
-  const cards = items => <div className="algorithm-grid">{items.map(item => <button className="algorithm-case" key={item.id} onClick={() => openCase(item)}><CaseImage set={set} item={item} /><span>{item.advanced ? item.name : `${set} ${item.id}`}</span>{set !== 'F2L' && <small>{item.advanced && !advancedCounts ? '…' : `x ${item.advanced ? advancedCounts.get(item.id) || 0 : count(item)}`}</small>}</button>)}</div>;
-  return <section className="card">
-    <div className="section-heading"><h2>{selected && set !== 'F2L' ? 'Case analysis' : selected ? selected.advanced ? selected.name : `${set} ${selected.id}` : advancedOpen ? 'Advanced F2L' : set || 'Algorithms'}</h2><button onClick={() => history.back()}>Back</button></div>
-    {set === 'F2L' && !selected && <div className="f2l-tabs" role="tablist" aria-label="F2L sets"><button type="button" role="tab" aria-selected={!advancedOpen} onClick={() => switchF2lTab(false)}>Basic F2L</button><button type="button" role="tab" aria-selected={advancedOpen} onClick={() => switchF2lTab(true)}>Advanced F2L</button></div>}
-    {set === 'F2L' && <p>F2L statistics are unavailable until cube orientation is tracked.</p>}
-    {analysed.length < solves.length && <p>Analyzing solves: {analysed.length}/{solves.length}</p>}
+  function openCase(item) {
+    position.current = pane.current.closest('.stats-overlay')?.scrollTop || 0;
+    history.pushState({ screen: 'statistics', algorithms: { set, id: item.id, advanced: advancedOpen } }, ''); setSelected(item); }
+  return <div ref={pane}>
+    {set && <div hidden={!!selected}>
+      <LibraryBrowser key={set + advancedOpen} set={set} items={advancedOpen && set === 'F2L' ? SPEEDCUBEDB_CASES : sets[set]}
+        advanced={advancedOpen} switchTab={switchF2lTab} mastery={mastery} stats={stats}
+        loading={analysed.length < solves.length} openCase={openCase} />
+    </div>}
+    {(!set || selected) && <section className="card">
+    <div className="section-heading"><h2>{!selected ? 'Algorithms' : set !== 'F2L' ? 'Case analysis' : selected.advanced ? selected.name : `F2L ${selected.id}`}</h2><button onClick={() => history.back()}>Back</button></div>
+    {analysed.length < solves.length && set !== 'F2L' && <p>Analyzing solves: {analysed.length}/{solves.length}</p>}
     {!set && <div className="algorithm-sets">{Object.keys(sets).map(name => <button key={name} onClick={() => openSet(name)}>{name} ({sets[name].length})</button>)}</div>}
-    {set && !selected && (set === 'F2L' ? advancedOpen ? <>{advancedGroups.map(group => <div key={group}><h3>{group}</h3>{cards(SPEEDCUBEDB_CASES.filter(item => item.group === group))}</div>)}</> : <>{F2L_GROUPS.map(group => <div key={group}><h3>{group}</h3>{cards(sets.F2L.filter(item => item.group === group))}</div>)}</> : cards(sets[set]))}
+    {selected && set !== 'F2L' && <LevelBadge set={set} id={selected.id} counts={mastery} />}
     {selected && set !== 'F2L' && <AlgorithmCaseAnalysis key={`${set}-${selected.id}`} solves={solves} analysed={analysed} set={set} item={selected} texture={texture} onUpdateSolve={onUpdateSolve} />}
     {selected && set === 'F2L' && <>
       {selected.advanced
@@ -179,7 +128,8 @@ function Algorithms({ solves, onClose, initialSet = null, texture, onUpdateSolve
       {selected.generated && <p className="algorithm-count-note">The first solution is generated by reversing the case setup.</p>}
       {selected.advanced && <p>Other F2L slots may be affected.</p>}
     </>}
-  </section>;
+    </section>}
+  </div>;
 }
 
 export default memo(Algorithms);

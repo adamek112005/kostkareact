@@ -1,0 +1,16 @@
+[data-level="Learned"] { --level:#42d7a2; }
+[data-level="Learning"] { --level:#ffbf47; }
+[data-level="Unknown"] { --level:#ff737f; }
+.mastery-row { margin:.6rem 0 1.15rem; color:var(--subtle); font-size:.86rem; }
+.mastery-row strong,.mastery-row b { color:var(--text); }
+.mastery-row strong { margin-right:.45rem; }
+.mastery-row b { float:right; }
+.level-track { display:flex; height:.66rem; overflow:hidden; border-radius:1rem; margin:.55rem 0; }
+.level-track i { background:var(--level); }
+.level-key,.level-label { display:flex; align-items:center; gap:.3rem; }
+.level-key { flex-wrap:wrap; justify-content:space-between; font-size:clamp(.69rem,3vw,.83rem); }
+.level-label::before { content:''; width:.5rem; height:.5rem; border-radius:50%; background:var(--level); box-shadow:0 0 0 1px #0001; }
+.algorithm-case .level-label { font-size:.73rem; white-space:nowrap; }
+.level-help { font-size:.82rem; color:var(--subtle); line-height:1.55; }
+.level-help summary { cursor:pointer; padding:.45rem 0; }
+.level-help p { margin:.35rem 0; }

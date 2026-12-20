@@ -6,6 +6,7 @@ export function SlidersIcon({ className = '' }) {
 }
 
 function MenuIcon({ name }) {
+  if (name === 'layout') return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>;
   if (name === 'personalization') return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 0 1 0-20c5.5 0 10 3.8 10 8.5a5 5 0 0 1-5 5h-2.3a1.8 1.8 0 0 0-1.4 2.9l.3.4A1.8 1.8 0 0 1 12.2 22z"/><circle cx="7.5" cy="10" r=".8" fill="currentColor" stroke="none"/><circle cx="10.5" cy="6.8" r=".8" fill="currentColor" stroke="none"/><circle cx="14.7" cy="7" r=".8" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.2" r=".8" fill="currentColor" stroke="none"/></svg>;
   if (name === 'account') return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z"/></svg>;
   if (name === 'download') return <svg className="main-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>;
@@ -15,7 +16,8 @@ function MenuIcon({ name }) {
 const items = [
   { id: 'account', title: 'Account', description: 'Account and sync' },
   { id: 'settings', title: 'Settings', description: 'Cube, timer and diagnostics' },
-  { id: 'personalization', title: 'Personalization', description: 'Themes, colors and layout' },
+  { id: 'personalization', title: 'Personalization', description: 'Themes, text and backgrounds' },
+  { id: 'layout', title: 'Edit home screen', description: 'Layout, timer and tiles' },
   { id: 'download', title: 'Download app', description: 'Download Cubert for Android', href: UPDATE_APK_URL },
 ];
 

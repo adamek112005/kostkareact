@@ -45,7 +45,7 @@ export function normalizePersonalization(input) {
     timer: { size: bounded(timer.size, 100, 70, 130), color: hex(timer.color), font: choice(timer.font, ['system', 'sans', 'serif', 'mono', 'verdana', 'trebuchet'], 'mono') },
     chart: { size: bounded(chart.size, 100, 70, 140), labelSize: bounded(chart.labelSize, 100, 70, 130),
       showLabels: bool(chart.showLabels, true), showPercent: bool(chart.showPercent, false), labelColor: hex(chart.labelColor, '#101827'), outlineColor: hex(chart.outlineColor, '#ffffff'),
-      outlineWidth: bounded(chart.outlineWidth, 14, 0, 30), labelFont: choice(chart.labelFont, ['system', 'mono'], 'system'),
+      outlineWidth: bounded(chart.outlineWidth, 14, 0, 30), labelFont: choice(chart.labelFont, Object.keys(FONTS), 'system'),
       colors: Object.fromEntries(Object.entries(STAGE_DEFAULTS).map(([key, fallback]) => [key, hex(colors[key], fallback)])) },
     home: normalizeHome(source.home, order),
     tiles: { metrics, size: bounded(tiles.size, 100, 75, 135), color: hex(tiles.color), textColor: hex(tiles.textColor),
@@ -88,6 +88,6 @@ export function profileVariables(profile) {
     ...(p.buttonColor && { '--personal-button-bg': p.buttonColor }), ...(p.buttonTextColor && { '--personal-button-text': p.buttonTextColor }),
     ...(p.timer.color && { '--personal-timer-color': p.timer.color }), ...(p.tiles.textColor && { '--personal-tile-text': p.tiles.textColor }),
     ...(p.borderColor && { '--border': p.borderColor }),
-    ...(p.accentColor && { '--accent': p.accentColor }), ...(p.onAccentColor && { '--on-accent': p.onAccentColor }), ...(p.tiles.color && { '--personal-tile-bg': p.tiles.color }),
+    ...(p.accentColor && { '--accent': p.accentColor, '--stats-custom-accent': p.accentColor }), ...(p.onAccentColor && { '--on-accent': p.onAccentColor }), ...(p.tiles.color && { '--personal-tile-bg': p.tiles.color }),
     ...Object.fromEntries(Object.entries(p.chart.colors).map(([key, value]) => [`--stage-${key}`, value])) };
 }

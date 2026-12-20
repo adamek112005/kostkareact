@@ -1,11 +1,14 @@
 import { summarizeSolves } from './statistics.js';
 import { calculateSolveMetrics } from './solveMetrics.js';
+import { averageStages } from './trainingStats.js';
+import { dashboardInsights } from './dashboardInsights.js';
 import { prepareUsageStages } from './algorithmUsage.js';
 
 // Derived data only: deleting this database never deletes solve history.
 const VERSION = 3;
+const STAGE_VERSION = 2; // Include Full F2L in per-solve and dashboard metrics.
 
-export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto = globalThis.crypto, name = 'cube_statistics_cache_v1', computeStatistics = summarizeSolves, computeFluency = solve => calculateSolveMetrics(solve).fluency, computeUsage = prepareUsageStages } = {}) {
+export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto = globalThis.crypto, name = 'cube_statistics_cache_v1', computeStatistics = summarizeSolves, computeFluency, computeUsage = prepareUsageStages } = {}) {
   const memory = new Map();
   const pending = new Map();
   let opening;
@@ -69,8 +72,9 @@ export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto
     pending.set(taskKey, task);
     try { return await task; } finally { pending.delete(taskKey); }
   }
-  function fluency(solve) {
-    return cached(`fluency:${String(solve.id)}`, solve, () => computeFluency(solve));
+  function metrics(solve) {
+    return cached(`metrics-cases:${String(solve.id)}`, [STAGE_VERSION, solve], () =>
+      computeFluency ? { fluency: computeFluency(solve) } : calculateSolveMetrics(solve));
   }
   return {
     async readDerived(key, input) {
@@ -90,16 +94,23 @@ export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto
     usageStages(solve) {
       return cached(`usage-timing-v2:${String(solve.id)}`, { dnf: solve.dnf, manual: solve.manual, scramble: solve.scramble, moves: solve.moves, timingApproximate: solve.timingApproximate, ms: solve.ms, time: solve.time }, () => computeUsage(solve));
     },
-    statistics(solves) {
-      return cached('dashboard', solves, async () => {
+    statistics(solves, overview = false) {
+      return cached('stats-cards-' + (overview || 'all'), [STAGE_VERSION, solves], async () => {
         const stats = computeStatistics(solves);
         const valid = solves.filter(solve => !solve.dnf);
         const values = [];
+        const samples = [];
+        const measured = [];
         for (let offset = 0; offset < valid.length; offset += 25) {
-          values.push(...(await Promise.all(valid.slice(offset, offset + 25).map(fluency))).filter(Number.isFinite));
+          for (const result of await Promise.all(valid.slice(offset, offset + 25).map(metrics))) {
+            measured.push(result);
+            if (Number.isFinite(result.fluency)) values.push(result.fluency);
+            if (result.stages) samples.push(...result.stages);
+          }
         }
         const averageFluency = values.length ? `${(values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1)}%` : '—';
-        return { stats, averageFluency };
+        const insights = !overview && !computeFluency ? dashboardInsights(valid, measured) : {};
+        return { stats, averageFluency, ...insights, ...(samples.length && { stages: averageStages(samples) }) };
       });
     },
   };

@@ -4,7 +4,7 @@ import { tileLabel, tileContent, HOME_ELEMENTS, TILE_SHAPES, canHide, setVisibil
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePersonalization, applyThemePreset } from './personalization.js';
-import { changeTile, elementProps, nextTileId, metricFor, TIMER_ROWS } from './homeLayout.js';
+import { resetHomeLayout, ICONS, BUBBLES, changeTile, elementProps, nextTileId, metricFor, TIMER_ROWS } from './homeLayout.js';
 import { getSummarySelections } from './summarySelections.js';
 
 test('legacy tiles, malformed styles and unknown home items normalize safely', () => {
@@ -128,4 +128,33 @@ test('legacy shapes and unknown textures fall back without losing other preferen
   const p = applyThemePreset({cubeTexture:'carbon',home:{items:{result:{tileShape:'diamond',radius:22}}}},'neon');
   assert.equal(p.cubeTexture,'carbon');
   assert.equal(p.home.items.result.radius,22);
+});
+
+test('layout reset keeps metrics, visibility, colors, recent settings and texture', () => {
+  const p = normalizePersonalization({ cubeTexture:'carbon', theme:'neon', neonVariant:'green',
+    home:{ rows:['cube'], items:{chart:{placement:'left',hidden:true},timer:{x:3, weight:500}},
+      positions:{cube:{x:.5,y:80}} },
+    tiles:{ order:['extra1','ao12'], metrics:{extra1:'Text'}, showDate:true, recentCount:12 } });
+  const result = normalizePersonalization(resetHomeLayout(p));
+  assert.deepEqual(result.home.rows, TIMER_ROWS);
+  assert.deepEqual(result.home.positions, {});
+  assert.deepEqual(result.home.items, {timer:{weight:500},chart:{hidden:true}});
+  assert.equal(result.tiles.order.at(-1),'extra1');
+  assert.equal(result.tiles.metrics.extra1,'Text');
+  assert.equal(result.tiles.recentCount,12);
+  assert.equal(result.tiles.showDate,true);
+  assert.equal(result.neonVariant,'green');
+  assert.equal(result.cubeTexture,'carbon');
+  assert.equal(p.home.items.timer.x,3);
+});
+
+test('every icon and bubble setting survives profile round trips', () => {
+  for (const [id, icons] of Object.entries(ICONS)) for (const icon of icons) {
+    const p = normalizePersonalization({home:{items:{[id]:{icon}}}});
+    assert.equal(normalizePersonalization(JSON.parse(JSON.stringify(p))).home.items[id].icon, icon);
+  }
+  for (const shape of Object.keys(BUBBLES)) {
+    const p = normalizePersonalization({home:{items:{scramble:{shape,opacity:0,frame:false}}}});
+    assert.deepEqual(p.home.items.scramble,{shape,opacity:0,frame:false});
+  }
 });

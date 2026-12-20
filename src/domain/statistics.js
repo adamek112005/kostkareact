@@ -26,6 +26,7 @@ export function summarizeSolves(solves) {
     while (low < high) { const mid = (low + high) >>> 1; if (values[mid] < target) low = mid + 1; else high = mid; }
     return low;
   }
+  const bestStarts = {};
   function bestAverage(count) {
     if (solves.length < count) return '—';
     const trim = Math.ceil(count * 0.05);
@@ -34,7 +35,11 @@ export function summarizeSolves(solves) {
     for (let i = 0; i <= solves.length - count; i++) {
       let sum = 0;
       for (let j = trim; j < count - trim; j++) sum += window[j];
-      if (Number.isFinite(sum)) best = Math.min(best, Number(formatTime(sum / (count - 2 * trim))));
+      const average = sum / (count - 2 * trim);
+      if (average < best) {
+        best = average;
+        bestStarts[count] = i;
+      }
       if (i < solves.length - count) {
         window.splice(lowerBound(window, history[i]), 1);
         const next = history[i + count];
@@ -43,12 +48,13 @@ export function summarizeSolves(solves) {
     }
     return Number.isFinite(best) ? formatTime(best) : 'DNF';
   }
-  return { count: times.length, best: times.length ? formatTime(sorted[0]) : '—',
+  return { count: times.length, dnf: solves.filter(s => s.dnf).length, plus2: solves.filter(s => s.plus2).length,
+    best: times.length ? formatTime(sorted[0]) : '—',
     worst: times.length ? formatTime(sorted.at(-1)) : '—', mean: formatTime(mean), median: formatTime(median),
     deviation: formatTime(times.length ? Math.sqrt(times.reduce((sum, time) => sum + (time - mean) ** 2, 0) / times.length) : NaN),
     tps: withTps.length ? formatTime(withTps.reduce((sum, solve) => sum + Number(solve.tps), 0) / withTps.length) : '—',
     moves: withTurns.length ? (withTurns.reduce((sum, solve) => sum + Number(solve.count), 0) / withTurns.length).toFixed(1) : '—',
-    bestAo5: bestAverage(5), bestAo12: bestAverage(12), bestAo50: bestAverage(50), bestAo100: bestAverage(100),
+    bestAo5: bestAverage(5), bestAo12: bestAverage(12), bestAo50: bestAverage(50), bestAo100: bestAverage(100), bestStarts,
     ao5: trimmedMean(solves, 5), ao12: trimmedMean(solves, 12),
     ao50: trimmedMean(solves, 50), ao100: trimmedMean(solves, 100) };
 }
