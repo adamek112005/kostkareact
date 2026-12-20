@@ -119,12 +119,12 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
         const tokens = cleaned.split(/\s+/);
         const moves = [];
         for (const tok of tokens) {
-          const m = tok.match(/^([URFDLB]w|[URFDLBurfdlbMESxyz])(2'|2|')?$/);
+          const m = tok.match(/^([URFDLB]w|[URFDLBurfdlbMESxyz])([123])?(')?$/);
           if (!m) return null;
           const raw = m[1];
           const sym = raw.length === 2 ? raw[0].toLowerCase() : raw;
-          const mod = m[2] || '';
-          const q = (mod === '2' || mod === "2'") ? 2 : (mod === "'" ? 3 : 1);
+          const turns = Number(m[2] || 1);
+          const q = m[3] ? 4 - turns : turns;
           moves.push({ sym, q });
         }
         return moves;

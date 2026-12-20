@@ -101,8 +101,10 @@ const SOLVED_FACELETS = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
     // the interpretation of face and slice turns elsewhere in the app.
     function applyCubeRotation(facelets, rotation) {
       if (/^[xyz]4'?$/.test(rotation || '')) return facelets;
-      if (!/^[xyz](?:2|')?$/.test(rotation || '')) return facelets;
-      const q = rotation.endsWith('2') ? 2 : rotation.endsWith("'") ? 3 : 1;
+      const match = /^([xyz])([123])?(')?$/.exec(rotation || '');
+      if (!match) return facelets;
+      const turns = Number(match[2] || 1);
+      const q = match[3] ? 4 - turns : turns;
       const perm = FACE_PERMS[rotation[0]][q];
       const next = new Array(54);
       for (let i = 0; i < 54; i++) next[perm[i]] = facelets[i];
@@ -433,4 +435,4 @@ export function inferMissingMoves(startFacelets, targetFacelets, count) {
   }
   return search(startFacelets, 0);
 }
-export { SOLVED_FACELETS, applyFaceletMove, applyCubeRotation, analyzeSteps, extractSolveCases, computeMoveCount, classifyF2lPair, ollDigits, canonOll, pllPerm, canonPll };
+export { OLL_SIG, PLL_SIG, SOLVED_FACELETS, applyFaceletMove, applyCubeRotation, analyzeSteps, extractSolveCases, computeMoveCount, classifyF2lPair, ollDigits, canonOll, pllPerm, canonPll };

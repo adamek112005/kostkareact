@@ -69,7 +69,7 @@ export const RECOMMENDED_ALGORITHMS = {
     ],
     "4": [
       {
-        "alg": "U2 U2 f R U R' d' x R' F R U R' U' F'",
+        "alg": "f R U R' d' x R' F R U R' U' F'",
         "count": 12
       },
       {
@@ -77,7 +77,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 11
       },
       {
-        "alg": "U' U2 R r' U' r U2 r' U' R U' R' M'",
+        "alg": "U R r' U' r U2 r' U' R U' R' M'",
         "count": 5
       },
       {
@@ -147,7 +147,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 2
       },
       {
-        "alg": "U U' r L' U R' U' x' R U2 R U2 R' U",
+        "alg": "r L' U R' U' x' R U2 R U2 R' U",
         "count": 1
       },
       {
@@ -169,7 +169,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 6
       },
       {
-        "alg": "U U l' U' L U' L' U2 R' D2 R U R' D2 R U' R x' U",
+        "alg": "U2 l' U' L U' L' U2 R' D2 R U R' D2 R U' R x' U",
         "count": 1
       },
       {
@@ -187,11 +187,11 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 8
       },
       {
-        "alg": "U U' R' U' R y' l U' R' F R U l'",
+        "alg": "R' U' R y' l U' R' F R U l'",
         "count": 5
       },
       {
-        "alg": "U2 U2 R' U' R y' l U' l' U l U l'",
+        "alg": "R' U' R y' l U' l' U l U l'",
         "count": 3
       },
       {
@@ -209,7 +209,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 23
       },
       {
-        "alg": "U' U' L U L' y' R' F R U' R' F' R",
+        "alg": "U2 L U L' y' R' F R U' R' F' R",
         "count": 6
       },
       {
@@ -231,7 +231,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 12
       },
       {
-        "alg": "U' U r L R' U L' U L U2 L' U L' l",
+        "alg": "r L R' U L' U L U2 L' U L' l",
         "count": 3
       },
       {
@@ -297,7 +297,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 16
       },
       {
-        "alg": "U U' R' F R U l' U' l y' R U' R'",
+        "alg": "R' F R U l' U' l y' R U' R'",
         "count": 3
       },
       {
@@ -389,11 +389,11 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 3
       },
       {
-        "alg": "y2 F R U R' Dw R' U2 R' F R F'",
+        "alg": "y2 F R U R' d R' U2 R' F R F'",
         "count": 2
       },
       {
-        "alg": "U' U' F R U R' U y' R' U2 l' U R U' x'",
+        "alg": "U2 F R U R' U y' R' U2 l' U R U' x'",
         "count": 2
       }
     ],
@@ -411,7 +411,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 3
       },
       {
-        "alg": "U2 U' R U R' U' R' F R F' M' U M U2 M' U M U'",
+        "alg": "U R U R' U' R' F R F' M' U M U2 M' U M U'",
         "count": 1
       },
       {
@@ -657,7 +657,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 7
       },
       {
-        "alg": "U' U2 R' F' x L U L' x' R2 U' L' U L R'",
+        "alg": "U R' F' x L U L' x' R2 U' L' U L R'",
         "count": 4
       }
     ],
@@ -719,11 +719,11 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 3
       },
       {
-        "alg": "U U L' U' L U x' z U L' U' L x",
+        "alg": "U2 L' U' L U x' z U L' U' L x",
         "count": 1
       },
       {
-        "alg": "U' U' z U' R' U R U y' R' U' R x'",
+        "alg": "U2 z U' R' U R U y' R' U' R x'",
         "count": 1
       }
     ],
@@ -733,7 +733,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 29
       },
       {
-        "alg": "U2 U2 R U R' d' l' U' L U L' l",
+        "alg": "R U R' d' l' U' L U L' l",
         "count": 20
       },
       {
@@ -759,7 +759,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 4
       },
       {
-        "alg": "U' U R U2 R' y U' R' F R U' R' F' R",
+        "alg": "R U2 R' y U' R' F R U' R' F' R",
         "count": 3
       },
       {
@@ -767,7 +767,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 2
       },
       {
-        "alg": "U2 U2 R U2 R' z y' z' R' U R U' R x' z R2 z' R'",
+        "alg": "R U2 R' z y' z' R' U R U' R x' z R2 z' R'",
         "count": 1
       }
     ],
@@ -807,11 +807,11 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 4
       },
       {
-        "alg": "U2 U2 F R U' R' U' R U R' y' R'",
+        "alg": "F R U' R' U' R U R' y' R'",
         "count": 3
       },
       {
-        "alg": "U' U2 F' L' U L U L' U' L F",
+        "alg": "U F' L' U L U L' U' L F",
         "count": 2
       }
     ],
@@ -829,7 +829,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 1
       },
       {
-        "alg": "U2 U2 R U R' U R U' R' U' R' F R y' R'",
+        "alg": "R U R' U R U' R' U' R' F R y' R'",
         "count": 1
       },
       {
@@ -847,7 +847,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 37
       },
       {
-        "alg": "U U L F' L' U' L d R U' F'",
+        "alg": "U2 L F' L' U' L d R U' F'",
         "count": 14
       },
       {
@@ -877,7 +877,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 1
       },
       {
-        "alg": "U2 U2 R' F R U R' U' b' R D z'",
+        "alg": "R' F R U R' U' b' R D z'",
         "count": 1
       }
     ],
@@ -899,7 +899,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 2
       },
       {
-        "alg": "U2 U' r U' L' U L U' L' U x' L' U' L U L' U' L",
+        "alg": "U r U' L' U L U' L' U x' L' U' L U L' U' L",
         "count": 2
       }
     ],
@@ -939,7 +939,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 8
       },
       {
-        "alg": "U' U R' U' y L' U L F",
+        "alg": "R' U' y L' U L F",
         "count": 5
       },
       {
@@ -965,7 +965,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 1
       },
       {
-        "alg": "U2 U R U y R U' R' F'",
+        "alg": "U' R U y R U' R' F'",
         "count": 1
       }
     ],
@@ -979,7 +979,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 15
       },
       {
-        "alg": "U U' F R U R' U' y' R'",
+        "alg": "F R U R' U' y' R'",
         "count": 3
       },
       {
@@ -987,7 +987,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 2
       },
       {
-        "alg": "U U' F R U R' U' y L'",
+        "alg": "F R U R' U' y L'",
         "count": 2
       }
     ],
@@ -1049,7 +1049,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 1
       },
       {
-        "alg": "U2 U B' U' R' U R B R' U' R U' R' U2 R",
+        "alg": "U' B' U' R' U R B R' U' R U' R' U2 R",
         "count": 1
       },
       {
@@ -1097,7 +1097,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 2
       },
       {
-        "alg": "U2 U2 r U' L U r' L' U d r U' r' F",
+        "alg": "r U' L U r' L' U d r U' r' F",
         "count": 1
       }
     ],
@@ -1185,7 +1185,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 1
       },
       {
-        "alg": "U2 U F U R U' R' F' U2 R U2 R2 U' R2 U' R2 U2 R",
+        "alg": "U' F U R U' R' F' U2 R U2 R2 U' R2 U' R2 U2 R",
         "count": 1
       }
     ],
@@ -1319,7 +1319,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 1
       },
       {
-        "alg": "U U' R' U2 R' D' R U R' D R U' R' D' R U2 R' D R2 U",
+        "alg": "R' U2 R' D' R U R' D R U' R' D' R U2 R' D R2 U",
         "count": 1
       }
     ],
@@ -1337,7 +1337,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 7
       },
       {
-        "alg": "U U2 R U R' U' R' U R U2 R' z U' R z' R U' z U z' U' R U' R' U",
+        "alg": "U' R U R' U' R' U R U2 R' z U' R z' R U' z U z' U' R U' R' U",
         "count": 3
       },
       {
@@ -1363,7 +1363,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 13
       },
       {
-        "alg": "U2 U' D' U' R2 U R' U R' U' R U' R2 U' D R' U R U2",
+        "alg": "U D' U' R2 U R' U R' U' R U' R2 U' D R' U R U2",
         "count": 7
       }
     ],
@@ -1429,7 +1429,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 16
       },
       {
-        "alg": "U2 U' D' U' R U R' U' D R2 U' R U' R' U R' U R2 U",
+        "alg": "U D' U' R U R' U' D R2 U' R U' R' U R' U R2 U",
         "count": 14
       }
     ],
@@ -1583,7 +1583,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 6
       },
       {
-        "alg": "U U L' U L U L' U' L' D' L U L' u y R U2 R U2",
+        "alg": "U2 L' U L U L' U' L' D' L U L' u y R U2 R U2",
         "count": 1
       }
     ],
@@ -1601,7 +1601,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 7
       },
       {
-        "alg": "U2 U2 R U R' U' R' F R2 U' R' U' R U R' y' R' U'",
+        "alg": "R U R' U' R' F R2 U' R' U' R U R' y' R' U'",
         "count": 4
       },
       {
@@ -1689,7 +1689,7 @@ export const RECOMMENDED_ALGORITHMS = {
         "count": 4
       },
       {
-        "alg": "U U' R2 U' R' U R U' x' U' z' U' R U' R' U' r y R U'",
+        "alg": "R2 U' R' U R U' x' U' z' U' R U' R' U' r y R U'",
         "count": 2
       },
       {
@@ -2716,14 +2716,12 @@ export const ADVANCED_F2L_CASES = [
       "y' R2 U R2 U' R2",
       "L' U' L D R U' R' D'",
       "R U R' U' y' R U R2 U' R",
-      "L' U L D' R U R' D",
       "F r U2 r' F'"
     ],
     "usage": [
       12,
       4,
       3,
-      2,
       1
     ],
     "source": "quest"
@@ -2882,11 +2880,9 @@ export const ADVANCED_F2L_CASES = [
     "setup": "R2 F R2 F' U2 B D2 L2 F' L2 U2 B' U' B D2 B' U",
     "algs": [
       "L U' L' U' R U R' U' R U R'",
-      "R U R' U2 L U L' R U R'",
-      "y' L' U L U2 L U' L' R' U R U' R' U R"
+      "R U R' U2 L U L' R U R'"
     ],
     "usage": [
-      1,
       1,
       1
     ],
@@ -2928,12 +2924,13 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "U' L2 F2 D' F2 R2 U F2 L2 B2 D2 L2 F L D F2 D' F' L",
     "algs": [
-      "L U' L' U D y' R' U' R D'"
+      "L' F D F2 D' L' F' L2 D2 B2 L2 F2 U' R2 F2 D F2 L2 U"
     ],
     "usage": [
-      1
+      0
     ],
-    "source": "quest"
+    "source": "inverse-setup",
+    "generated": true
   },
   {
     "id": "advanced-Kr",
@@ -3058,13 +3055,11 @@ export const ADVANCED_F2L_CASES = [
       "y' R U R2 U' R",
       "U L' U L R U' R' U R U R'",
       "U' L' U L U' R U R' U2 R U' R'",
-      "L' U' L R U2 R' U2 R U' R'",
-      "U2 L' U2 L y R U2 R' U' y L U' L'"
+      "L' U' L R U2 R' U2 R U' R'"
     ],
     "usage": [
       225,
       2,
-      1,
       1,
       1
     ],
@@ -3121,14 +3116,12 @@ export const ADVANCED_F2L_CASES = [
       "R' U R U' y' R' U R",
       "y' L U L' U' y' L U L'",
       "R' U R r U R' U' M",
-      "B R U R' B'",
-      "D' R' U R D d' L' U L"
+      "B R U R' B'"
     ],
     "usage": [
       83,
       16,
       7,
-      2,
       2
     ],
     "source": "quest"
@@ -3160,14 +3153,12 @@ export const ADVANCED_F2L_CASES = [
     "algs": [
       "y' L' B L2 U' L' U2 B'",
       "U2 R B' R' B R U R'",
-      "U' R' U R U' y' R U2 R2 U' R",
       "U2 R' U R U' R' U R y' R' U R",
       "U2 l U' l' B R U R'"
     ],
     "usage": [
       21,
       18,
-      6,
       4,
       1
     ],
@@ -3182,14 +3173,12 @@ export const ADVANCED_F2L_CASES = [
       "y' U L U L' R' U R",
       "U2 R U R2 U' R2 U R'",
       "U2 B U B' U2 y' R' U' R",
-      "R' U' R U' R U R' U2 R U' R'",
-      "U L' U L U R' U' R2 U R'"
+      "R' U' R U' R U R' U2 R U' R'"
     ],
     "usage": [
       104,
       3,
       2,
-      1,
       1
     ],
     "source": "quest"
@@ -3241,14 +3230,10 @@ export const ADVANCED_F2L_CASES = [
     "setup": "F' U2 L U' L2 U L R2 F' D2 R2 B' R2 B D2 F R2 U2 F2",
     "algs": [
       "y' U' L' U' L U y' L U L'",
-      "y z' L' U' L' U L z y L U L'",
-      "U L y' R' U' R F' D' R U R' u",
-      "L U' L' U R' U' R U' y' R' U R"
+      "y z' L' U' L' U L z y L U L'"
     ],
     "usage": [
       66,
-      1,
-      1,
       1
     ],
     "source": "quest"
@@ -3980,15 +3965,11 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "F2 U' L2 D B2 U' B2 U R2 B' R D' L2 R2 U F' R'",
     "algs": [
-      "R U F' R F R' F",
-      "F' R' F U R U F",
       "B' D' R D B F' U F",
       "R' U R2 U F R F' R'",
       "R' U2 R2 U2 R' F' U' F"
     ],
     "usage": [
-      0,
-      0,
       0,
       0,
       0
@@ -4058,12 +4039,10 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "D R2 F2 D F2 D' F2 U L2 B2 D2 L2 F R' U R U2 F U R U'",
     "algs": [
-      "y U R U' R' L' U L",
-      "U' R' U' R U' y' R U' R' U R' U' R"
+      "y U R U' R' L' U L"
     ],
     "usage": [
-      32,
-      1
+      32
     ],
     "source": "quest"
   },
@@ -4240,16 +4219,10 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "D2 R2 F2 D' F2 R2 F2 D R2 D' F2 D' R' D' R' F' R2 F'",
     "algs": [
-      "B R U' B2 U2 R' B'",
-      "F' R' U2 F2 U' R F",
-      "R' U' F2 U2 R F' U2 F2",
       "R' U R B U2 B2 R2 B R2",
       "R' U R F' U' L F' L' F2"
     ],
     "usage": [
-      0,
-      0,
-      0,
       0,
       0
     ],
@@ -4303,15 +4276,9 @@ export const ADVANCED_F2L_CASES = [
     "setup": "U' R' U' R' U R' U F U2 L2 B R2 D2 F D2 F' L2 U2",
     "algs": [
       "R' B' R B R2 U R'",
-      "R' U R2 F R F' R'",
-      "R' U R2 F U' R F' R'",
-      "D B' U D' R D B D'",
-      "R' U R2 F U2 R F' R'"
+      "R' U R2 F R F' R'"
     ],
     "usage": [
-      0,
-      0,
-      0,
       0,
       0
     ],
@@ -4323,12 +4290,13 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "D B' U2 B D' B' D2 L2 F' L2 U2 B D2 F' R2 F R2",
     "algs": [
-      "d' R U' R' L U' L' d' R U' R' L U' L'"
+      "R2 F' R2 F D2 B' U2 L2 F L2 D2 B D B' U2 B D'"
     ],
     "usage": [
-      1
+      0
     ],
-    "source": "quest"
+    "source": "inverse-setup",
+    "generated": true
   },
   {
     "id": "advanced-Oh",
@@ -4441,11 +4409,9 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "F' U2 B L2 B2 F' L2 B D2 F2 U' F D2 F' U'",
     "algs": [
-      "L U L' U D' L' U L D",
       "y' L' U L U' D2 L' U L D2"
     ],
     "usage": [
-      2,
       2
     ],
     "source": "quest"
@@ -4475,12 +4441,13 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "R2 D R2 D2 L2 U' R2 U' L2 D B2 L R' U2 L' R'",
     "algs": [
-      "L U L' U2 D' L' U' L D"
+      "R L U2 R L' B2 D' L2 U R2 U L2 D2 R2 D' R2"
     ],
     "usage": [
-      1
+      0
     ],
-    "source": "quest"
+    "source": "inverse-setup",
+    "generated": true
   },
   {
     "id": "advanced-Xp",
@@ -4501,11 +4468,9 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "R' D2 R F2 L B2 L' F2 L B2 L' U R' D2 R U'",
     "algs": [
-      "y' L' U' L U D d L' U' L D'",
       "L U' L' U R U' R' U2 R U' R'"
     ],
     "usage": [
-      1,
       1
     ],
     "source": "quest"
@@ -4553,15 +4518,13 @@ export const ADVANCED_F2L_CASES = [
       "y' U' L' U L R' U2 R",
       "U' L U L' y' R' U R",
       "U' L U L' F' U F",
-      "U' L F' U2 F L'",
-      "L U L' U R' U' R x U R' U' R"
+      "U' L F' U2 F L'"
     ],
     "usage": [
       11,
       5,
       5,
-      2,
-      1
+      2
     ],
     "source": "quest"
   },
@@ -4875,20 +4838,13 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "U' B2 R2 U R2 D' F2 U2 R2 F2 D R2 B' D' F2 D B' U'",
     "algs": [
-      "D B' D' B' U R2 B",
-      "R B2 U R' D' R' D",
-      "B' F' R' U2 R2 B R' F",
-      "B2 U' B F' U B2 U F",
-      "L B' R B2 U2 B' L' R'"
+      "U B D' F2 D B R2 D' F2 R2 U2 F2 D R2 U' R2 B2 U"
     ],
     "usage": [
-      0,
-      0,
-      0,
-      0,
       0
     ],
-    "source": "bird"
+    "source": "inverse-setup",
+    "generated": true
   },
   {
     "id": "advanced-Hh",
@@ -4926,15 +4882,11 @@ export const ADVANCED_F2L_CASES = [
     "advanced": true,
     "setup": "U' B2 D' B2 U L2 R2 F2 U' F2 R2 U F' L D F2 D' F' L",
     "algs": [
-      "B' U B2 U2 B' R U2 R'",
-      "L U' L2 U2 L F' U2 F",
       "F' L U' L2 U2 L U2 F",
       "R B' U B2 U2 B' U2 R'",
       "F' U' L U' L2 U2 L U2 F"
     ],
     "usage": [
-      0,
-      0,
       0,
       0,
       0

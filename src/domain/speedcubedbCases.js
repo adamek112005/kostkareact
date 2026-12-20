@@ -537,9 +537,9 @@ export const SPEEDCUBEDB_CASES = [
     "algs": [
       "L' R U2 R' L",
       "U' y' U R U' R2 U R",
-      "U' U L' U L U2 R U' R'",
-      "U' U L' U2 L U R U' R'",
-      "U' U L' R U2 L R'"
+      "L' U L U2 R U' R'",
+      "L' U2 L U R U' R'",
+      "L' R U2 L R'"
     ],
     "usage": [
       0,

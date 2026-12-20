@@ -3,6 +3,7 @@ import { VERIFY_ENGINE } from './diagrams.js';
 import { OLL_CASES, PLL_CASES } from './algorithms.js';
 import { RECOMMENDED_ALGORITHMS } from './recommendedAlgorithms.js';
 import { areMovesNearlySimultaneous } from './sliceInference.js';
+import { normalizeFaceMove } from './faceMove.js';
 
 const reference = Array.from({ length: 54 }, (_, index) => String.fromCharCode(0x100 + index)).join('');
 const rotate = (state, path) => path.reduce(applyCubeRotation, state);
@@ -41,14 +42,23 @@ export function consensusRotations(matches, stageStart, stageIndex, length) {
 export function matchRecordedAlgorithm(moves, algorithm, { allowTimedSlices = true, ignoreBoundaryU = false } = {}) {
   let parsed = VERIFY_ENGINE.parseAlg(algorithm);
   if (!parsed || !moves.length) return [];
+  if (moves.some(move => /[13w]|2'/.test(move.m))) {
+    moves = moves.map(move => ({ ...move, m: normalizeFaceMove(move.m) || move.m }));
+  }
   if (ignoreBoundaryU) {
-    // Keep rotations in place while ignoring leading/trailing U turns in the catalog.
-    parsed = parsed.slice();
-    let first = parsed.findIndex(token => !'xyz'.includes(token.sym));
-    while (first >= 0 && parsed[first].sym === 'U') { parsed.splice(first, 1); first = parsed.findIndex(token => !'xyz'.includes(token.sym)); }
-    let last = parsed.findLastIndex(token => !'xyz'.includes(token.sym));
-    while (last >= 0 && parsed[last].sym === 'U') { parsed.splice(last, 1); last = parsed.findLastIndex(token => !'xyz'.includes(token.sym)); }
-    if (first < 0 || last < 0) return [];
+    // Only the original upper face is AUF. After x/z, a written U can
+    // be an essential side turn (e.g. Ja or Na).
+    let frame = reference;
+    const roles = parsed.map(token => {
+      if ('xyz'.includes(token.sym)) {
+        frame = applyCubeRotation(frame, notation(token));
+        return 'rotation';
+      }
+      return token.sym === 'U' && frame[4] === reference[4] ? 'auf' : 'turn';
+    });
+    const first = roles.indexOf('turn'), last = roles.lastIndexOf('turn');
+    if (first < 0) return [];
+    parsed = parsed.filter((_, i) => roles[i] !== 'auf' || (i >= first && i <= last));
     const starts = [0], ends = [moves.length];
     while (starts.at(-1) < moves.length && /^U(?:2|')?$/.test(moves[starts.at(-1)].m)) starts.push(starts.at(-1) + 1);
     while (ends.at(-1) > 0 && /^U(?:2|')?$/.test(moves[ends.at(-1) - 1].m)) ends.push(ends.at(-1) - 1);

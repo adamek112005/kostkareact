@@ -20,7 +20,7 @@ test('records catalog rotations only when all matching variants agree', () => {
 });
 
 test('matches OLL and PLL alternatives even when they are not in the recommended list', () => {
-  for (const [kind, id, catalog] of [['oll', 1, OLL_CASES], ['pll', 'F', PLL_CASES]]) {
+  for (const [kind, id, catalog] of [['oll', 2, OLL_CASES], ['pll', 'F', PLL_CASES]]) {
     const item = catalog.find(entry => entry.id === id);
     const recommended = new Set((RECOMMENDED_ALGORITHMS[kind.toUpperCase()][id] || []).map(entry => entry.alg));
     const algorithm = item.algs.find(alg => !recommended.has(alg) && VERIFY_ENGINE.parseAlg(alg)?.every(token => !'xyz'.includes(token.sym)));
