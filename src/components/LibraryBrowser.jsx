@@ -3,6 +3,7 @@ import { useAlgorithmPreferences } from './AlgorithmPreferences.jsx';
 import { inUse, manualLevel } from '../domain/algorithmPreferences.js';
 import { browseCases } from '../domain/libraryBrowser.js';
 import { levels } from '../domain/mastery.js';
+import HomeIcon from './HomeIcon.jsx';
 import { Coverage, LevelBadge } from './Mastery.jsx';
 import CaseImage from './CaseImage.jsx';
 import './libraryBrowser.css';
@@ -86,7 +87,7 @@ export default function LibraryBrowser({ set, items, advanced, switchTab, master
           const label = item.advanced ? item.name : set + ' ' + item.id;
           return <button className="algorithm-case" key={item.id} onClick={() => openCase(item)} title={item.name || label}>
             <span className="library-image"><CaseImage instant set={set} item={item} /></span>
-            <strong>{label}{item.algs.some(alg => inUse(preferences,set,item,alg)) && <span aria-label="In use"> ✓</span>}</strong>
+            <strong>{label}{item.algs.some(alg => inUse(preferences,set,item,alg)) && <span aria-label="In use"><HomeIcon name="Check" /></span>}</strong>
             {f2l && <small>{manualLevel(preferences,set,item)}</small>}
             {!f2l && <>
               <LevelBadge set={set} id={item.id} counts={mastery} />

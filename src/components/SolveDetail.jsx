@@ -1,3 +1,4 @@
+import HomeIcon from './HomeIcon.jsx';
 import { lazy, Suspense, useState } from 'react';
 import Notice from './Notice.jsx';
 import SolvePhaseCards from './SolvePhaseCards.jsx';
@@ -9,20 +10,20 @@ export function SolveDetailHeader({ solve, onClose, onReuseScramble }) {
   const date = typeof solve.solvedAt === 'string' ? new Date(solve.solvedAt) : null;
   const dateLabel = date && Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null;
   return <>
-    <div className="section-heading"><h2>Solve breakdown</h2><button aria-label="Close solve analysis" onClick={onClose}>✕</button></div>
+    <div className="section-heading"><h2>Solve breakdown</h2><button aria-label="Close solve analysis" onClick={onClose}><HomeIcon name="Close" /></button></div>
     {dateLabel && <p className="solve-recorded-date">Solved: <time dateTime={solve.solvedAt}>{dateLabel}</time></p>}
-    <div className="solve-scramble"><span>Scramble: <code>{solve.scramble || '—'}</code></span>{solve.scramble && <button className="repeat-scramble-button" onClick={onReuseScramble} title="Repeat this scramble" aria-label="Repeat this scramble">↺</button>}</div>
+    <div className="solve-scramble"><span>Scramble: <code>{solve.scramble || '—'}</code></span>{solve.scramble && <button className="repeat-scramble-button" onClick={onReuseScramble} title="Repeat this scramble" aria-label="Repeat this scramble"><HomeIcon name="Restart" /></button>}</div>
   </>;
 }
 
 export function SolveDetailActions({ solve, onUpdate, onDelete, onError, onReconstruction }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   async function perform(action) { try { await action(); } catch { onError?.('Could not save the change.'); } }
-  return <div className="csv-actions">
+  return <div className="csv-actions solve-actions">
     <button aria-pressed={Boolean(solve.plus2)} onClick={() => perform(() => onUpdate({ plus2: !solve.plus2 }))}>+2</button>
     <button aria-pressed={Boolean(solve.dnf)} onClick={() => perform(() => onUpdate({ dnf: !solve.dnf }))}>DNF</button>
-    <button onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}>{confirmDelete ? 'Confirm delete' : 'Delete'}</button>
-    {onReconstruction && <button className="reconstruction-action" onClick={onReconstruction}>Reconstruction</button>}
+    <button className={confirmDelete ? "danger-solid" : "danger-soft"} onClick={() => confirmDelete ? perform(onDelete) : setConfirmDelete(true)}><HomeIcon name="Trash" />{confirmDelete ? 'Confirm delete' : 'Delete'}</button>
+    {onReconstruction && <button className="reconstruction-action" onClick={onReconstruction}><HomeIcon name="Play" />Reconstruction</button>}
   </div>;
 }
 

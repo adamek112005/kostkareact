@@ -1,3 +1,4 @@
+import HomeIcon from './HomeIcon.jsx';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import ProgressChart from './ProgressChart.jsx';
 import StatsOverview from './StatsOverview.jsx';
@@ -76,7 +77,7 @@ function Statistics({ solves, onOpenSet, onReplay, children }) {
         <option value="custom">Custom</option>
       </select>}
       <div className="stats-manage">
-        <button type="button" aria-label="Manage solves" aria-expanded={manage} onClick={() => setManage(!manage)}>⋮</button>
+        <button type="button" aria-label="Manage solves" aria-expanded={manage} onClick={() => setManage(!manage)}><HomeIcon name="More" /></button>
         {manage && <div className="manage-popover" onChange={() => setManage(false)} onClick={e => { if (e.target.closest('button')) setManage(false); }}>{children}</div>}
       </div>
       <button type="button" onClick={() => history.back()} aria-label="Close statistics">

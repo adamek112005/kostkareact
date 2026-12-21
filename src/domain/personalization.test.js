@@ -2,6 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_PROFILE, normalizePersonalization, profileVariables, applyThemePreset, TILE_IDS } from './personalization.js';
 
+test('photo readability is optional and safe for older profiles', () => {
+  assert.equal(normalizePersonalization({}).improveReadability, true);
+  assert.equal(normalizePersonalization({ improveReadability: false }).improveReadability, false);
+});
+
+test('automatic contrast respects manually selected foreground colors', () => {
+  const profile = { buttonColor: '#ffffff', accentColor: '#111111', tiles: { color: '#eeeeee' } };
+  const automatic = profileVariables(profile);
+  assert.equal(automatic['--personal-button-text'], '#000000');
+  assert.equal(automatic['--on-accent'], '#ffffff');
+  assert.equal(automatic['--personal-tile-text'], '#000000');
+  const manual = profileVariables({ ...profile, buttonTextColor: '#123456', onAccentColor: '#eeeeee', tiles: { ...profile.tiles, textColor: '#333333' } });
+  assert.equal(manual['--personal-button-text'], '#123456');
+  assert.equal(manual['--on-accent'], '#eeeeee');
+  assert.equal(manual['--personal-tile-text'], '#333333');
+});
+
 test('missing and malformed profile fields are safely migrated', () => {
   const p = normalizePersonalization({ theme: 'bad', font: 'unknown', fontSize: Infinity, textColor: 'red;}', chart: { size: 999, colors: { cross: '#f00', pll: '#123456' } }, tiles: { order: ['ao12', 'ao12', 'invalid'], visible: ['ao5', 'ao5', 'invalid'] } });
   assert.equal(p.theme, 'night');

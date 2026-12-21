@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import HomeIcon from './HomeIcon.jsx';
 import CaseImage from './CaseImage.jsx';
 import Modal from './Modal.jsx';
 import { VariantControls, useAlgorithmPreferences } from './AlgorithmPreferences.jsx';
@@ -58,7 +59,7 @@ function CaseAlgorithms({ item, set, variants, shared, ready }) {
       return <li key={alg}>
         <div className="case-analysis-algorithm-meta">
           <div className="case-analysis-tags">
-            {index === 0 && item.usage?.[0] > 0 && <span className="algorithm-best">Best</span>}
+            {index === 0 && item.usage?.[0] > 0 && <span className="algorithm-best"><HomeIcon name="Crown" />Best</span>}
             {ready && maxUses > 0 && variant.count === maxUses && <span>Most used</span>}
             {ready && variant.timed >= 3 && variant.median === fastest && <span>Fastest</span>}
           </div>

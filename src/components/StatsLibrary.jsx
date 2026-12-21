@@ -1,3 +1,4 @@
+import HomeIcon from './HomeIcon.jsx';
 import { Coverage, useMastery } from './Mastery.jsx';
 import { OLL_CASES, PLL_CASES, F2L_CASES } from '../domain/algorithms.js';
 import StatsSection from './StatsSection.jsx';
@@ -28,7 +29,7 @@ export default function StatsLibrary({ snapshot, onOpenSet, solves, active }) {
         <button className="practice-row" key={set+item.id} onClick={() => onOpenSet(set,item.id)}>
           <span className="stats-set-image"><CaseImage instant set={set} item={item} /></span>
           <span>{set} {item.id}<small>Recognition {(rec/count/1000).toFixed(2)}s</small></span>
-          <strong>{(time/count/1000).toFixed(2)}s</strong><span>›</span>
+          <strong>{(time/count/1000).toFixed(2)}s</strong><HomeIcon name="Chevron" reverse />
         </button>) : <p className="stats-empty">{snapshot ? 'Cases appear after five timed attempts.' : 'Analyzing cases…'}</p>}
     </StatsSection>
     <StatsSection name="coverage" title="Coverage">

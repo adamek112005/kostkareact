@@ -27,7 +27,7 @@ export default function GeneralSettings({
   return <div className="general-settings">
     <section className="settings-group" aria-labelledby="settings-cube-title">
       <div className="settings-group-heading"><h3 id="settings-cube-title"><Icon name="cube" /> Cube</h3><CubertIcon /></div>
-      <div className="settings-simulation" role="radiogroup" aria-labelledby="settings-simulation-label"><span id="settings-simulation-label">Simulation</span><div className="settings-segmented">{['Off', '2D', '3D'].map(option => <label key={option}><input type="radio" name="cube-simulation" value={option} checked={cubeView === option} onChange={() => setCubeView(option)} /><span>{option}</span></label>)}</div></div>
+      <div className="settings-simulation" role="radiogroup" aria-labelledby="settings-simulation-label"><span id="settings-simulation-label">Simulation</span><div className="settings-segmented">{['Off', '2D', '3D'].map(option => <label key={option}><input type="radio" name="cube-simulation" value={option} checked={cubeView === option} onChange={() => setCubeView(option)} /><span>{option === 'Off' ? 'Target' : option}</span></label>)}</div></div>
       <label className="settings-select-row"><span>3D texture</span><select disabled={textureBusy} value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}>{Object.entries(CUBE_TEXTURES).map(([key,title]) => <option key={key} value={key}>{title}</option>)}</select></label>
       {cubeTexture === 'cubert' && <label className="settings-toggle-row">
         <span>Cubert mouth animations</span>

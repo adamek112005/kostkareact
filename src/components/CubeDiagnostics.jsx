@@ -7,6 +7,7 @@ function measurement(value, unit, ageMs) {
   return value + unit + (ageMs == null ? '' : ` · ${Math.round(ageMs / 1000)}s ago`);
 }
 
+import HomeIcon from './HomeIcon.jsx';
 export default function CubeDiagnostics({ getDiagnostics, clearDiagnostics }) {
   const [snapshot, setSnapshot] = useState(getDiagnostics);
   const [message, setMessage] = useState('');
@@ -58,7 +59,7 @@ export default function CubeDiagnostics({ getDiagnostics, clearDiagnostics }) {
       {stats.lastSignalGapMs != null && <div><dt>Silence before disconnect</dt><dd>{stats.lastSignalGapMs} ms</dd></div>}
     </dl>}
     <p>Records recent connection events, move notation, timing and cube states. MAC addresses and device IDs are not included. The log stays in memory until the page is reloaded.</p>
-    <div className="csv-actions"><button onClick={copy} disabled={!snapshot.entries.length}>Copy log</button><button onClick={download} disabled={!snapshot.entries.length || saving}>Download JSON</button><button onClick={() => { clearDiagnostics(); setSnapshot(getDiagnostics()); setMessage('Log cleared.'); }}>Clear</button></div>
+    <div className="csv-actions"><button onClick={copy} disabled={!snapshot.entries.length}>Copy log</button><button onClick={download} disabled={!snapshot.entries.length || saving}><HomeIcon name="Download" />Download JSON</button><button onClick={() => { clearDiagnostics(); setSnapshot(getDiagnostics()); setMessage('Log cleared.'); }}>Clear</button></div>
     {message && <p role="status">{message}</p>}
     <p>{snapshot.entries.length} events{snapshot.discarded ? ` · ${snapshot.discarded} older events removed` : ''}</p>
     <pre className="cube-diagnostics-log" aria-label="Connection diagnostic events">{snapshot.entries.length ? contents : 'No events recorded yet.'}</pre>

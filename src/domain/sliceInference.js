@@ -30,6 +30,12 @@ export function areMovesNearlySimultaneous(first, second) {
 export function inferSlicePair(first, second) {
   if (first?.turnCount || second?.turnCount) return null;
   if (!areMovesNearlySimultaneous(first, second)) return null;
+  return oppositeSlice(first, second);
+}
+
+// Geometric candidate only. Without timing, require a full catalog match.
+export function oppositeSlice(first, second) {
+  if (first?.turnCount || second?.turnCount) return null;
   const a = normalizeFaceMove(first.m), b = normalizeFaceMove(second.m);
   if (!a || !b || !/^[URFDLB](?:2|')?$/.test(a) || !/^[URFDLB](?:2|')?$/.test(b)) return null;
   const faces = [a, b].sort((x, y) => x[0].localeCompare(y[0])).join(' ');

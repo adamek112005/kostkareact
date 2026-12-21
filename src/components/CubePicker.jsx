@@ -31,12 +31,12 @@ export default function CubePicker({ onClose, onConnect }) {
     setCubes(readSavedCubes());
   }
 
-  return <Modal title="Choose a cube" onClose={onClose}>
+  return <Modal title="Choose a cube" className="picker-panel" onClose={onClose}>
     <p className="cube-picker-note">Select the same cube in the Bluetooth window that opens next.</p>
     {error && <p className="cube-picker-error" role="alert">{error}</p>}
     {cubes.length > 0 && <ul className="cube-picker-list">{cubes.map(cube => <li key={cube.id}>
       <div className="cube-picker-info"><strong>{cube.name}</strong><div className="cube-picker-address"><span>{visibleMacs.has(cube.id) ? cube.mac : '••:••:••:••:••:••'}</span><button type="button" className="cube-picker-eye" onClick={() => toggleMac(cube.id)} aria-label={`${visibleMacs.has(cube.id) ? 'Hide' : 'Show'} MAC address for ${cube.name}`} aria-pressed={visibleMacs.has(cube.id)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>{visibleMacs.has(cube.id) && <path d="M3 3l18 18"/>}</svg></button></div></div>
-      <div className="cube-picker-actions"><button onClick={() => onConnect(cube.id)}>Connect</button><button onClick={() => editMac(cube)}>Edit MAC</button><button onClick={() => forget(cube)}>Forget</button></div>
+      <div className="cube-picker-actions"><button onClick={() => onConnect(cube.id)}>Connect</button><button onClick={() => editMac(cube)}>Edit MAC</button><button className="danger-soft" onClick={() => forget(cube)}>Forget</button></div>
     </li>)}</ul>}
     {!cubes.length && <p className="cube-picker-note">No saved cubes yet. Connect a cube to add it to this list.</p>}
     <button className="cube-picker-new" onClick={() => onConnect(null)}>{cubes.length ? 'Find another cube' : 'Find a cube'}</button>

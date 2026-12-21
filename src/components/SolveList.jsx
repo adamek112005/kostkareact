@@ -4,6 +4,7 @@ import { sortSolveEntries } from '../domain/solveList.js';
 
 const PAGE_SIZE = 500;
 
+import HomeIcon from './HomeIcon.jsx';
 export default function SolveList({ solves, onSelect, sortBy, setSortBy, direction, setDirection, page, setPage, includeDnf, setIncludeDnf }) {
   const listRef = useRef(null);
   const scrollbarRef = useRef(null);
@@ -94,16 +95,16 @@ export default function SolveList({ solves, onSelect, sortBy, setSortBy, directi
         </select>
       </label>
       <button type="button" className="solve-sort-direction" onClick={() => { setDirection(direction === 'asc' ? 'desc' : 'asc'); setPage(0); }} aria-label={`Sort ${direction === 'asc' ? 'descending' : 'ascending'}`}>
-        {direction === 'asc' ? 'ASC ↑' : 'DESC ↓'}
+        {direction.toUpperCase()}<HomeIcon name="Up" reverse={direction === 'desc'} />
       </button>
-      <label className="solve-dnf-filter"><span>Include DNF</span><span className="solve-dnf-switch"><input type="checkbox" checked={includeDnf} onChange={event => { setIncludeDnf(event.target.checked); setPage(0); }} /></span></label>
+      <label className="solve-dnf-filter"><span aria-label="Include DNF"><span className="include-word">Include </span>DNF</span><span className="solve-dnf-switch"><input role="switch" aria-label="Include DNF" type="checkbox" checked={includeDnf} onChange={event => { setIncludeDnf(event.target.checked); setPage(0); }} /></span></label>
     </div>
     {ordered.length ? <>
       <div className="solve-list-scroll-wrap">
       <div className="solve-list-scroll" id={listId} ref={listRef} role="region" aria-label="Solve results" tabIndex={0} onScroll={updateScrollbar}>
         <ul className="solves">{rows.map(({ solve, index, number }) => <li key={`${solve.id ?? 'solve'}-${index}`}>
-          <button type="button" className={`solve-button${solve.dnf ? ' is-dnf' : ''}`} onClick={() => onSelect(solve.id)}>
-            <span>#{number}</span><strong>{formatSolveTime(solve)}</strong><span>{solve.manual || solve.count == null ? '—' : solve.count} moves</span><span>{solve.manual || solve.tps == null ? '—' : solve.tps} TPS</span><span className="solve-row-chevron" aria-hidden="true">›</span>
+          <button type="button" className={`solve-button${solve.dnf ? ' is-dnf' : solve.plus2 ? ' is-plus' : ''}`} onClick={() => onSelect(solve.id)}>
+            <span>#{number}</span><strong>{formatSolveTime(solve)}</strong><span>{solve.manual || solve.count == null ? '—' : solve.count} moves</span><span>{solve.manual || solve.tps == null ? '—' : solve.tps} TPS</span><span className="solve-row-chevron" aria-hidden="true"><HomeIcon name="Chevron" reverse /></span>
           </button>
         </li>)}</ul>
       </div>
@@ -126,7 +127,7 @@ export default function SolveList({ solves, onSelect, sortBy, setSortBy, directi
         <span className="solve-scrollbar-thumb" ref={thumbRef} />
       </div>
       </div>
-      <div className="solve-pagination"><button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button><span>Page {currentPage + 1} of {pages}</span><button type="button" disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)}>Next</button></div>
+      <div className="solve-pagination"><button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} aria-label="Previous page"><HomeIcon name="Chevron" />Previous</button><span>Page {currentPage + 1} of {pages}</span><button type="button" disabled={currentPage >= pages - 1} onClick={() => setPage(currentPage + 1)} aria-label="Next page">Next<HomeIcon name="Chevron" reverse /></button></div>
     </> : <p>{solves.length ? 'No solves match this filter.' : 'No solves yet.'}</p>}
   </div>;
 }

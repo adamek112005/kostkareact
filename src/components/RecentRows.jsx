@@ -30,7 +30,7 @@ export default function RecentRows({ solves, tiles, editing, pending, item, onOp
     };
     return <li key={solve.id ?? index}>
       <button {...props} data-columns={columns.length}
-        className="recent-solve-card" onClick={() => onOpen(solve.id)}>
+        className="recent-solve-card" data-penalty={solve.dnf ? "dnf" : solve.plus2 ? "plus" : undefined} onClick={() => onOpen(solve.id)}>
         <TileFrame shape={shape} radius={style?.radius} />
         {columns.map(key => cells[key])}
         {pending && !index && <small style={{gridColumn:'1/-1'}}>Saving…</small>}

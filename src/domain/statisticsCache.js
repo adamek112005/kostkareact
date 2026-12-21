@@ -2,7 +2,7 @@ import { summarizeSolves } from './statistics.js';
 import { calculateSolveMetrics } from './solveMetrics.js';
 import { averageStages } from './trainingStats.js';
 import { dashboardInsights } from './dashboardInsights.js';
-import { prepareUsageStages } from './algorithmUsage.js';
+import { prepareUsageStages, USAGE_VERSION } from './algorithmUsage.js';
 
 // Derived data only: deleting this database never deletes solve history.
 const VERSION = 3;
@@ -92,7 +92,7 @@ export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto
       } catch { /* Continue without persistent caching. */ }
     },
     usageStages(solve, refresh = false) {
-      return cached(`usage-timing-v3:${String(solve.id)}`, { catalogVersion: 4, dnf: solve.dnf, manual: solve.manual, scramble: solve.scramble, moves: solve.moves, timingApproximate: solve.timingApproximate, ms: solve.ms, time: solve.time }, () => computeUsage(solve), refresh);
+      return cached(`usage-timing-v3:${String(solve.id)}`, { catalogVersion: USAGE_VERSION, dnf: solve.dnf, manual: solve.manual, scramble: solve.scramble, moves: solve.moves, timingApproximate: solve.timingApproximate, ms: solve.ms, time: solve.time }, () => computeUsage(solve), refresh);
     },
     statistics(solves, overview = false) {
       return cached('stats-cards-' + (overview || 'all'), [STAGE_VERSION, solves], async () => {

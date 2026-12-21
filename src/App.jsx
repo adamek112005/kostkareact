@@ -297,14 +297,14 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
   }
   return (
     <AlgorithmProvider personalization={personalization} solves={solves} active={showStatistics || !!selectedSolve}>
-    <main {...editor.handlers} data-cubert-mouth-animations={cubertMouthAnimations}
+    <main data-readable={profile.improveReadability && profile.backgroundMode !== 'none' && (profile.backgroundMode === 'custom' ? personalization.hasActiveBackground : ['ocean','sunset'].includes(profile.theme))} {...editor.handlers} data-cubert-mouth-animations={cubertMouthAnimations}
       className={`app${running ? ' is-solving' : ''}${editing ? ' editing-home' : ''}${editing && editor.selected ? ' editing-item' : ''}`}>
       <header className="app-header">
         <div className="connection-controls">
           <button {...item('connect')} onClick={startCubeConnection} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>
-            {icon('connect')}{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : label('connect')}
+            <HomeIcon name={elements.connect?.icon ?? 'Bluetooth'} />{timer.status === 'connected' && <i className="connected-dot" aria-hidden="true" />}{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : label('connect')}
           </button>
-          {(editing || timer.status === 'connected') && <span {...item('battery')} className="battery" aria-label={`Battery ${battery == null ? 'unknown' : `${battery}%`}`}>
+          {(editing || timer.status === 'connected') && <span data-low={battery != null && battery <= 15} {...item('battery')} className="battery" aria-label={`Battery ${battery == null ? 'unknown' : `${battery}%`}`}>
             <HomeIcon name={elements.battery?.icon} value={battery}>
               <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={battery == null ? 0 : 13 * Math.max(0, Math.min(100, battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>
             </HomeIcon>{battery == null ? '—' : `${battery}%`}
@@ -317,7 +317,7 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
       {!running && appUpdate && <Notice homeProps={item('notice')} key={`app-update-${appUpdate.versionCode}`}>Cubert {appUpdate.versionName} is available. <a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
       {timer.message && <Notice homeProps={item('notice')} role="alert" key={timer.message}>{timer.message}</Notice>}
       <section style={{ ...Object.fromEntries(profile.home.rows.map((id, i) => ['--row-' + id, i])) }} className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
-        <div className="timer-controls solve-hidden"><button {...item("previous")} onClick={() => { inspection.reset(); timer.previousScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Previous scramble"><HomeIcon name={elements.previous?.icon}>←</HomeIcon></button><button {...item("reset")} onClick={() => { inspection.reset(); timer.reset(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Reset cube state to solved" title="Solve the physical cube first, then reset its tracked position">{icon("reset")}{label('reset')}</button><button {...item("next")} onClick={() => { inspection.reset(); timer.nextScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Next scramble"><HomeIcon name={elements.next?.icon} reverse>→</HomeIcon></button></div>
+        <div className="timer-controls solve-hidden"><button {...item("previous")} onClick={() => { inspection.reset(); timer.previousScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Previous scramble"><HomeIcon name={elements.previous?.icon || 'Arrow'} /></button><button {...item("reset")} onClick={() => { inspection.reset(); timer.reset(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Reset cube state to solved" title="Solve the physical cube first, then reset its tracked position"><HomeIcon name={elements.reset?.icon ?? 'Restart'} />{elements.reset?.text || 'Reset'}</button><button {...item("next")} onClick={() => { inspection.reset(); timer.nextScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Next scramble"><HomeIcon name={elements.next?.icon || 'Arrow'} reverse /></button></div>
         <ScrambleDisplay homeProps={item('scramble')} shape={elements.scramble?.shape} key={timer.scramble}
           scramble={timer.scramble} progress={timer.scrambleProgress} phase={timer.phase} readyToSolve={timer.readyToSolve}
           bubble={displayView === '3D' && cubeTexture === 'cubert'} scrambleSettings={scrambleSettings} />
@@ -394,9 +394,9 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
           onDiagnostics={() => { closeSettings(); setShowDiagnostics(true); }} />
       </Modal>}
       {showPersonalization && <Modal title="Personalization" onClose={closePersonalization} className="settings-modal"><Suspense fallback={<p>Loading personalization…</p>}><Personalization model={personalization} onClose={closePersonalization} onEditHome={() => { setShowPersonalization(false); editor.begin(); }} /></Suspense></Modal>}
-      {showAccount && <Modal title="Account & sync" onClose={() => setShowAccount(false)}><AccountPanel auth={auth} syncStatus={solvesState.syncStatus} onSync={reload} onGuest={() => setShowAccount(false)} devices={solvesState.devices} outgoingTransfers={solvesState.outgoingTransfers} transferMessage={solvesState.transferMessage} transferWarnings={solvesState.transferWarnings} onSend={solvesState.sendTransfer} onCancelTransfer={solvesState.cancelTransfer} onClearWarnings={solvesState.clearTransferWarnings} /></Modal>}
-      {showDiagnostics && <Modal title="Connection diagnostics" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}
-      {backupPreview && <Modal title="Import solves" onClose={() => setBackupPreview(null)}>
+      {showAccount && <Modal title="Account & sync" className="account-panel" onClose={() => setShowAccount(false)}><AccountPanel auth={auth} syncStatus={solvesState.syncStatus} onSync={reload} onGuest={() => setShowAccount(false)} devices={solvesState.devices} outgoingTransfers={solvesState.outgoingTransfers} transferMessage={solvesState.transferMessage} transferWarnings={solvesState.transferWarnings} onSend={solvesState.sendTransfer} onCancelTransfer={solvesState.cancelTransfer} onClearWarnings={solvesState.clearTransferWarnings} /></Modal>}
+      {showDiagnostics && <Modal title="Connection diagnostics" className="diagnostics-panel" onClose={() => setShowDiagnostics(false)}><CubeDiagnostics getDiagnostics={timer.getDiagnostics} clearDiagnostics={timer.clearDiagnostics} /></Modal>}
+      {backupPreview && <Modal title="Import solves" className="import-summary" onClose={() => setBackupPreview(null)}>
         <p>Source: <strong>{importInfo?.source}</strong></p><p>Results in file: <strong>{backupPreview.length}</strong></p>
         {importInfo?.skipped > 0 && <p>Skipped unsupported puzzle results: <strong>{importInfo.skipped}</strong></p>}
         <p>Possible duplicates: <strong>{planBackupImport(backupPreview, solves).duplicates}</strong></p>

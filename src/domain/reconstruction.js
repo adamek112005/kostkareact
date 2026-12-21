@@ -92,9 +92,16 @@ export function reconstructionTimeLabel(solve, moves, index) {
 // Group pairs only within one stage; the underlying move positions stay unchanged.
 export function groupStageMoves(moves, start, end, { inferSlices = false, catalogGroups = null } = {}) {
   const groups = [];
+  const priority = group => group?.preferred || group?.catalogSlice || (group?.label && /^[urfdlb]/.test(group.label));
   for (let index = start; index < end;) {
     const first = moves[index];
     const catalog = catalogGroups?.get(index);
+    if (priority(catalog) && catalog.end <= end) {
+      const approximate = moves.slice(index, catalog.end).some(move => move.approximate || move.t === null);
+      groups.push({ ...catalog, approximate });
+      index = catalog.end;
+      continue;
+    }
     const slice = inferSlices && index + 1 < end ? inferSlicePair(first, moves[index + 1]) : null;
     let sliceDouble = null;
     if (inferSlices && !slice && index + 3 < end && first.m === moves[index + 1].m && moves[index + 2].m === moves[index + 3].m && !first.m.endsWith('2') && !moves[index + 2].m.endsWith('2')) {
@@ -105,7 +112,7 @@ export function groupStageMoves(moves, start, end, { inferSlices = false, catalo
     let repetitions = 1;
     if (!slice && !sliceDouble && !first.turnCount && /^[URFDLBMESurfdlb](?:')?$/.test(first.m)) {
       while (repetitions < 4 && index + repetitions < end && moves[index + repetitions].m === first.m &&
-        !moves[index + repetitions].turnCount &&
+        !moves[index + repetitions].turnCount && !priority(catalogGroups?.get(index + repetitions)) &&
         !(inferSlices && index + repetitions + 1 < end && inferSlicePair(moves[index + repetitions], moves[index + repetitions + 1]))) repetitions++;
     }
     if (!slice && !sliceDouble && repetitions === 1 && !first.turnCount && catalog && catalog.end <= end) {

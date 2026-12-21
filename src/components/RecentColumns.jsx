@@ -1,5 +1,6 @@
 import { COLUMNS, MAX_RECENT } from '../domain/recentColumns.js';
 
+import HomeIcon from './HomeIcon.jsx';
 export default function RecentColumns({ tiles, update }) {
   function move(index, delta) {
     const order = [...tiles.columns];
@@ -15,8 +16,8 @@ export default function RecentColumns({ tiles, update }) {
     <strong>Columns</strong>
     {tiles.columns.map((key, index) => <div key={key}>
       <label><input type="checkbox" checked={tiles[key]} onChange={event => update(key, event.target.checked)} />{COLUMNS[key]}</label>
-      <button type="button" aria-label={'Move ' + COLUMNS[key] + ' left'} disabled={!index} onClick={() => move(index,-1)}>←</button>
-      <button type="button" aria-label={'Move ' + COLUMNS[key] + ' right'} disabled={index === tiles.columns.length-1} onClick={() => move(index,1)}>→</button>
+      <button type="button" aria-label={'Move ' + COLUMNS[key] + ' left'} disabled={!index} onClick={() => move(index,-1)}><HomeIcon name="Arrow" /></button>
+      <button type="button" aria-label={'Move ' + COLUMNS[key] + ' right'} disabled={index === tiles.columns.length-1} onClick={() => move(index,1)}><HomeIcon name="Arrow" reverse /></button>
     </div>)}
     {!tiles.columns.some(key => tiles[key]) && <small>Rows hidden. Show more still opens all solves.</small>}
   </div>;

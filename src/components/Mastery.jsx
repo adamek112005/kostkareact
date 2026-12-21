@@ -86,7 +86,7 @@ export function Coverage({ counts, only }) {
       const total = Object.values(totals).reduce((a,b) => a+b, 0);
       return <div key={set} className="mastery-row">
         <div><strong>{only ? "Learned" : set}</strong> {totals.Learned}/{total}{!only && " learned"} <b>{Math.round(100*totals.Learned/total)}%</b></div>
-        <div className="level-track" aria-hidden="true">{levels.map(level => <i key={level} data-level={level} style={{flex:totals[level]}} />)}</div>
+        <div className="level-track" data-unrated={totals.Unknown === total} aria-hidden="true">{levels.map(level => <i key={level} data-level={level} style={{flex:totals[level]}} />)}</div>
         <div className="level-key">{levels.map(level => <span className="level-label" key={level} data-level={level}>{level} {totals[level]}</span>)}</div>
       </div>;
     })}

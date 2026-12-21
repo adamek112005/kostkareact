@@ -1,4 +1,4 @@
-import { createUsageMatcher } from './algorithmUsage.js';
+import { createUsageMatcher, USAGE_VERSION } from './algorithmUsage.js';
 import { libraryCases } from './libraryCases.js';
 import { cachedCases, getCaseCache } from './caseCache.js';
 
@@ -73,7 +73,7 @@ export async function recheckCase(solves, set, id, cache, onProgress = () => {})
 const catalog = tracked.map(set => libraryCases[set].map(c => [c.id, c.algs]));
 export async function collectMastery(solves, cache) {
   const rows = solves.filter(s => !s.dnf && !s.manual && s.scramble && s.moves?.length);
-  const input = [catalog, rows];
+  const input = [USAGE_VERSION, catalog, rows];
   const saved = await cache.readDerived(cacheKey, input);
   if (saved.hit) return saved.value;
   const counts = {};

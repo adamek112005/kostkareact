@@ -137,6 +137,6 @@ export function usePersonalization(auth) {
     if (currentOwner.current === owner && ok) setDraft(next);
     return ok;
   }, [editing, saving, backgroundLoading, owner, saved, save]);
-  return { profile: active, draft, setAlgorithms, setCubeTexture, hasBackground: Boolean(draftBackground), backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground,
+  return { hasActiveBackground: Boolean(activeBackground), profile: active, draft, setAlgorithms, setCubeTexture, hasBackground: Boolean(draftBackground), backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground,
     hasChanges: JSON.stringify(draft) !== JSON.stringify(saved) || draftBackground !== savedBackground, needsSync, isAccount: Boolean(auth.user), update, begin, cancel, reset, save, saving, message };
 }

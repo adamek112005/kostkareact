@@ -1,3 +1,4 @@
+import HomeIcon from './HomeIcon.jsx';
 import { setPosition } from '../domain/homePosition.js';
 import { recentSettings } from '../domain/recentColumns.js';
 import RecentColumns from './RecentColumns.jsx';
@@ -15,7 +16,7 @@ function Choice({ label, value, options, onChange }) {
 }
 function Slider({ label, value, divisor = 1, min, max, unit = '%', onChange }) {
   return <label className="home-slider"><span>{label} <output>{value / divisor}{unit}</output></span>
-    <input type="range" aria-label={label} aria-valuetext={`${value / divisor}${unit}`} min={min} max={max} value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
+    <input type="range" style={{ '--progress': `${100 * (value - min) / (max - min)}%` }} aria-label={label} aria-valuetext={`${value / divisor}${unit}`} min={min} max={max} value={value} onChange={event => onChange(Number(event.target.value))} /></label>;
 }
 function Swatch({ label, value, fallback, onChange }) {
   return <label className="home-swatch">{label}<input type="color" value={value || fallback} onChange={event => onChange(event.target.value)} /></label>;
@@ -25,8 +26,8 @@ function Toggle({ label, checked, onChange }) {
 }
 function MoveButtons({ index, total, move }) {
   return <div className="home-inline">
-    <button disabled={index <= 0} onClick={() => move(-1)}>↑ Earlier</button>
-    <button disabled={index >= total - 1} onClick={() => move(1)}>↓ Later</button>
+    <button disabled={index <= 0} onClick={() => move(-1)}><HomeIcon name="Up" />Earlier</button>
+    <button disabled={index >= total - 1} onClick={() => move(1)}><HomeIcon name="Up" reverse />Later</button>
   </div>;
 }
 
@@ -120,7 +121,7 @@ function Options({ editor, profile: p, tab, cubeView }) {
   return <>
     {id === 'cube' && <>
       <Choice label="3D texture" options={CUBE_TEXTURES} value={p.cubeTexture} onChange={cubeTexture => change({ ...p, cubeTexture })} />
-      {cubeView !== '3D' && <small>3D preview only. Simulation stays set to {cubeView}.</small>}
+      {cubeView !== '3D' && <small>3D preview only. Simulation stays set to {cubeView === 'Off' ? 'Target' : cubeView}.</small>}
     </>}
     {(tile || id === 'result') && <div role="group" aria-label="Shape" className="shape-buttons">
       {Object.entries(TILE_SHAPES).map(([key,title]) => <button key={key} type="button"
@@ -258,13 +259,13 @@ export default function HomeEditor({ editor, model, onReturn, cubeView }) {
       <div className="home-edit-head">
         <Choice label="Edit home" value={selected} options={choices} onChange={select} />
         <button onClick={() => editor.setMoving(true)}>Move</button>
-        {selected ? <button aria-label="Close element editor" onClick={() => select('')}>✕</button> :
+        {selected ? <button aria-label="Close element editor" onClick={() => select('')}><HomeIcon name="Close" /></button> :
           <button disabled={!nextTileId(p.tiles)} onClick={() => { change(changeTile(p,'add')); select(tileKey(nextTileId(p.tiles))); }}>+ Tile</button>}
       </div>
       {selected ? <>
         <nav aria-label="Element options">{tabs.map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
         <div className="home-options" key={selected + tab}>
-          {!tile && !canHide(selected) && <small className="home-required">Required · Always visible</small>}
+          {!tile && !canHide(selected) && <small className="home-required"><HomeIcon name="Lock" />Required · Always visible</small>}
           {canHide(selected) && <Toggle label="Visible" checked={!p.home.items[selected]?.hidden}
             onChange={visible => change(setVisibility(p,selected,visible))} />}
           {selected === 'notice' && <small>Important alerts always stay visible.</small>}

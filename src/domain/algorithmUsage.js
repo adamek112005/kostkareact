@@ -4,7 +4,7 @@ import { normalizeFaceMove } from './faceMove.js';
 import { buildReconstruction } from './reconstruction.js';
 import { lastLayerTiming } from './caseAnalysis.js';
 import { inUse } from './algorithmPreferences.js';
-import { matchRecordedAlgorithm } from './reconstructionCatalog.js';
+import { matchCaseAlgorithm } from './reconstructionCatalog.js';
 import { libraryCases } from './libraryCases.js';
 import { OLL_CASES, PLL_CASES } from './algorithms.js';
 
@@ -78,6 +78,7 @@ function recordedKey(moves, set) {
   return normalized.every(Boolean) ? algorithmKey(normalized.join(' '), set) : null;
 }
 
+export const USAGE_VERSION = 6;
 const candidates = new Map();
 function catalogMatches(set, id, moves, key, allowTimedSlices) {
   const name = set + id;
@@ -90,7 +91,7 @@ function catalogMatches(set, id, moves, key, allowTimedSlices) {
   const matched = new Set();
   for (const candidate of options) {
     if (!candidate.key || matched.has(candidate.key)) continue;
-    if (candidate.key === key || matchRecordedAlgorithm(moves, candidate.alg, { ignoreBoundaryU: true, allowTimedSlices }).length) {
+    if (candidate.key === key || matchCaseAlgorithm(moves, candidate.alg, { allowTimedSlices }).length) {
       matched.add(candidate.key);
     }
   }

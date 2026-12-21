@@ -1,6 +1,7 @@
 import { useCallback, useId, useMemo, useState } from 'react';
 import { getSolveStages } from '../domain/solveStages.js';
 import { STAGE_COLORS } from '../domain/stageColors.js';
+import HomeIcon from './HomeIcon.jsx';
 import Modal from './Modal.jsx';
 
 const palette = { white: '#fff8df', yellow: '#ffe247', red: '#ff4159', orange: '#ff9e35', green: '#58e54a', blue: '#35a8ff' };
@@ -25,7 +26,9 @@ function Pie({ values, names, fills, patterns, id, onSelect, selectedIndex = nul
       const from = start; start += angle;
       if (!value) return null;
       const d = wedge(from, start);
-      const middle = from + angle / 2, radius = angle < .6 ? 42 : 34;
+      const middle = from + angle / 2, radius = angle < .6 ? (index % 2 ? 31 : 44) : 34;
+      const label = seconds(value);
+      const labelWidth = Math.min(20, 2 * (53 - radius) / Math.max(.25, Math.abs(Math.cos(middle))));
       const colors = fills[index].startsWith('pattern:') ? patterns[Number(fills[index].slice(8))] : null;
       return <g key={names[index]} onClick={onSelect ? () => onSelect(index) : undefined} onKeyDown={onSelect ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(index); } } : undefined} role={onSelect ? 'button' : undefined} tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? `Show ${names[index]} statistics` : undefined} className={onSelect ? `stage-slice-button${selectedIndex === index ? ' stage-slice-selected' : ''}` : undefined}>
         {colors ? <>
@@ -45,7 +48,7 @@ function Pie({ values, names, fills, patterns, id, onSelect, selectedIndex = nul
           })()}
           <path className="stage-slice-border" d={d} fill="transparent" stroke="var(--page-bg)" strokeWidth=".5"><title>{names[index]}: {seconds(value)}</title></path>
         </> : <path className="stage-slice-border" d={d} fill={fills[index]} stroke="var(--page-bg)" strokeWidth=".5"><title>{names[index]}: {seconds(value)}</title></path>}
-        <text x={60 + radius * Math.cos(middle)} y={60 + radius * Math.sin(middle)} textAnchor="middle" dominantBaseline="central" className="stage-slice-label" style={{ fontSize: `calc(${angle < .3 ? 4 : angle < .6 ? 5 : 6}px * var(--personal-chart-label-size, 1))` }}>{seconds(value)}</text>
+        <text {...(label.length > 5 && { textLength: labelWidth, lengthAdjust: 'spacingAndGlyphs' })} x={60 + radius * Math.cos(middle)} y={60 + radius * Math.sin(middle)} textAnchor="middle" dominantBaseline="central" className="stage-slice-label" style={{ fontSize: `calc(${angle < .3 ? 4 : angle < .6 ? 5 : 6}px * var(--personal-chart-label-size, 1))` }}>{label}</text>
         {angle >= .3 && <text x={60 + radius * Math.cos(middle)} y={60 + radius * Math.sin(middle) + 5.5} textAnchor="middle" dominantBaseline="central" className="stage-slice-label stage-slice-percent" style={{ fontSize: `calc(${angle < .6 ? 3.5 : 4.5}px * var(--personal-chart-label-size, 1))` }}>{`${(value / total * 100).toFixed(0)}%`}</text>}
       </g>;
     })}
@@ -81,7 +84,7 @@ export default function SolveStageChart({ solve, showUnavailable = false, onOpen
       {view === 'stages' ? <Pie values={stages} names={labels} fills={stageFills} patterns={[sides]} id={`${id}-stages`} large onSelect={selectStage} selectedIndex={selected} /> : pairs && stages[1] > 0 ? <Pie values={pairs} names={pairNames} fills={pairFills} patterns={patterns} id={`${id}-pairs`} large onSelect={setSelected} selectedIndex={selected} /> : <p>Individual F2L pair times are not available for this solve.</p>}
       {view === 'stages' ? selected === null ? <div className="stage-detail-panel"><h3>Choose a stage</h3><p>Select a slice to see its statistics.</p></div> : <StepPanel title={labels[selected]} duration={stages[selected]} total={total} step={stageStep} /> : selected === null ? <div><StepPanel title="F2L" duration={stages[1]} total={total} step={f2lSummary} />{pairs && <ul className="f2l-summary">{pairs.map((value, index) => <li key={index}>{pairNames[index]}: {seconds(value)}</li>)}</ul>}</div> : <StepPanel title={pairNames[selected]} duration={pairs?.[selected] ?? 0} total={stages[1]} step={pairDetails?.[selected]} />}
     </div><p>Total timed moves: <strong>{seconds(total)}</strong></p><p>F2L pair recognition is approximate without cube orientation tracking.</p>
-    {view === 'pairs' && <button onClick={() => { setView('stages'); setSelected(null); }}>← All stages</button>}
+    {view === 'pairs' && <button onClick={() => { setView('stages'); setSelected(null); }}><HomeIcon name="Arrow" />All stages</button>}
     <div className="stage-select-buttons">{(view === 'stages' ? labels : pairNames).map((name, index) => <button key={name} onClick={() => view === 'stages' ? selectStage(index) : setSelected(index)}>{name}</button>)}</div>
     </Modal>}
   </section>;

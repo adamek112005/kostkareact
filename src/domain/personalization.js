@@ -7,7 +7,7 @@ export { TILE_IDS };
 export const STAGE_DEFAULTS = Object.freeze({ cross: '#ffffff', f2l: '#a855f7', oll: '#fff04a', pll: '#ff4159' });
 export const CUBE_TEXTURES = Object.freeze({ cubert:'Cubert', classic:'Classic', glossy:'Glossy', carbon:'Carbon' });
 export const DEFAULT_PROFILE = Object.freeze({
-  version: 1, cubeTexture:'cubert', theme: 'night', darkMode: true, neonVariant: 'pink', customColor: '#2563eb', font: 'system', fontSize: 100,
+  version: 1, improveReadability: true, cubeTexture:'cubert', theme: 'night', darkMode: true, neonVariant: 'pink', customColor: '#2563eb', font: 'system', fontSize: 100,
   fontWeight: 400, letterSpacing: 0, backgroundMode: 'theme', lastBackgroundMode: 'theme', backgroundOverlay: 82,
   textColor: null, subtleColor: null, backgroundColor: null, surfaceColor: null, buttonColor: null, borderColor: null, accentColor: null, onAccentColor: null, radius: 8,
   buttonTextColor: null,
@@ -33,6 +33,7 @@ export function normalizePersonalization(input) {
   const metrics = Object.fromEntries(order.map(id => [id, choice(tiles.metrics?.[id], METRICS, TILE_IDS.includes(id) ? id : 'ao100')]));
   return {
     version: 1,
+    improveReadability: bool(source.improveReadability, true),
     cubeTexture: choice(source.cubeTexture, Object.keys(CUBE_TEXTURES), DEFAULT_PROFILE.cubeTexture),
     theme, darkMode: THEMES[theme].dark === null ? bool(source.darkMode, false) : THEMES[theme].dark,
     neonVariant: choice(source.neonVariant, Object.keys(NEON_VARIANTS), 'pink'),
@@ -95,6 +96,16 @@ export function statisticsAppearance(p) {
   };
 }
 
+// Preserve explicit foreground choices. For a custom fill choose the higher
+// contrast of white and black using linear sRGB luminance.
+export function foregroundFor(color) {
+  const [r, g, b] = color.slice(1).match(/../g).map(pair => {
+    const c = parseInt(pair, 16) / 255;
+    return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+  });
+  return .2126 * r + .7152 * g + .0722 * b > .179 ? '#000000' : '#ffffff';
+}
+
 export function profileVariables(profile) {
   const p = normalizePersonalization(profile);
   const fonts = FONTS;
@@ -109,9 +120,9 @@ export function profileVariables(profile) {
     '--personal-chart-label-font': fonts[p.chart.labelFont], '--personal-tile-size': `${p.tiles.size / 100}`,
     '--personal-timer-size': `${p.timer.size / 100}`, '--personal-timer-font': fonts[p.timer.font],
     ...(p.textColor && { '--text': p.textColor }), ...(p.subtleColor && { '--subtle': p.subtleColor }), ...(p.backgroundColor && { '--page-bg': p.backgroundColor }), ...(p.surfaceColor && { '--surface': p.surfaceColor }),
-    ...(p.buttonColor && { '--personal-button-bg': p.buttonColor }), ...(p.buttonTextColor && { '--personal-button-text': p.buttonTextColor }),
+    ...(p.buttonColor && { '--personal-button-bg': p.buttonColor, '--personal-button-text': foregroundFor(p.buttonColor) }), ...(p.buttonTextColor && { '--personal-button-text': p.buttonTextColor }),
     ...(p.timer.color && { '--personal-timer-color': p.timer.color }), ...(p.tiles.textColor && { '--personal-tile-text': p.tiles.textColor }),
     ...(p.borderColor && { '--border': p.borderColor }),
-    ...(p.accentColor && { '--accent': p.accentColor, '--stats-custom-accent': p.accentColor }), ...(p.onAccentColor && { '--on-accent': p.onAccentColor }), ...(p.tiles.color && { '--personal-tile-bg': p.tiles.color }),
+    ...(p.accentColor && { '--accent': p.accentColor, '--on-accent': foregroundFor(p.accentColor), '--stats-custom-accent': p.accentColor }), ...(p.onAccentColor && { '--on-accent': p.onAccentColor }), ...(p.tiles.color && { '--personal-tile-bg': p.tiles.color, '--personal-tile-text': p.tiles.textColor || foregroundFor(p.tiles.color) }),
     ...Object.fromEntries(Object.entries(p.chart.colors).map(([key, value]) => [`--stage-${key}`, value])) };
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchRecordedAlgorithm, catalogInterpretations, consensusRotations } from './reconstructionCatalog.js';
+import { matchCaseAlgorithm, matchRecordedAlgorithm, catalogInterpretations, consensusRotations } from './reconstructionCatalog.js';
 import { buildReconstruction, createReplaySteps, groupStageMoves } from './reconstruction.js';
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 import { OLL_CASES, PLL_CASES } from './algorithms.js';
@@ -8,7 +8,88 @@ import { RECOMMENDED_ALGORITHMS } from './recommendedAlgorithms.js';
 import { VERIFY_ENGINE } from './diagrams.js';
 import { SPEEDCUBEDB_CASES } from './speedcubedbCases.js';
 import { buildEditedTimeline } from './reconstructionEdits.js';
-import { rotateReconstructionState } from './reconstructionOrientation.js';
+import { preferenceKey } from './algorithmPreferences.js';
+import { libraryCases } from './libraryCases.js';
+import { remapMoveByRotations, rotateReconstructionState } from './reconstructionOrientation.js';
+
+test('In use selects the full variant and its replay frame in all four yaw orientations', () => {
+  const cases = [
+    ['OLL', 2, 0, "F R U R' U' B F' U L U' L' B'", "F R U R' U' S R U R' U' f'"],
+    ['OLL', 2, 4, "F R U R' U' B F' U L U' L' B'", "f U R U' R' S' U R U' R' F'"],
+    ['PLL', 'T', 0, "R U R' U' R' F R2 U' R' U' R U R' F'", "R U R' U' R' F R2 U' R' U' R U R' F'"],
+  ];
+  for (const [set,id,index,raw,expected] of cases) for (const yaw of [[],['y'],['y2'],["y'"]]) {
+    const alg = libraryCases[set].find(item => item.id === id).algs[index];
+    const preferences = { [preferenceKey(set,id,alg)]:{used:true} };
+    const moves = ('U2 ' + raw).split(' ').map((m,i) => ({ m:remapMoveByRotations(m,yaw),t:i*120 }));
+    const stages = [{kind:set.toLowerCase(),caseId:id,start:0,end:moves.length}];
+    const groups = catalogInterpretations(moves, stages, { preferences });
+    const {steps} = buildEditedTimeline({ moves, stages, states:[SOLVED_FACELETS] }, groups, {}, true);
+    assert.equal(steps.filter(s => !s.rotation).map(s => s.label).join(' '), 'U2 ' + expected);
+    const rotations = [];
+    let state = SOLVED_FACELETS;
+    for (const step of steps) {
+      if (step.rotation) rotations.push(step.label);
+      if (step.hiddenRotation) rotations.push(step.hiddenRotation);
+      for (let i=step.start;i<step.end;i++) state = applyFaceletMove(state,moves[i].m);
+      assert.equal(step.after, rotateReconstructionState(state, rotations));
+      assert.deepEqual(step.physicalMoves,[step.label]);
+    }
+  }
+});
+
+test('full variants accept delayed wide turns in both orders, including doubles and primes', () => {
+  for (const [face, middle, sign] of [['R','M',-1],['L','M',1],['U','E',-1],['D','E',1],['F','S',1],['B','S',-1]]) {
+    for (const suffix of ['', "'", '2']) {
+      const slice = middle + (sign === 1 || suffix === '2' ? suffix : suffix ? '' : "'");
+      for (const pair of [[face+suffix,slice],[slice,face+suffix]]) {
+        const moves = ['B',...pair,'L'].map((m,i) => ({m,t:i*160}));
+        const alg = 'B ' + face + 'w' + suffix + ' L';
+        assert.ok(matchCaseAlgorithm(moves,alg).length,alg);
+        assert.equal(matchCaseAlgorithm(moves,alg.slice(0,-1)+'D').length,0);
+      }
+    }
+  }
+});
+
+test('OLL 2 agrees on delayed S across different catalog orientations and retains the replay frame', () => {
+  const raw = "U2 F R U R' U' B F' U L U' L' B'".split(' ');
+  for (const gap of [6, 100, 350]) {
+    const moves = raw.map((m, i) => ({ m, t: i * gap, simultaneousWithNext: false }));
+    const stages = [{ kind:'oll', caseId:2, start:0, end:moves.length }];
+    const catalog = catalogInterpretations(moves, stages);
+    const { steps } = buildEditedTimeline({ moves, stages, states:[SOLVED_FACELETS] }, catalog, {}, true);
+    assert.deepEqual(steps.map(step => step.label), "U2 F R U R' U' S R U R' U' B'".split(' '));
+    assert.deepEqual(steps[6].physicalMoves, ['S']);
+    assert.equal(steps[6].hiddenRotation, 'z');
+    assert.equal(steps.at(-1).after, rotateReconstructionState(raw.reduce(applyFaceletMove, SOLVED_FACELETS), ['z']));
+    assert.deepEqual(moves.map(move => move.m), raw);
+    const wrong = [...moves, { m:'R', t:gap * moves.length }];
+    const failed = catalogInterpretations(wrong, [{ ...stages[0], end:wrong.length }]);
+    assert.equal(failed.size, 0);
+    assert.equal(catalogInterpretations(moves, [{ ...stages[0], kind:'slot' }]).size, 0);
+  }
+});
+
+test('delayed M/E/S require matching surrounding moves and reliable timestamps', () => {
+  for (const [alg, seq] of [['E D',"U D' D"],['M R',"R L' R"],['S F',"B F' F"]]) {
+    const moves = seq.split(' ').map((m,i) => ({m,t:i*100}));
+    assert.ok(matchCaseAlgorithm(moves, alg).length);
+    assert.equal(matchCaseAlgorithm(moves, alg, {allowTimedSlices:false}).length, 0);
+    assert.equal(matchCaseAlgorithm(moves.map(move => ({...move, approximate:true})), alg).length, 0);
+    assert.equal(matchCaseAlgorithm(moves.slice(0,2), alg[0]).length, 0);
+    assert.equal(matchRecordedAlgorithm(moves, alg).length, 0);
+  }
+});
+
+test('PLL H recognizes delayed double slices without altering the recorded turns', () => {
+  const moves = 'R2 L2 D R2 L2 U2 R2 L2 D R2 L2'.split(' ').map((m,i) => ({m,t:i*125}));
+  const stages = [{kind:'pll',caseId:'H',start:0,end:moves.length}];
+  const catalog = catalogInterpretations(moves, stages);
+  const {steps} = buildEditedTimeline({moves, stages, states:[SOLVED_FACELETS]}, catalog, {}, true);
+  assert.deepEqual(steps.map(step => step.label), 'M2 U M2 U2 M2 U M2'.split(' '));
+  assert.equal(steps.at(-1).after, moves.map(move => move.m).reduce(applyFaceletMove, SOLVED_FACELETS));
+});
 
 test('records catalog rotations only when all matching variants agree', () => {
   const moves = [{ m: 'R', t: 10 }];

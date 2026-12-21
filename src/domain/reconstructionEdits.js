@@ -1,3 +1,4 @@
+import { frameCorrection, wideFrameChange } from './reconstructionCatalog.js';
 import { applyCubeRotation, applyFaceletMove } from './cubeEngine.js';
 import { normalizeFaceMove } from './faceMove.js';
 import { remapMoveByRotations } from './reconstructionOrientation.js';
@@ -98,7 +99,17 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
   if (!data.states.length) return { steps, solved: false, omittedF2lMoves };
   let state = data.states[0];
   const rotations = [];
-  for (const step of steps) {
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (step.setup) {
+      for (const label of frameCorrection(rotations, step.setup)) {
+        const before = state;
+        state = applyCubeRotation(state, label);
+        rotations.push(label);
+        steps.splice(i++, 0, { label, start:step.start, end:step.start, stageIndex:step.stageIndex,
+          rotation:true, inferred:true, source:'catalog', before, after:state, physicalMoves:[label] });
+      }
+    }
     step.before = state;
     if (step.rotation) {
       state = applyCubeRotation(state, step.label);
@@ -108,9 +119,18 @@ export function buildEditedTimeline(data, catalogGroups, edits, inferSlices) {
       const original = step.edited ? [step.label] : step.physicalMoves || data.moves.slice(step.start, step.end).map(move => move.m);
       step.physicalMoves = original.map(move => step.edited ? move : remapMoveByRotations(move, rotations));
       if (step.physicalMoves.some(move => !move)) throw new Error('Could not orient a recorded move.');
-      if (step.inferred && step.physicalMoves.length === 2 && step.source !== 'catalog') {
+      if (step.source === 'catalog' && /^[urfdlb]/.test(step.label)) {
+        const correction = wideFrameChange(step.physicalMoves, step.label);
+        if (correction) {
+          step.hiddenRotation = correction;
+          rotations.push(correction);
+          step.physicalMoves = [step.label];
+        }
+      }
+      if (step.catalogSlice || (step.inferred && step.physicalMoves.length === 2 && step.source !== 'catalog')) {
         const [firstOffset, secondOffset] = step.pairOffsets || [0, 1];
-        const slice = inferSlicePair({ ...data.moves[step.start + firstOffset], m: step.physicalMoves[0] }, { ...data.moves[step.start + secondOffset], m: step.physicalMoves[1] });
+        const slice = step.catalogSlice ? remapMoveByRotations(step.catalogSlice, rotations)
+          : inferSlicePair({ ...data.moves[step.start + firstOffset], m: step.physicalMoves[0] }, { ...data.moves[step.start + secondOffset], m: step.physicalMoves[1] });
         if (slice) {
           step.label = slice;
           step.hiddenRotation = sliceFrameRotation[slice];

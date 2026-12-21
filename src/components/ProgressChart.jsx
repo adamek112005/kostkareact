@@ -41,7 +41,7 @@ function ChartOptions({ options, onApply, onClose }) {
         <input type="number" inputMode="numeric" min="1" max="1000000" required value={draft.custom}
           onChange={e => setDraft({ ...draft, custom: e.target.value })} /></label>}
       {field('style', 'Chart style', styles)}
-      <small>Only the Progress chart uses these settings. DNF times stay hidden.</small>
+      <small>These settings apply to Progress only. DNF times stay hidden. Pinch or scroll to zoom, drag to pan, or use the controls below the chart.</small>
       <div><button type="button" onClick={() => setDraft(defaults)}>Reset</button>
         <button className="primary" type="submit">Apply</button></div>
     </form>
@@ -189,7 +189,7 @@ export default function ProgressChart({ solves, request, count }) {
           {geometry.points.filter((point, index) => point.status === 'valid' && (geometry.points.length <= 500 || point.number === selected?.number || index % Math.ceil(geometry.points.length / 300) === 0)).map(point => <circle key={point.number} cx={point.x} cy={point.y} r={2.5} className="stats-chart-point" vectorEffect="non-scaling-stroke" />)}
         </svg></div>
       <div className="stats-x-labels"><span>#{visible[0].number}</span><span>Solves</span><span>#{visible.at(-1).number}</span></div>
-      <details className="zoom-tools"><summary>Zoom controls</summary>      <div className="stats-chart-zoom"><span>Drag to move · scroll or pinch to zoom</span><div><button type="button" onClick={() => changeZoom(.5)} disabled={currentZoom <= 1} aria-label="Zoom out">−</button><button type="button" onClick={resetView} disabled={currentZoom <= 1}>Reset</button><button type="button" onClick={() => changeZoom(2)} disabled={currentZoom >= maxZoom} aria-label="Zoom in">+</button></div></div></details>
+      <div className="stats-chart-zoom" role="group" aria-label="Zoom controls"><span>Drag to pan · pinch or scroll to zoom</span><div><button type="button" onClick={() => changeZoom(.5)} disabled={currentZoom <= 1} aria-label="Zoom out">−</button><button type="button" onClick={resetView} disabled={currentZoom <= 1}>Reset</button><button type="button" onClick={() => changeZoom(2)} disabled={currentZoom >= maxZoom} aria-label="Zoom in">+</button></div></div>
       <div className="stats-chart-foot"><span>{selected ? <>#{selected.number} <strong>{valueLabel(selected)}</strong></> : '—'}</span><span>Best in view <strong>{Number.isFinite(best) ? `${best.toFixed(2)}s` : '—'}</strong></span></div>
       {metric !== 'single' && <p className="stats-chart-note">Each average uses the preceding solves, including those outside the selected range.</p>}
       {metric !== 'single' && visible.some(entry => entry.status === 'unavailable') && <p className="stats-chart-note">Some averages need more valid solve data.</p>}

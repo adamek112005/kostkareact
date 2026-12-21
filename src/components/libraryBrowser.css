@@ -5,7 +5,7 @@
   --active-text:var(--on-accent);
   font-variant-numeric:tabular-nums;
 }
-.stats-overlay[data-theme="night"] .library-browser { --active:var(--stats-custom-accent,#6969ed); --active-text:white; }
+
 .library-browser header,.library-tabs,.library-search,.library-order,.library-options,.library-browser h3 {
   display:flex; align-items:center; gap:.45rem;
 }
@@ -16,8 +16,8 @@
   background:transparent; color:var(--text); border:none; display:grid; place-items:center;
   padding:0; width:40px; height:42px; flex:none;
 }
-.library-browser header button:first-child { margin-left:-.55rem; }
-.library-browser header button:last-child { margin-right:-.45rem; }
+.library-browser header button:first-child { margin-left:0; }
+.library-browser header button:last-child { margin-right:0; }
 .library-summary,.library-options { background:var(--tile); padding:clamp(.65rem,3.8vw,1.1rem); border-radius:1rem; }
 .library-summary .mastery-row { margin:0; font-size:.95rem; }
 .library-summary .mastery-row b { color:var(--gain,#65e8c1); }
