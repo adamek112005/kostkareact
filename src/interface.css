@@ -275,6 +275,33 @@ select option { background-color:var(--surface); color:var(--text); }
   .library-browser .algorithm-case .level-label { font-size:.7rem; }
 }
 
+/* Smart cube shortcuts */
+.settings-tabs button[aria-pressed=true] {
+  background:var(--accent); color:var(--on-accent); border-color:transparent; font-weight:700;
+}
+.shortcut-settings h3 { margin:0; font-size:1.1rem; }
+.shortcut-settings p { color:var(--subtle); font-size:.89rem; line-height:1.45; }
+.shortcut-settings > button { width:100%; min-height:44px; }
+.shortcut-row {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center;
+  gap:clamp(.4rem,2vw,1rem); border-top:1px solid var(--divider); padding-block:.25rem;
+}
+.shortcut-row > span { overflow-wrap:anywhere; }
+.shortcut-row select {
+  font:inherit; font-weight:650; color:var(--text); background-color:var(--surface);
+  border:1px solid var(--border); border-radius:var(--radius-control); padding-left:.55rem;
+}
+.shortcut-banner {
+  position:fixed; z-index:90; left:50%; transform:translateX(-50%);
+  bottom:calc(1rem + env(safe-area-inset-bottom,0px)); width:min(30rem,calc(100% - 1.5rem));
+  background:var(--surface); color:var(--text); box-shadow:var(--shadow-modal);
+  padding:1rem; border:1px solid var(--accent); border-radius:var(--radius-card);
+  display:flex; align-items:center; justify-content:space-between; gap:.7rem;
+}
+.shortcut-banner span { display:block; font-size:.9rem; color:var(--subtle); margin-top:.3rem; }
+.shortcut-banner b { color:var(--accent-strong); }
+.shortcut-banner button { min-height:44px; }
+
 /* Personalization and direct editing */
 .settings-modal .personal-actions {
   margin-inline:calc(-1 * var(--modal-pad)); padding-inline:var(--modal-pad);

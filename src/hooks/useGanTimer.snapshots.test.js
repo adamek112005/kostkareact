@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { create } from 'react-test-renderer';
+import { createShortcutReader } from '../domain/cubeShortcuts.js';
 import { useGanTimer } from './useGanTimer.js';
 import { applyFaceletMove, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
@@ -35,6 +36,79 @@ async function setup({ resetGate, saveGate, generateScramble, requestHistory, re
 }
 const facelets = (serial, position) => ({ type: 'FACELETS', serial, facelets: position });
 const move = (serial, notation) => ({ type: 'MOVE', serial, move: notation, localTimestamp: performance.now(), cubeTimestamp: serial * 100 });
+
+test('shortcut reports preserve scramble progress and cannot fire during a solve or its penalty window', async () => {
+  const app = await setup();
+  try {
+    let serial = 1;
+    const actions = [], prompts = [];
+    const reader = createShortcutReader(undefined, value => prompts.push(value), value => actions.push(value));
+    app.timer.subscribeShortcuts(reader.push);
+    const turns = async sequence => {
+      for (const face of sequence) {
+        app.advance(100);
+        await app.send(move(++serial, face));
+      }
+    };
+    await app.send(facelets(1, SOLVED_FACELETS));
+    await turns('FFFF');
+    assert.deepEqual(actions,['resetView']);
+    await turns('R');
+    const before = app.timer.facelets;
+    await turns('DDDD');
+    assert.deepEqual(prompts,['reset']);
+    await turns('UUUU');
+    assert.deepEqual(actions,['resetView','reset']);
+    assert.equal(app.timer.facelets,before);
+    await turns('UF');
+    assert.equal(app.timer.phase,'armed');
+    app.advance(1100);
+    await turns('RRRR');
+    assert.equal(app.timer.phase,'running');
+    await turns(["F'","U'","R'"]);
+    assert.equal(app.timer.phase,'settling');
+    await turns('DDDD');
+    assert.equal(app.timer.pendingSolve.plus2,true);
+    assert.deepEqual(actions,['resetView','reset']);
+    assert.deepEqual(prompts,['reset',null]);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve,675)); });
+    assert.equal(app.saves[0].plus2,true);
+    assert.deepEqual(app.saves[0].moves.map(m => m.m), ['R','R','R','R',"F'","U'","R'"]);
+  } finally { await app.dispose(); }
+});
+
+test('a shortcut cannot replace a scramble after more turns or consume delayed events', async () => {
+  let resolveGenerated;
+  let calls = 0;
+  const app = await setup({ generateScramble: () => ++calls === 1 ? Promise.resolve('R U F') : new Promise(resolve => { resolveGenerated = resolve; }) });
+  try {
+    await app.send(facelets(1, SOLVED_FACELETS));
+    const actions = [];
+    let generation;
+    const reader = createShortcutReader(undefined, () => {}, action => {
+      actions.push(action);
+      generation = app.timer.nextScramble(true);
+    });
+    app.timer.subscribeShortcuts(reader.push);
+    for (let serial = 2; serial <= 9; serial++) {
+      app.advance(100);
+      const event = move(serial,'R');
+      if (serial === 4) event.localTimestamp -= 900;
+      await app.send(event);
+      if (serial === 5) {
+        assert.deepEqual(actions,[]);
+        reader.clear();
+      }
+    }
+    assert.deepEqual(actions,['next']);
+    assert.equal(app.timer.generating,true);
+    await app.send(move(10,'R'));
+    await act(async () => { resolveGenerated('B U'); await generation; });
+    assert.equal(app.timer.scramble,'R U F');
+    assert.equal(app.timer.generating,false);
+    assert.equal(app.timer.facelets,applyFaceletMove(SOLVED_FACELETS,'R'));
+  } finally { await app.dispose(); }
+});
 
 test('a late generated scramble does not overwrite a scramble selected by the user', async () => {
   let resolveGenerated;

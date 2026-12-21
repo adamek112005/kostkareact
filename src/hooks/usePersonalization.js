@@ -89,7 +89,7 @@ export function usePersonalization(auth) {
     catch (error) { setBackgroundError(error.message || 'Could not use that image.'); }
   }, [backgroundAvailable]);
   const clearBackground = useCallback(() => { setDraftBackground(null); setDraft(value => normalizePersonalization({ ...value, backgroundMode: value.backgroundMode === 'custom' ? 'theme' : value.backgroundMode, lastBackgroundMode: 'theme' })); setBackgroundError(''); }, []);
-  const reset = useCallback(() => { setDraft(current => normalizePersonalization({ ...DEFAULT_PROFILE, algorithmPreferences: current.algorithmPreferences })); setDraftBackground(null); setBackgroundError(''); }, []);
+  const reset = useCallback(() => { setDraft(current => normalizePersonalization({ ...DEFAULT_PROFILE, shortcuts: current.shortcuts, algorithmPreferences: current.algorithmPreferences })); setDraftBackground(null); setBackgroundError(''); }, []);
   const save = useCallback(async (finishEditing = false, profile = draft) => {
     if (backgroundLoading) return;
     const value = normalizePersonalization(profile), userId = auth.user?.id;
@@ -130,6 +130,13 @@ export function usePersonalization(auth) {
     setDraft(next);
     return save(false, next);
   }, [editing, saving, backgroundLoading, saved, save]);
+  const setShortcuts = useCallback(async shortcuts => {
+    if (editing || saving || backgroundLoading) return false;
+    const next = normalizePersonalization({ ...saved, shortcuts });
+    const ok = await save(false, next);
+    if (currentOwner.current === owner && ok) setDraft(next);
+    return ok;
+  }, [editing, saving, backgroundLoading, owner, saved, save]);
   const setAlgorithms = useCallback(async algorithmPreferences => {
     if (editing || saving || backgroundLoading) return false;
     const next = normalizePersonalization({ ...saved, algorithmPreferences });
@@ -137,6 +144,6 @@ export function usePersonalization(auth) {
     if (currentOwner.current === owner && ok) setDraft(next);
     return ok;
   }, [editing, saving, backgroundLoading, owner, saved, save]);
-  return { hasActiveBackground: Boolean(activeBackground), profile: active, draft, setAlgorithms, setCubeTexture, hasBackground: Boolean(draftBackground), backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground,
+  return { hasActiveBackground: Boolean(activeBackground), profile: active, draft, setShortcuts, setAlgorithms, setCubeTexture, hasBackground: Boolean(draftBackground), backgroundLoading, backgroundAvailable, backgroundError, chooseBackground, clearBackground,
     hasChanges: JSON.stringify(draft) !== JSON.stringify(saved) || draftBackground !== savedBackground, needsSync, isAccount: Boolean(auth.user), update, begin, cancel, reset, save, saving, message };
 }

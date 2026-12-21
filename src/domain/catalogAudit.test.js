@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VERIFY_ENGINE as verifier } from './diagrams.js';
-import { libraryCases } from './libraryCases.js';
+import { caseNotation, libraryCases } from './libraryCases.js';
 import { OLL_CASES, PLL_CASES, F2L_CASES } from './algorithms.js';
 import { RECOMMENDED_ALGORITHMS, F2L_CASE_SETUPS, ADVANCED_F2L_CASES } from './recommendedAlgorithms.js';
 import { SPEEDCUBEDB_CASES } from './speedcubedbCases.js';
@@ -57,7 +57,12 @@ for (const [set, cases, count] of [['OLL', OLL_CASES, 57], ['PLL', PLL_CASES, 21
         const displayed = libraryCases[set].find(entry => entry.id === item.id).algs;
         assert.ok(displayed.length > 5 && displayed.length <= 15);
         assert.deepEqual(displayed.slice(0, 5), RECOMMENDED_ALGORITHMS[set][item.id].map(entry => entry.alg));
-        lists.push(displayed);
+        const oriented = displayed.map(caseNotation);
+        for (const [index, alg] of oriented.entries()) {
+          assert.doesNotMatch(alg, /^(?:y|U[2']? [Uy](?:[2']? |$))/);
+          assert.equal(algorithmKey(alg, set), algorithmKey(displayed[index], set));
+        }
+        lists.push(displayed, oriented);
       } else if (RECOMMENDED_ALGORITHMS[set]) lists.push(RECOMMENDED_ALGORITHMS[set][item.id].map(entry => entry.alg));
       for (const list of lists) {
         assert.ok(list.length);
@@ -84,6 +89,14 @@ for (const [set, cases, count] of [['OLL', OLL_CASES, 57], ['PLL', PLL_CASES, 21
     }
   });
 }
+
+test('setup yaw and AUF combine without touching internal rotations or wide turns', () => {
+  for (const [prefix, expected] of [['y ', 'U '], ["U y' ", ''], ['U y ', 'U2 '], ["y2 U ", "U' "], ["U' y2 U' ", '']]) {
+    const body = "R U y' F' Uw";
+    assert.equal(caseNotation(prefix + body), expected + body);
+  }
+  assert.equal(caseNotation("Uw R U'"), "Uw R U'");
+});
 
 test('Triple turns and inverse half turns agree in both parsers', () => {
   for (const sym of 'URFDLBMESurfdlbxyz') {

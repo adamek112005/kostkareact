@@ -7,6 +7,7 @@ import { createUsageMatcher } from '../domain/algorithmUsage.js';
 import { caseOccurrences, summarizeCaseAttempts } from '../domain/caseAnalysis.js';
 import { STAGE_COLORS } from '../domain/stageColors.js';
 import { statisticsCache } from '../domain/statisticsCache.js';
+import { caseNotation } from '../domain/libraryCases.js';
 
 const Reconstruction = lazy(() => import('./Reconstruction.jsx'));
 const seconds = value => Number.isFinite(value) ? `${(value / 1000).toFixed(2)} s` : '—';
@@ -65,7 +66,7 @@ function CaseAlgorithms({ item, set, variants, shared, ready }) {
           </div>
           <span>{ready ? <><strong>{seconds(variant.median)}</strong> · {shared[index] && variant.count > 0 ? '≈ ' : ''}{variant.count} uses</> : 'Calculating…'}</span>
         </div>
-        <code>{alg}</code>
+        <code>{caseNotation(alg)}</code>
         <VariantControls set={set} item={item} alg={alg} index={index} />
       </li>;
     })}</ul>

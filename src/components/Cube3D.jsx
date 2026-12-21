@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { combineLiveTurns, planTurn, turnFrames } from '../domain/cubeAnimation.js';
 import { CUBE_FACE_COLORS as colors } from '../domain/cubeColors.js';
 import CubertFace from './CubertFace.jsx';
@@ -15,8 +15,16 @@ function position(face, index) {
   return [1 - col, 1 - row, -1];
 }
 
-export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', mood = 'happy', interactive = true, replay = false, replayDuration = 220, onTurnComplete, initialRotation, onViewRotationChange }) {
-  const [rotation, setRotation] = useState(() => initialRotation || { x: -25, y: -35 });
+export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', mood = 'happy', interactive = true, replay = false, replayDuration = 220, onTurnComplete, initialRotation, onViewRotationChange, viewRef }) {
+  const startView = useRef(initialRotation || { x: -25, y: -35 });
+  const [rotation, setRotation] = useState(startView.current);
+  const endDrag = useRef(null);
+  useImperativeHandle(viewRef, () => ({
+    resetView() {
+      endDrag.current?.();
+      setRotation(startView.current);
+    },
+  }), []);
   const [display, setDisplay] = useState({ facelets, turn: null });
   const animation = useRef({ queue: [], busy: false, frame: null, active: false, sequence: 0 });
   const movingLayer = useRef(new Map());
@@ -112,11 +120,13 @@ export default function Cube3D({ facelets, subscribeMoves, texture = 'cubert', m
   }, [display.turn]);
 
   function drag(event) {
+    endDrag.current?.();
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
     const start = { x: event.clientX, y: event.clientY, rotation };
     function move(e) { const next = { x: start.rotation.x - (e.clientY - start.y) * .5, y: start.rotation.y + (e.clientX - start.x) * .5 }; setRotation(next); onViewRotationChange?.(next); }
-    function end() { target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', end); target.removeEventListener('pointercancel', end); }
+    endDrag.current = end;
+    function end() { endDrag.current = null; target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', end); target.removeEventListener('pointercancel', end); }
     target.addEventListener('pointermove', move); target.addEventListener('pointerup', end); target.addEventListener('pointercancel', end);
   }
   const layers = useMemo(() => {

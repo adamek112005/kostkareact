@@ -1,6 +1,6 @@
 import { HOME_LABELS } from './domain/homeLayout.js';
 import RecentRows from './components/RecentRows.jsx';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSolves } from './hooks/useSolves.js';
 import { useLocalIdentity } from './hooks/useLocalIdentity.js';
 import { formatSolveTime } from './domain/statistics.js';
@@ -26,6 +26,8 @@ import CubePicker from './components/CubePicker.jsx';
 import CubeInactivityDialog from './components/CubeInactivityDialog.jsx';
 import CubeDiagnostics from './components/CubeDiagnostics.jsx';
 import AccountPanel from './components/AccountPanel.jsx';
+import { shortcutLabels } from './domain/cubeShortcuts.js';
+import { useCubeShortcuts } from './hooks/useCubeShortcuts.js';
 import { useManualTimerInput } from './hooks/useManualTimerInput.js';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock.js';
 import { useCubeInactivity } from './hooks/useCubeInactivity.js';
@@ -94,6 +96,7 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
   const { solves, error, reload, importBackup, update, remove, removeAll } = solvesState;
   const personalization = usePersonalization(auth);
   const profile = personalization.profile;
+  const homeCube = useRef(null);
   const [cubeView, setCubeView] = useState(() => {
     try { const saved = localStorage.getItem('cube_simulation_view'); return ['Off', '2D', '3D'].includes(saved) ? saved : 'Off'; } catch { return 'Off'; }
   });
@@ -185,7 +188,19 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
   const battery = editing && timer.status !== 'connected' ? 85 : timer.battery;
   const canInspect = inspectionEnabled && timer.status === 'disconnected' && !running && !inspection.active && !timer.generating && ['idle', 'scrambling'].includes(timer.phase) && timer.scramble;
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
-  const { holding, ready } = useManualTimerInput(timer, editing || solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve);
+  const inputBlocked = editing || solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || showStatistics || showSolves || !!summaryKind || !!selectedSolve;
+  const { holding, ready } = useManualTimerInput(timer, inputBlocked);
+  const shortcuts = useCubeShortcuts(timer, profile.shortcuts, inputBlocked || inspection.active, action => {
+    switch (action) {
+      case 'statistics': openStatistics(); break;
+      case 'resetView': homeCube.current?.resetView(); break;
+      case 'simulation': setCubeView(view => view === '3D' ? '2D' : view === '2D' ? 'Off' : '3D'); break;
+      case 'solves': setShowSolves(true); break;
+      case 'reset': inspection.reset(); void timer.reset(); break;
+      case 'previous': inspection.reset(); timer.previousScramble(); break;
+      case 'next': inspection.reset(); void timer.nextScramble(true); break;
+    }
+  });
 
   function openMenuSection(section) {
     setShowMainMenu(false);
@@ -315,6 +330,13 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
         </button>
       </header>
       {!running && appUpdate && <Notice homeProps={item('notice')} key={`app-update-${appUpdate.versionCode}`}>Cubert {appUpdate.versionName} is available. <a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
+      {shortcuts.pending && <aside className="shortcut-banner" role="status">
+        <div><strong>{shortcutLabels[shortcuts.pending]}?</strong>
+          <span>Pause, then turn <b>U4</b> within 5 seconds to confirm.</span>
+          {shortcuts.pending === 'reset' && <span>Only reset a solved cube.</span>}
+        </div>
+        <button type="button" onClick={shortcuts.cancel}>Cancel</button>
+      </aside>}
       {timer.message && <Notice homeProps={item('notice')} role="alert" key={timer.message}>{timer.message}</Notice>}
       <section style={{ ...Object.fromEntries(profile.home.rows.map((id, i) => ['--row-' + id, i])) }} className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button {...item("previous")} onClick={() => { inspection.reset(); timer.previousScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Previous scramble"><HomeIcon name={elements.previous?.icon || 'Arrow'} /></button><button {...item("reset")} onClick={() => { inspection.reset(); timer.reset(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Reset cube state to solved" title="Solve the physical cube first, then reset its tracked position"><HomeIcon name={elements.reset?.icon ?? 'Restart'} />{elements.reset?.text || 'Reset'}</button><button {...item("next")} onClick={() => { inspection.reset(); timer.nextScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Next scramble"><HomeIcon name={elements.next?.icon || 'Arrow'} reverse /></button></div>
@@ -324,7 +346,7 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
         <div {...item('cube')} className="home-cube">
         {displayView === 'Off' && <div aria-label={running && !timer.manual ? 'Cube state' : 'Scramble target'}><Cube2D facelets={running && !timer.manual ? timer.facelets : scrambleFacelets} /></div>}
         {displayView === '2D' && <Cube2D facelets={timer.facelets} />}
-        {displayView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D interactive={!editing} facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} mood={cubertMood} /></Suspense>}
+        {displayView === '3D' && <Suspense fallback={<p>Loading view…</p>}><Cube3D viewRef={homeCube} interactive={!editing} facelets={timer.facelets} subscribeMoves={timer.subscribeMoves} texture={cubeTexture} mood={cubertMood} /></Suspense>}
         </div>
         <div className={`timer-result${showTimerMetrics || editing ? ' has-metrics' : ''}`}>
           <div {...item('timer')} className={`timer-display ${timer.phase}`} aria-label={inspection.active ? 'Inspection time remaining' : running && hideTime ? 'Time hidden' : undefined}>
@@ -385,7 +407,7 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
       </div>}
       {showMainMenu && <Modal title="Menu" onClose={closeMainMenu} className="main-menu-modal"><MainMenu onSelect={openMenuSection} /></Modal>}
       {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal">
-        <GeneralSettings cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture}
+        <GeneralSettings personalization={personalization} cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture}
           setCubeTexture={personalization.setCubeTexture} textureBusy={personalization.saving || personalization.backgroundLoading}
           cubertMouthAnimations={cubertMouthAnimations} setCubertMouthAnimations={setCubertMouthAnimations}
           hideTime={hideTime} setHideTime={setHideTime} inspectionEnabled={inspectionEnabled} setInspectionEnabled={setInspectionEnabled}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectGan } from '../services/ganCube.js';
 import { computeMoveCount, extractSolveCases, SOLVED_FACELETS } from '../domain/cubeEngine.js';
+import { shortcutAllowed } from '../domain/cubeShortcuts.js';
 import { advanceScrambleTracker, createScrambleTracker, describeScramble, generateScramble, scrambleState } from '../domain/scramble.js';
 import { observeCubeMove } from '../domain/observeCubeMove.js';
 import { cubeSerial, compareCubeSerial, shouldRebaseInitialSerial } from '../domain/cubeSerial.js';
@@ -54,6 +55,15 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     return pending && pending.id === id ? pending.promise : Promise.resolve();
   }, []);
   onSolveRef.current = onSolve;
+  const shortcutListener = useRef(null);
+  const subscribeShortcuts = useCallback(listener => {
+    const notify = event => {
+      try { listener(event); }
+      catch (error) { record('shortcut_listener_error', { error:error?.name || 'Error' }); }
+    };
+    shortcutListener.current = notify;
+    return () => { if (shortcutListener.current === notify) shortcutListener.current = null; };
+  }, [record]);
   const subscribeMoves = useCallback(listener => { moveListeners.current.add(listener); return () => moveListeners.current.delete(listener); }, []);
   const armScramble = useCallback(now => {
     const s = current.current;
@@ -67,6 +77,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   }, []);
 
   const chooseScramble = useCallback(scramble => {
+    shortcutListener.current?.(null);
     const s = current.current;
     if (s.gap) { resetMoveStream(s); s.needsReset = true; }
     s.scrambleRequest = (s.scrambleRequest || 0) + 1;
@@ -79,14 +90,23 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     setView(v => ({ ...v, scramble, scrambleProgress: cubeScrambleProgress(s), phase: s.phase, readyToSolve: false, generating: false, message: s.needsReset ? 'Solve the cube and press Reset after reconnecting before using it again.' : '' }));
     if (s.needsReset && s.connection) void s.connection.send('REQUEST_FACELETS', { reason: 'scramble_sync' }).catch(() => {});
   }, []);
-  const nextScramble = useCallback(async () => {
+  const nextScramble = useCallback(async (shortcut = false) => {
     const s = current.current;
     if (s.phase === 'settling' || s.phase === 'saving') return;
     if (s.index + 1 < s.history.length) { s.index++; chooseScramble(s.history[s.index]); return; }
     const request = s.scrambleRequest = (s.scrambleRequest || 0) + 1;
     s.generating = true; setView(v => ({ ...v, generating: true }));
+    const lastPosition = s.positions.at(-1);
+    const connection = s.connection;
+    const generation = s.resetGeneration;
     const scramble = await generateScrambleFn();
     if (request !== s.scrambleRequest) return;
+    if (shortcut === true && (s.phase !== 'scrambling' || s.positions.at(-1) !== lastPosition ||
+        s.connection !== connection || s.resetGeneration !== generation || s.gap || s.needsReset || s.deferredSnapshot)) {
+      s.generating = false;
+      setView(v => ({ ...v, generating: false }));
+      return;
+    }
     s.history.push(scramble); s.index = s.history.length - 1; chooseScramble(scramble);
   }, [chooseScramble, generateScrambleFn]);
   const previousScramble = useCallback(() => {
@@ -214,6 +234,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     else if (event.type === 'FACELETS') record('facelets_received', { serial: Number.isFinite(event.serial) ? event.serial : null, facelets: typeof event.facelets === 'string' && /^[URFDLB]{54}$/.test(event.facelets) ? event.facelets : null, pending: s.pendingMoves.size, lastSerial: s.lastSerial });
     else if (event.type === 'DISCONNECT' || event.type === 'BATTERY') record(event.type.toLowerCase(), event.type === 'BATTERY' ? { level: Number.isFinite(event.batteryLevel) ? event.batteryLevel : null } : { reason: event.reason || 'bluetooth' });
     if (event.type === 'BATTERY') { setView(v => ({ ...v, battery: event.batteryLevel })); return; }
+    if (event.type === 'POSITION_MISSING' || event.type === 'DISCONNECT') shortcutListener.current?.(null);
     if (event.type === 'POSITION_MISSING') {
       s.needsReset = true;
       setView(v => ({ ...v, message: 'No position received from the cube. Solve it and press Reset to try again.' }));
@@ -245,7 +266,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         return;
       }
       s.facelets = snapshot;
-      if (changed) s.positions = [];
+      if (changed) { s.positions = []; shortcutListener.current?.(null); }
       if (serial !== null && s.lastSerial === null) s.lastSerial = serial;
       record('facelets_applied', { serial, changed });
       if (changed && (s.phase === 'running' || s.phase === 'settling') && !s.manual) {
@@ -350,7 +371,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     if (event.type !== 'MOVE') return;
     const rawMove = event.move || event.latestAlgLeaf?.toString();
     const move = normalizeCubeEventMove(rawMove);
-    if (!move) { record('move_rejected', { reason: 'unsupported_notation', move: typeof rawMove === 'string' ? rawMove : '' }); return; }
+    if (!move) { shortcutListener.current?.(null); record('move_rejected', { reason: 'unsupported_notation', move: typeof rawMove === 'string' ? rawMove : '' }); return; }
     const processMove = (item) => {
       const timing = queuedMoveTime(item, s);
       const recoveredDuringSolve = timing.approximate && (s.phase === 'armed' || s.phase === 'running');
@@ -363,6 +384,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       const lag = Math.max(0, Math.round(performance.now() - item.at));
       record('move_processed', { move: item.move, serial: item.serial, recovered: item.recovered, needsReset: Boolean(s.needsReset), lagMs: lag, approximate: timing.approximate, effectiveMs: Math.round(timing.at) });
       const before = s.facelets;
+      // Check the synchronous timer state on both sides of this exact move.
+      // React may not have rendered a newly armed or running timer yet.
+      const watch = shortcutListener.current && shortcutAllowed(s) && !event.fromHistory && lag <= 550 &&
+        !timing.approximate && !item.recovered && item.at - timing.at <= 550;
       applyMove(item.move, timing.at, timing.approximate, { serial: item.serial, localTimestamp: item.localTimestamp, cubeTimestamp: timing.cubeTime });
       s.positions.push({ serial: item.serial, before, after: s.facelets, received: item.at });
       if (s.positions.length > 4) s.positions.shift();
@@ -371,6 +396,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       const progress = s.phase === 'running' ? null : cubeScrambleProgress(s);
       setView(v => ({ ...v, facelets: s.facelets, phase: s.phase, lastMoveAt: s.lastMoveAt, ...(progress && { scrambleProgress: progress }), ...(recoveredDuringSolve ? { message: 'A move was recovered by the cube, but its timing may be inaccurate.' } : {}) }));
       scheduleFaceletsRefresh(s, 'after_move');
+      if (shortcutListener.current) {
+        shortcutListener.current(watch && shortcutAllowed(s)
+          ? { move:item.move, before, after:s.facelets, at:item.at, cubeTime:timing.cubeTime } : null);
+      }
     };
     const serial = cubeSerial(event.serial);
     const at = performance.now();
@@ -394,6 +423,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     }
     if (s.needsReset || s.phase === 'interrupted') { processMove(item); return; }
     if (ahead > 1) {
+      shortcutListener.current?.(null);
       const queued = s.pendingMoves.get(serial);
       if (queued && (!queued.recovered || item.recovered)) {
         record('move_rejected', { reason: 'duplicate_serial', serial, lastSerial: s.lastSerial });
@@ -512,6 +542,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   }, [record]);
   const reset = useCallback(async () => {
     const s = current.current;
+    shortcutListener.current?.(null);
     record('reset_requested');
     if (s.resetting || s.phase === 'settling' || s.phase === 'saving' || s.phase === 'interrupted') return;
     if (s.phase === 'running') {
@@ -554,5 +585,5 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       current.current.connection = null;
     };
   }, [nextScramble]);
-  return { ...view, startedAt: current.current.start, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, waitForSave, markDnf: () => finish(performance.now(), true) };
+  return { ...view, startedAt: current.current.start, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, subscribeShortcuts, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, waitForSave, markDnf: () => finish(performance.now(), true) };
 }

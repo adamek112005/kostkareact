@@ -1,3 +1,4 @@
+import { normalizeShortcuts } from './cubeShortcuts.js';
 import { normalizePreferences } from './algorithmPreferences.js';
 import { recentSettings } from './recentColumns.js';
 import { THEMES, NEON_VARIANTS, themeVariables, themeDesign } from './themes.js';
@@ -14,6 +15,7 @@ export const DEFAULT_PROFILE = Object.freeze({
   timer: { size: 100, color: null, font: 'mono' },
   chart: { size: 100, labelSize: 100, showLabels: true, showPercent: false, labelColor: '#101827', outlineColor: '#ffffff', outlineWidth: 14, labelFont: 'system', colors: STAGE_DEFAULTS },
   home: normalizeHome(null, TILE_IDS),
+  shortcuts: normalizeShortcuts(),
   algorithmPreferences: {},
   statsTheme: 'inherit', statsNeon: 'pink', statsDark: true, statsColor: '#2563eb',
   tiles: { metrics: {}, size: 100, color: null, textColor: null, colors: {}, showName: true, showValue: true, ...recentSettings(), order: TILE_IDS, visible: TILE_IDS },
@@ -33,6 +35,7 @@ export function normalizePersonalization(input) {
   const metrics = Object.fromEntries(order.map(id => [id, choice(tiles.metrics?.[id], METRICS, TILE_IDS.includes(id) ? id : 'ao100')]));
   return {
     version: 1,
+    shortcuts: normalizeShortcuts(source.shortcuts),
     improveReadability: bool(source.improveReadability, true),
     cubeTexture: choice(source.cubeTexture, Object.keys(CUBE_TEXTURES), DEFAULT_PROFILE.cubeTexture),
     theme, darkMode: THEMES[theme].dark === null ? bool(source.darkMode, false) : THEMES[theme].dark,

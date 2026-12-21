@@ -1,5 +1,6 @@
 import { CUBE_TEXTURES } from '../domain/personalization.js';
-import { lazy, Suspense } from 'react';
+import ShortcutSettings from './ShortcutSettings.jsx';
+import { lazy, Suspense, useState } from 'react';
 import { SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
 const Cube3D = lazy(() => import('./Cube3D.jsx'));
@@ -21,10 +22,16 @@ function CubertIcon() {
 }
 
 export default function GeneralSettings({
-  cubeView, setCubeView, cubeTexture, setCubeTexture, textureBusy, cubertMouthAnimations, setCubertMouthAnimations, hideTime, setHideTime,
+  personalization, cubeView, setCubeView, cubeTexture, setCubeTexture, textureBusy, cubertMouthAnimations, setCubertMouthAnimations, hideTime, setHideTime,
   inspectionEnabled, setInspectionEnabled, scrambleSettings, setScrambleSettings, onManageCubes, onDiagnostics,
 }) {
+  const [shortcuts, setShortcuts] = useState(false);
   return <div className="general-settings">
+    <div className="settings-tabs" role="group" aria-label="Settings section">
+      <button type="button" aria-pressed={!shortcuts} onClick={() => setShortcuts(false)}>General</button>
+      <button type="button" aria-pressed={shortcuts} onClick={() => setShortcuts(true)}>Shortcuts</button>
+    </div>
+    {shortcuts ? <ShortcutSettings {...personalization} /> : <>
     <section className="settings-group" aria-labelledby="settings-cube-title">
       <div className="settings-group-heading"><h3 id="settings-cube-title"><Icon name="cube" /> Cube</h3><CubertIcon /></div>
       <div className="settings-simulation" role="radiogroup" aria-labelledby="settings-simulation-label"><span id="settings-simulation-label">Simulation</span><div className="settings-segmented">{['Off', '2D', '3D'].map(option => <label key={option}><input type="radio" name="cube-simulation" value={option} checked={cubeView === option} onChange={() => setCubeView(option)} /><span>{option === 'Off' ? 'Target' : option}</span></label>)}</div></div>
@@ -59,5 +66,6 @@ export default function GeneralSettings({
       </label>
     </section>
     <div className="settings-links"><button type="button" onClick={onManageCubes}><Icon name="cube" /><span>Manage cubes</span><Icon name="chevron" /></button><button type="button" onClick={onDiagnostics}><Icon name="diagnostics" /><span>Connection diagnostics</span><Icon name="chevron" /></button></div>
+    </>}
   </div>;
 }
