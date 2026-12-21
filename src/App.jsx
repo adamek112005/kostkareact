@@ -196,6 +196,7 @@ export function AppView({ timer, solvesState, auth, cubertMouthAnimations, setCu
       case 'resetView': homeCube.current?.resetView(); break;
       case 'simulation': setCubeView(view => view === '3D' ? '2D' : view === '2D' ? 'Off' : '3D'); break;
       case 'solves': setShowSolves(true); break;
+      case 'disconnect': timer.disconnect(); break;
       case 'reset': inspection.reset(); void timer.reset(); break;
       case 'previous': inspection.reset(); timer.previousScramble(); break;
       case 'next': inspection.reset(); void timer.nextScramble(true); break;

@@ -3,9 +3,10 @@ import { SOLVED_FACELETS } from './cubeEngine.js';
 export const shortcutLabels = {
   reset: 'Reset cube', next: 'Next scramble', previous: 'Previous scramble',
   statistics: 'Open statistics', resetView: 'Reset 3D view', simulation: 'Switch simulation', solves: 'All solves',
+  disconnect: 'Disconnect cube',
 };
 export const gestures = ['U4', 'D4', 'F4', 'B4', 'R4', 'L4'];
-const defaults = { reset:'D4', next:'R4', previous:'L4', statistics:'U4', resetView:'F4', simulation:null, solves:null };
+const defaults = { reset:'D4', next:'R4', previous:'L4', statistics:'U4', resetView:'F4', simulation:null, solves:null, disconnect:null };
 export const confirmationMs = 5000;
 
 export function assignShortcut(config, action, gesture) {
@@ -54,10 +55,13 @@ export function createShortcutReader(config, prompt, execute) {
   function push(event) {
     if (!event) return clear();
     const { move, before, after, at, cubeTime } = event;
-    if (pending && (at >= pending.expires || move !== 'U' || (!run && before !== pending.position))) return clear();
+    if (!/^[UDFBRL]'?$/.test(move)) return clear();
+    // Bind by face, but keep the direction in run.move for all four turns.
+    const face = move[0];
+    if (pending && (at >= pending.expires || face !== 'U' || (!run && before !== pending.position))) return clear();
     // An uninterrupted spin of the U face must not confirm its own command.
     if (pending && !run && at < pending.acceptAfter) return clear();
-    if (!pending && !actions.has(move)) return clear();
+    if (!pending && !actions.has(face)) return clear();
     if (run && (run.move !== move || before !== run.after || at < run.last ||
         at - run.last > 550 || at - run.start > 1500 ||
         (Number.isFinite(cubeTime) && Number.isFinite(run.clock) && (cubeTime < run.clock || cubeTime - run.clock > 1500)))) {
@@ -75,9 +79,9 @@ export function createShortcutReader(config, prompt, execute) {
       clear();
       execute(action);
     } else if (after === SOLVED_FACELETS) {
-      execute(actions.get(move));
+      execute(actions.get(face));
     } else {
-      pending = { action:actions.get(move), position:after, acceptAfter:at + (move === 'U' ? 200 : 0), expires:at + confirmationMs };
+      pending = { action:actions.get(face), position:after, acceptAfter:at + (face === 'U' ? 200 : 0), expires:at + confirmationMs };
       prompt(pending.action);
     }
   }

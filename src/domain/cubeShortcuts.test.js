@@ -44,6 +44,23 @@ test('reassigning a shortcut clears its old action regardless of list order or s
   assert.deepEqual(assignShortcut(moved, 'reset', null).reset, {gesture:null, enabled:false});
 });
 
+test('disconnect is opt-in, works in both directions and requires confirmation mid-scramble', () => {
+  const defaults = normalizeShortcuts();
+  assert.deepEqual(defaults.disconnect, {gesture:null, enabled:false});
+  const config = assignShortcut(defaults, 'disconnect', 'B4');
+  for (const move of ['B', "B'"]) {
+    const home = setup(config);
+    home.turn(Array(4).fill(move));
+    assert.deepEqual(home.actions,['disconnect']);
+    const mid = setup(config, applyFaceletMove(SOLVED_FACELETS,'L'));
+    mid.turn(Array(4).fill(move));
+    assert.deepEqual(mid.prompts,['disconnect']);
+    assert.deepEqual(mid.actions,[]);
+    mid.turn('UUUU');
+    assert.deepEqual(mid.actions,['disconnect']);
+  }
+});
+
 test('F4 resets the view in new and legacy profiles without overwriting custom bindings', () => {
   const prior = normalizeShortcuts({simulation:{gesture:'F4',enabled:true}});
   assert.deepEqual(prior, normalizeShortcuts());
@@ -81,10 +98,42 @@ test('an uninterrupted U spin cannot confirm itself', () => {
   assert.deepEqual(paused.actions,['statistics']);
 });
 
-test('slow, inverse, interrupted and interleaved turns cannot fire shortcuts', () => {
+test('each assigned face accepts four identical quarter turns in either direction', () => {
+  const config = assignShortcut(normalizeShortcuts(), 'solves', 'B4');
+  for (const [action, { gesture }] of Object.entries(config)) {
+    if (!gesture) continue;
+    for (const suffix of ['', "'"]) {
+      const app = setup(config);
+      app.turn(Array(4).fill(gesture[0] + suffix));
+      assert.deepEqual(app.actions,[action]);
+    }
+  }
+});
+
+test('inverse gestures allow confirmation in either direction but never mixed turns', () => {
+  const start = applyFaceletMove(SOLVED_FACELETS,'L');
+  for (const direction of ['U', "U'"]) {
+    const app = setup(undefined,start);
+    app.turn(Array(4).fill("R'"));
+    assert.deepEqual(app.prompts,['next']);
+    app.turn(Array(4).fill(direction));
+    assert.deepEqual(app.actions,['next']);
+  }
+  const mixed = setup(undefined,start);
+  mixed.turn('RRRR');
+  mixed.turn(['U','U',"U'","U'"]);
+  assert.deepEqual(mixed.actions,[]);
+  assert.deepEqual(mixed.prompts,['next',null]);
+  const spin = setup(undefined,start);
+  spin.turn(Array(8).fill("U'"),100);
+  assert.deepEqual(spin.actions,[]);
+});
+
+test('slow, mixed, interrupted and interleaved turns cannot fire shortcuts', () => {
   const app = setup();
   app.turn('DDDD',510);
-  app.turn(["R'","R'","R'","R'"]);
+  app.turn(["R'","R'",'R','R']);
+  app.turn(['R2','R2','R2','R2']);
   app.turn('LL');
   app.cancel();
   app.turn('LLUFF');

@@ -279,17 +279,93 @@ select option { background-color:var(--surface); color:var(--text); }
 .settings-tabs button[aria-pressed=true] {
   background:var(--accent); color:var(--on-accent); border-color:transparent; font-weight:700;
 }
-.shortcut-settings h3 { margin:0; font-size:1.1rem; }
-.shortcut-settings p { color:var(--subtle); font-size:.89rem; line-height:1.45; }
-.shortcut-settings > button { width:100%; min-height:44px; }
-.shortcut-row {
-  display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center;
-  gap:clamp(.4rem,2vw,1rem); border-top:1px solid var(--divider); padding-block:.25rem;
+.general-settings:has(.shortcut-settings) .settings-tabs { margin-top:0; }
+.general-settings .settings-tabs button { font:inherit; font-weight:650; }
+.modal-window.settings-modal:has(.shortcut-settings) {
+  max-height:min(850px, 96dvh, calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
 }
-.shortcut-row > span { overflow-wrap:anywhere; }
-.shortcut-row select {
-  font:inherit; font-weight:650; color:var(--text); background-color:var(--surface);
-  border:1px solid var(--border); border-radius:var(--radius-control); padding-left:.55rem;
+.shortcut-settings { min-width:0; }
+@media (max-height:900px) {
+  .shortcut-settings .shortcut-row { padding-block:0; }
+  .shortcut-settings .shortcut-group h3 { margin-top:.7rem; }
+  .shortcut-settings .shortcut-note { margin-block:.6rem; }
+}
+.shortcut-settings .settings-group {
+  border-radius:var(--radius-card); background:var(--surface-muted); padding:0 clamp(.55rem,2.4vw,1rem);
+}
+.shortcut-settings .shortcut-guide {
+  display:flex; align-items:center; gap:1rem; padding-block:.7rem; line-height:1.35;
+}
+.shortcut-guide svg { width:clamp(2rem,10vw,3rem); flex:none; }
+.shortcut-guide div { border-left:1px solid var(--divider); padding-left:1rem; }
+.shortcut-guide span { display:block; font-size:.88rem; color:var(--subtle); margin-top:.12rem; }
+.shortcut-group h3 {
+  margin:1rem .25rem .4rem; color:var(--subtle); text-transform:uppercase;
+  font-size:.76rem; letter-spacing:.05em; font-weight:650;
+}
+.shortcut-row {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center;
+  gap:clamp(.45rem,2.4vw,1rem); padding-block:.13rem;
+}
+.shortcut-row + .shortcut-row { border-top:1px solid var(--divider); }
+.shortcut-row > span { overflow-wrap:anywhere; font-size:.95rem; }
+.shortcut-row > .home-icon:first-child { width:1.42rem; height:1.42rem; margin:0; color:var(--accent-strong); }
+.shortcut-row .settings-toggle-row { min-height:44px; }
+.shortcut-key,.shortcut-restore,.shortcut-choices button,.shortcut-footer button,.shortcut-choice-title button {
+  color:var(--text); background:var(--surface); border:1px solid var(--border);
+  font:inherit; font-weight:600; border-radius:var(--radius-control);
+}
+.shortcut-key {
+  display:flex; align-items:center; justify-content:center; gap:.42rem; position:relative;
+  min-height:36px; width:5.7rem; padding:.25rem; font-size:.92rem;
+}
+.shortcut-key::before { content:""; position:absolute; inset:-5px 0; }
+.shortcut-key::after { content:""; border:.3rem solid transparent; border-bottom:0; border-top-color:var(--subtle); }
+.shortcut-swatch { display:block; width:1em; height:1em; border-radius:.23em; box-shadow:inset 0 0 0 1px #0002; }
+.shortcut-note { display:flex; align-items:center; color:var(--subtle); font-size:.84rem; line-height:1.4; gap:.55rem; margin:.85rem .25rem; }
+.shortcut-note svg { flex:none; width:1.25rem; }
+.shortcut-restore { width:100%; min-height:45px; background:var(--surface-raised); }
+.shortcut-settings [role=alert] { color:var(--danger); }
+.modal-backdrop dialog.modal-window.shortcut-sheet {
+  position:fixed; inset:0; margin:auto auto 0; padding:0; width:min(100%,36rem); max-width:100%;
+  max-height:calc(100dvh - max(1rem,env(safe-area-inset-top))); border-radius:1.5rem 1.5rem 0 0;
+}
+.shortcut-sheet::backdrop { background:var(--overlay,#020617a6); }
+.shortcut-sheet-body { padding:.7rem clamp(.85rem,4vw,1.5rem) max(1.25rem,env(safe-area-inset-bottom)); }
+.shortcut-sheet-body::before { display:block; content:""; margin:0 auto .65rem; width:3rem; height:.25rem; border-radius:1rem; background:var(--subtle); opacity:.5; }
+.shortcut-sheet-body .section-heading { margin:0; }
+.shortcut-choice-title { display:flex; align-items:center; justify-content:space-between; color:var(--subtle); min-height:44px; margin-bottom:.45rem; }
+.shortcut-choice-title button { min-height:40px; font-size:.9rem; }
+.shortcut-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(.4rem,2vw,.85rem); }
+.shortcut-choices button {
+  display:flex; flex-direction:column; align-items:center; gap:.35rem; position:relative;
+  background:var(--surface-raised); border-radius:var(--radius-card); padding:1rem .22rem .75rem; min-width:0;
+}
+.shortcut-choices strong { font-size:1.25rem; }
+.shortcut-choices .shortcut-swatch { font-size:1.25rem; }
+.shortcut-choices span { font-size:.8rem; color:var(--subtle); font-weight:500; overflow-wrap:anywhere; max-width:100%; }
+.shortcut-sheet-body button[aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent); }
+.shortcut-choices .home-icon { position:absolute; top:.4rem; right:.4rem; width:1rem; height:1rem; padding:.08rem; stroke-width:3; border-radius:50%; background:var(--accent); color:var(--on-accent); }
+.shortcut-feedback p { display:flex; align-items:center; gap:.45rem; margin:1rem 0 0; font-size:.88rem; line-height:1.35; padding:.65rem; border-radius:var(--radius-control); color:var(--warning); background:color-mix(in srgb,var(--warning) 9%,var(--surface)); }
+.shortcut-feedback .home-icon { flex:none; }
+.shortcut-footer { display:grid; grid-template-columns:1fr 1.25fr; gap:.7rem; margin-top:1rem; }
+.shortcut-footer button { min-height:46px; }
+.shortcut-footer button:last-child { background:var(--accent); border-color:transparent; color:var(--on-accent); }
+@media (max-width:380px) {
+  .shortcut-row { gap:.38rem; }
+  .shortcut-row > span { font-size:.85rem; }
+  .shortcut-key { width:4.7rem; gap:.25rem; font-size:.83rem; }
+  .shortcut-guide div { padding-left:.55rem; }
+  .shortcut-settings .shortcut-guide { gap:.55rem; font-size:.9rem; }
+  .shortcut-choices span { font-size:.75rem; }
+}
+@media (min-width:700px) {
+  .modal-backdrop dialog.modal-window.shortcut-sheet { margin:auto; border-radius:var(--radius-modal); }
+  .shortcut-sheet-body::before { display:none; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .shortcut-sheet[open] { animation:shortcut-in .18s ease-out; }
+  @keyframes shortcut-in { from { transform:translateY(1.5rem); opacity:0; } }
 }
 .shortcut-banner {
   position:fixed; z-index:90; left:50%; transform:translateX(-50%);
