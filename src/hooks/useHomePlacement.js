@@ -170,6 +170,9 @@ export function useHomePlacement({ moving, paused, profile, change }) {
     if (!moving) return;
     const main = root.current;
     if (!main) return;
+    // Carry the current selection into Move without detaching individual result rows.
+    const picked = main.querySelector('[data-picked]');
+    if (picked) choose(picked.closest('[data-home="recentGroup"]') || picked);
     const cancel = () => stop(false);
     const refresh = () => alignHandles(main, selected.current);
     const observer = new ResizeObserver(refresh);

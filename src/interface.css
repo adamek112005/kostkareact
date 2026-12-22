@@ -510,7 +510,7 @@ body:has(.training-page) { overflow:hidden; }
 :is(.personal-color,.home-editor) input[type=color]::-webkit-color-swatch { border:none; border-radius:.35rem; }
 .home-editor .home-required { display:inline-flex; align-items:center; gap:.2rem; color:var(--subtle); }
 .home-editor .home-options :is(.home-check,.home-slider) { min-height:44px; height:auto; }
-.home-editor .home-options .home-slider { min-height:min-content; grid-template-rows:auto 32px; }
+.home-editor .home-options .home-slider { min-height:54px; grid-template-rows:auto 34px; }
 .home-editor .home-options .home-check { font-size:.84rem; gap:.45rem; }
 .home-editor .home-inline { flex-wrap:wrap; }
 .home-editor .home-options details { background:var(--surface-muted); border-radius:var(--radius-card); }

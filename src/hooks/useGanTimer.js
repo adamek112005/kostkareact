@@ -137,7 +137,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     // prevent one result overwriting another during synchronization.
     const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const solvedAt = new Date(Date.now() - Math.max(0, performance.now() - now)).toISOString();
-    const base = { id, scramble: s.scramble, dnf, moveFormat: NEW_SOLVE_MOVE_FORMAT, solvedAt };
+    const base = { id, puzzle:'3x3', scramble: s.scramble, dnf, moveFormat: NEW_SOLVE_MOVE_FORMAT, solvedAt };
     let solve = { ...base, ...timing.fields };
     let resolveSave, rejectSave;
     const savePromise = new Promise((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });

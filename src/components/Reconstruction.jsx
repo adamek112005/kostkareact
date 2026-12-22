@@ -59,13 +59,21 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
   }, [data, catalogGroups, saved, validEdits, inferSlices]);
   const steps = timeline.steps;
   const copyContent = reconstructionCopyText(solve.scramble, data.orientation, steps);
-  const [index, setIndex] = useState(() => {
-    const stage = data.stages.findIndex(entry => entry.kind === initialStage && entry.end > entry.start);
-    if (stage < 0) return 0;
-    const position = steps.findIndex(step => step.stageIndex >= stage);
-    return position < 0 ? steps.length : position;
+  // Match stage indices on the final timeline, after grouping turns and applying edits.
+  const [clip] = useState(() => {
+    const indices = data.stages.flatMap((stage, i) => {
+      const match = typeof initialStage === 'string' ? stage.kind === initialStage
+        : initialStage?.kind === 'fullF2l' ? stage.kind === 'slot'
+        : stage.kind === initialStage?.kind && stage.start === initialStage?.moveStart;
+      return match && stage.end > stage.start ? [i] : [];
+    });
+    const start = steps.findIndex(step => indices.includes(step.stageIndex));
+    const end = steps.findLastIndex(step => indices.includes(step.stageIndex));
+    return { start: Math.max(0, start), stop: end >= 0 && typeof initialStage === 'object' && initialStage ? end + 1 : null };
   });
-  const [playing, setPlaying] = useState(false);
+  const [index, setIndex] = useState(clip.start);
+  const stopAt = useRef(clip.stop);
+  const [playing, setPlaying] = useState(clip.stop !== null);
   const [mode, setMode] = useState(data.hasTiming ? 'original' : 'even');
   const [speed, setSpeed] = useState(1);
   const [cubeVersion, setCubeVersion] = useState(0);
@@ -88,6 +96,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
     return () => { if (subscriber.current === listener) subscriber.current = null; };
   }, []);
   const seek = useCallback(next => {
+    stopAt.current = null;
     generation.current++;
     stepping.current = false;
     inFlight.current = false;
@@ -118,7 +127,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
   }, [steps.length]);
   useEffect(() => {
     if (!playing || !cubeReady || inFlight.current) return undefined;
-    if (index >= steps.length) { setPlaying(false); return undefined; }
+    if (index >= steps.length || index === stopAt.current) { stopAt.current = null; setPlaying(false); return undefined; }
     const interval = replayStepInterval(data.moves, steps, index, mode, speed);
     const animationTime = Math.max(16, Math.min(220 / speed, interval));
     const currentGeneration = generation.current;

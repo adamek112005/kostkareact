@@ -3,7 +3,7 @@ export const TILE_IDS = Object.freeze(['Best', 'ao5', 'ao12', 'ao50']);
 export const METRICS = [...TILE_IDS, 'ao100', 'Last', 'Moves', 'TPS', 'Fluency', 'Solves', 'Text'];
 export const FONTS = { system: 'system-ui, sans-serif', sans: 'Arial, sans-serif', serif: 'Georgia, serif', mono: 'monospace', verdana: 'Verdana, sans-serif', trebuchet: 'Trebuchet MS, sans-serif' };
 export const HOME_ELEMENTS = {
-  connect: 'Connect', battery: 'Battery', menu: 'Menu', previous: 'Previous scramble',
+  connect: 'Connect', battery: 'Battery', session:'Session selector', menu: 'Menu', previous: 'Previous scramble',
   reset: 'Reset cube', next: 'Next scramble', scramble: 'Scramble & bubble', cube: 'Cube',
   timer: 'Timer', tps: 'TPS', fluency: 'Fluency', moves: 'Move count', hint: 'Timer status',
   inspection: 'Inspection', dnf: 'DNF', chart: 'Pie chart', recentGroup: 'Recent solves', recent: 'Recent title',
@@ -22,7 +22,7 @@ export const HOME_LABELS = {
   connect: 'Connect', reset: 'Reset cube', inspection: 'Start inspection', dnf: 'DNF',
   recent: 'Recent solves', more: 'Show more', statistics: 'Statistics', hint: 'Connect cube or hold to start',
 };
-export const TILE_SHAPES = { auto: 'Default', square: 'Square', diamond: 'Diamond' };
+export const TILE_SHAPES = { auto: 'Default', square: 'Square', diamond: 'Diamond', circle: 'Circle' };
 export const BUBBLES = { auto: 'Auto · Cubert', speech: 'Classic', thought: 'Thought', cloud: 'Cloud', comic: 'Comic', card: 'Card', plain: 'Plain' };
 export const ICONS = {
   battery: ['Battery', 'Bolt', 'Ring'], menu: ['Sliders', 'Gear', 'Dots'],
@@ -165,7 +165,8 @@ export function elementProps(profile, id, extra = {}) {
   if (item.textSize) style['--item-text'] = item.textSize / 100;
   if (item.spacing != null) style.letterSpacing = item.spacing + 'px';
   if (item.align) style.textAlign = item.align;
-  if (item.radius != null) style.borderRadius = item.radius + 'px';
+  if (item.tileShape === 'circle') style.borderRadius = '50%';
+  else if (item.radius != null) style.borderRadius = item.radius + 'px';
   if (item.padding != null) style.padding = item.padding + 'px';
   if (item.color) style.color = item.color;
   if (item.border && item.borderWidth == null) style.border = '1px solid ' + item.border;
@@ -201,4 +202,24 @@ export function elementProps(profile, id, extra = {}) {
     style.background = 'transparent';
   }
   return { 'data-home': id, 'data-hidden': canHide(id) && item.hidden === true ? true : undefined, 'data-frame': item.frame, 'data-fill': item.fill, 'data-shape': item.tileShape, 'data-custom': Object.keys(item).join(' ') || undefined, style };
+}
+
+// Only appearance is shared. Each card keeps its metric, title and placement.
+const tileStyleKeys = ['tileShape','size','radius','borderWidth','border','padding','opacity',
+  'frame','fill','textSize','font','weight','italic','spacing','color'];
+export function editAllTileStyles(profile, key, value) {
+  const { tiles, home } = profile;
+  const items = { ...home.items };
+  const colors = { ...tiles.colors };
+  for (const id of tiles.order) {
+    const name = tileKey(id);
+    const item = { ...items[name] };
+    if (key === 'reset') {
+      for (const field of tileStyleKeys) delete item[field];
+      colors[id] = null;
+    } else if (key === 'fillColor') colors[id] = value;
+    else if (tileStyleKeys.includes(key)) item[key] = value;
+    items[name] = item;
+  }
+  return { ...profile, tiles:{ ...tiles, colors }, home:{ ...home, items } };
 }

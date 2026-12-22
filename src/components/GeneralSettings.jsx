@@ -17,7 +17,7 @@ function Icon({ name }) {
   return <svg className={`settings-icon settings-icon-${name}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-function CubertIcon() {
+export function CubertIcon() {
   return <div className="settings-cubert" aria-hidden="true"><div className="settings-cubert-model"><Suspense fallback={null}><Cube3D facelets={SOLVED_FACELETS} subscribeMoves={noMoves} texture="cubert" interactive={false} /></Suspense></div></div>;
 }
 

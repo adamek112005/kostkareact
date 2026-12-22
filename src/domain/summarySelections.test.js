@@ -36,3 +36,16 @@ test('a pending solve updates the overview immediately without duplicating a sav
   assert.equal(withPendingSolve(persisted, pending), persisted);
   assert.equal(withPendingSolve(saved, null), saved);
 });
+
+test('average labels follow effective times, ties and the DNF cutoff', () => {
+  const values = [{ time:10, plus2:true }, { time:11 }, { time:11 }, { time:9, dnf:true }, { time:8, dnf:true }];
+  const summary = getSummarySelections(values).ao5;
+  assert.equal(summary.value,'DNF');
+  assert.deepEqual(summary.items.map(i => i.reason), [undefined,'Fastest',undefined,undefined,'Slowest']);
+  for (const size of [5,12,50,100]) {
+    const { items } = getSummarySelections(Array.from({ length:size }, () => ({ time:10 })))['ao'+size];
+    for (const reason of ['Fastest','Slowest']) {
+      assert.equal(items.filter(i => i.reason === reason).length, Math.ceil(size * .05));
+    }
+  }
+});

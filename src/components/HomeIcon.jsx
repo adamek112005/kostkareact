@@ -1,4 +1,11 @@
 const paths = {
+  Pencil: 'M15 5l4 4M4 16 17 3a2 2 0 0 1 3 3L7 19l-4 1zM12 21h9',
+  Upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5',
+  Transfer: 'M3 7h17l-4-4M21 17H4l4 4',
+  Archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
+  Merge: 'M5 21v-3c0-5 7-4 7-10V3m-4 4 4-4 4 4M19 21v-3c0-3-3-4-4-5',
+  Folder:'M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z',
+  Plus:'M12 4v16M4 12h16',
   Close: 'M5 5l14 14M19 5 5 19',
   Arrow: 'M20 12H4m7-7-7 7 7 7',
   Up: 'M12 20V4m-7 7 7-7 7 7',

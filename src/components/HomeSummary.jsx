@@ -24,9 +24,10 @@ export default function HomeSummary({ profile, item, chart, editing, solves, sum
   const data = chart || (editing ? EXAMPLE_CHART : null);
   // Shaped tiles follow row order across the two sides. Keep the original
   // column ordering for existing layouts with rectangular tiles.
-  const paired = visible.some(id => ['square','diamond'].includes(profile.home.items[tileKey(id)]?.tileShape));
-  const left = paired ? visible.filter((_,i) => i % 2 === 0) : visible.slice(0,split);
-  const right = paired ? visible.filter((_,i) => i % 2 !== 0) : visible.slice(split);
+  const paired = visible.some(id => ['square','diamond','circle'].includes(profile.home.items[tileKey(id)]?.tileShape));
+  const singleGroup = paired && (!reserveChart || placement !== 'center');
+  const left = singleGroup ? visible : paired ? visible.filter((_,i) => i % 2 === 0) : visible.slice(0,split);
+  const right = singleGroup ? [] : paired ? visible.filter((_,i) => i % 2 !== 0) : visible.slice(split);
   function tile(id) {
     const content = tileContent(profile, id);
     const kind = metricFor(tiles, id);
@@ -52,7 +53,7 @@ export default function HomeSummary({ profile, item, chart, editing, solves, sum
     </button>;
   }
   if (!visible.length && !reserveChart) return null;
-  return <section className={`solve-overview${reserveChart ? ' has-chart' : ''}`} data-placement={reserveChart ? placement : undefined} aria-label="Solve summary">
+  return <section className={`solve-overview${reserveChart ? ' has-chart' : ''}`} data-shaped={paired || undefined} data-placement={reserveChart ? placement : undefined} aria-label="Solve summary">
     <div className="solve-overview-side">{left.map(tile)}</div>
     {reserveChart && (data
       ? <SolveStageChart homeProps={item('chart')} solve={latest} chartData={data} onOpen={() => openSolve(latest?.id)} />
@@ -61,6 +62,6 @@ export default function HomeSummary({ profile, item, chart, editing, solves, sum
             <svg className="stage-chart-graphic" viewBox="0 0 120 120" />
           </span></div>
         </div>)}
-    <div className="solve-overview-side">{right.map(tile)}</div>
+    {!singleGroup && <div className="solve-overview-side">{right.map(tile)}</div>}
   </section>;
 }

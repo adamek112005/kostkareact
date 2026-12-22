@@ -24,7 +24,7 @@ function useStatistics(rows, overview = false) {
   return snapshot?.rows === rows ? snapshot : null;
 }
 
-function Statistics({ solves, onOpenSet, onReplay, children }) {
+function Statistics({ sessions, scope, onScope, solves, onOpenSet, onReplay, children }) {
   const [custom,setCustom] = useState('100');
   const [choice,choose] = useState(() => {
     try {
@@ -72,10 +72,18 @@ function Statistics({ solves, onOpenSet, onReplay, children }) {
   return <div className="statistics-dashboard" data-view={tab} ref={dashboard}>
     <header className="stats-title">
       <h2>Statistics</h2>
+      <div className="session-filters">
+        {sessions && <label><i className="session-dot" style={{background:sessions.find(s=>s.id===scope)?.color || 'var(--accent)'}}/>
+          <select aria-label="Statistics session" value={scope} onChange={e=>onScope(e.target.value)}>
+            <option value="all">All sessions</option>
+            {sessions.map(s=><option key={s.id} value={s.id}>{s.name}{s.archived?' (archived)':''}</option>)}
+          </select>
+        </label>}
       {['Overview','Performance'].includes(tab) && <select aria-label="Results range" value={isCustom ? 'custom' : choice} onChange={e => choose(e.target.value)}>
         {presets.map(n => <option key={n} value={n}>{n === 'all' ? 'All' : 'Last '+n}</option>)}
         <option value="custom">Custom</option>
       </select>}
+      </div>
       <div className="stats-manage">
         <button type="button" aria-label="Manage solves" aria-expanded={manage} onClick={() => setManage(!manage)}><HomeIcon name="More" /></button>
         {manage && <div className="manage-popover" onChange={() => setManage(false)} onClick={e => { if (e.target.closest('button')) setManage(false); }}>{children}</div>}
@@ -95,7 +103,7 @@ function Statistics({ solves, onOpenSet, onReplay, children }) {
       <StatsOverview solves={solves} rows={rows} range={range} snapshot={snapshot} onExpand={expand} onRecords={() => navigate('Records')} />
     </div>
     <div hidden={tab !== 'Performance' || !valid} className="stats-stack">
-      <ProgressChart key={range+'-'+(chartRequest?.id || 0)} solves={solves} count={range} request={chartRequest} />
+      <ProgressChart key={scope+range+'-'+(chartRequest?.id || 0)} solves={solves} count={range} request={chartRequest} />
       <TrainingStats solves={solves} rows={rows} data={data} snapshot={snapshot} prior={prior} range={range} />
     </div>
     <div hidden={tab !== 'Algorithms'} className="stats-stack">

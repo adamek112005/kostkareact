@@ -19,3 +19,8 @@ export function recentDate({ solvedAt, source }) {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date : null;
 }
+
+export function visibleRecentCount(tiles, length, hidden) {
+  if (hidden || !tiles.columns.some(key => tiles[key])) return 0;
+  return Math.min(length, tiles.recentCount);
+}

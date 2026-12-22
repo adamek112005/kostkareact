@@ -30,6 +30,10 @@ test('local mode retains the previous account history without any cloud requests
     assert.equal(state.solves[0].id, 'previous');
     await act(async () => { await state.add({ id: 'new', time: 10 }); await state.reload(); });
     assert.deepEqual(state.solves.map(solve => solve.id), ['new', 'previous']);
+    await act(async () => { await state.moveSolves('main','practice',['new']); await state.reload(); });
+    assert.equal(state.solves[0].sessionId,'practice');
+    await act(async () => { await state.removeAll('practice'); await state.reload(); });
+    assert.deepEqual(state.solves.map(row=>row.id),['previous']);
     await assert.rejects(state.sendTransfer(['device']), /unavailable/);
     await act(async () => { await state.removeAll(); });
     assert.deepEqual(state.solves, []);

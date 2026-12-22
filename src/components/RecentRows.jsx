@@ -20,7 +20,7 @@ export default function RecentRows({ solves, tiles, editing, pending, item, onOp
   const tracks = columns.map(key => key === 'showId' ? 'minmax(0,var(--id-track, 1fr))' : 'minmax(0,1fr)').join(' ');
   const props = item('result', { '--tracks': tracks });
   const shape = props['data-shape'];
-  return <ul className="recent-solves-grid" data-layout={shape}>{rows.map((solve, index) => {
+  return <ul className="recent-solves-grid" data-layout={shape} style={{ '--card-scale': (style?.size ?? 100) / 100, '--cell-count': columns.length }}>{rows.map((solve, index) => {
     const cells = {
       showId: <span key="id" className="recent-solve-top">#{(solves.length || 1) - index}</span>,
       showDate: <DateCell key="date" solve={solve} />,

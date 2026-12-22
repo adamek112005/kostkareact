@@ -1,6 +1,6 @@
-import { recentSettings, recentDate } from './recentColumns.js';
+import { visibleRecentCount, recentSettings, recentDate } from './recentColumns.js';
 import { positionBounds, setPosition } from './homePosition.js';
-import { tileLabel, tileContent, HOME_ELEMENTS, TILE_SHAPES, canHide, setVisibility } from './homeLayout.js';
+import { editAllTileStyles, tileLabel, tileContent, HOME_ELEMENTS, TILE_SHAPES, canHide, setVisibility } from './homeLayout.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePersonalization, applyThemePreset } from './personalization.js';
@@ -133,8 +133,8 @@ test('recent solves have a single anchor, no per-row offsets and a bounded row c
   assert.equal(bounds.project(bounds.capture(12,-110)).y,-110);
 });
 test('legacy shapes and unknown textures fall back without losing other preferences', () => {
-  assert.deepEqual(Object.keys(TILE_SHAPES),['auto','square','diamond']);
-  for (const tileShape of ['rounded','circle','pill']) {
+  assert.deepEqual(Object.keys(TILE_SHAPES),['auto','square','diamond','circle']);
+  for (const tileShape of ['rounded','pill']) {
     const p = normalizePersonalization({cubeTexture:'unknown', home:{items:{'tile-Best':{tileShape,radius:9}}}});
     assert.deepEqual(p.home.items['tile-Best'],{radius:9});
     assert.equal(p.cubeTexture,'cubert');
@@ -171,4 +171,28 @@ test('every icon and bubble setting survives profile round trips', () => {
     const p = normalizePersonalization({home:{items:{scramble:{shape,opacity:0,frame:false}}}});
     assert.deepEqual(p.home.items.scramble,{shape,opacity:0,frame:false});
   }
+});
+
+test('bulk editing preserves individual tile data, visibility, placement and result cards', () => {
+  const original = normalizePersonalization({home:{items:{'tile-Best':{text:'PB',radius:8,x:3},result:{tileShape:'square'}}}});
+  const edited = normalizePersonalization(editAllTileStyles(editAllTileStyles(original,'tileShape','circle'),'fillColor','#abcdef'));
+  for (const id of edited.tiles.order) {
+    assert.equal(elementProps(edited,'tile-'+id).style.borderRadius,'50%');
+    assert.equal(edited.tiles.colors[id],'#abcdef');
+  }
+  assert.equal(edited.home.items.result.tileShape,'square');
+  assert.equal(edited.home.items['tile-Best'].text,'PB');
+  assert.equal(original.home.items['tile-Best'].tileShape,undefined);
+  assert.deepEqual(edited.tiles.visible,original.tiles.visible);
+  const reset = normalizePersonalization(editAllTileStyles(edited,'reset'));
+  assert.deepEqual(reset.home.items['tile-Best'],{text:'PB',x:3});
+});
+
+test('recent count reflects visible results, never preview placeholders', () => {
+  const tiles = recentSettings({recentCount: 7});
+  assert.equal(visibleRecentCount(tiles, 100), 7);
+  assert.equal(visibleRecentCount(tiles, 3), 3);
+  assert.equal(visibleRecentCount(tiles, 0), 0);
+  assert.equal(visibleRecentCount(tiles, 10, true), 0);
+  assert.equal(visibleRecentCount({...tiles, columns: ['showDate']}, 10), 0);
 });

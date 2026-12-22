@@ -440,12 +440,6 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .solve-overview-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .solve-overview .stage-chart { margin: 0; min-width: 0; }
 .solve-overview .stage-chart-graphic { width: min(100%, calc(160px * var(--personal-chart-size, 1))); height: auto; flex: 0 1 auto; }
-.summary-solves { list-style: none; padding: 0; margin: .75rem 0 0; }
-.summary-solves li + li { border-top: 1px solid var(--border); }
-.summary-solve { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; align-items: center; width: 100%; padding: .75rem .4rem; border: 0; background: transparent; text-align: left; font-variant-numeric: tabular-nums; }
-.summary-solve span { color: var(--subtle); font-size: .85rem; }
-.summary-solve span:last-child { text-align: right; }
-.summary-explanation { color: var(--subtle); font-size: .85rem; }
 .stage-chart { margin: 1.5rem 0; }
 .stage-chart > p, .stage-chart-note { color: var(--subtle); font-size: .85rem; }
 .stage-chart-content { display: flex; align-items: center; justify-content: center; gap: 1.5rem; flex-wrap: wrap; }
