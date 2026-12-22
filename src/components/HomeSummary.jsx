@@ -20,7 +20,8 @@ export default function HomeSummary({ profile, item, chart, editing, solves, sum
   const latest = solves[0];
   const visible = tiles.order.filter(id => tiles.visible.includes(id));
   const split = Math.ceil(visible.length / 2);
-  const data = profile.home.items.chart?.hidden ? null : chart || (editing ? EXAMPLE_CHART : null);
+  const reserveChart = !profile.home.items.chart?.hidden;
+  const data = chart || (editing ? EXAMPLE_CHART : null);
   // Shaped tiles follow row order across the two sides. Keep the original
   // column ordering for existing layouts with rectangular tiles.
   const paired = visible.some(id => ['square','diamond'].includes(profile.home.items[tileKey(id)]?.tileShape));
@@ -50,10 +51,16 @@ export default function HomeSummary({ profile, item, chart, editing, solves, sum
       {content.value && <strong>{value}</strong>}
     </button>;
   }
-  if (!visible.length && !data) return null;
-  return <section className={`solve-overview${data ? ' has-chart' : ''}`} data-placement={data ? placement : undefined} aria-label="Solve summary">
+  if (!visible.length && !reserveChart) return null;
+  return <section className={`solve-overview${reserveChart ? ' has-chart' : ''}`} data-placement={reserveChart ? placement : undefined} aria-label="Solve summary">
     <div className="solve-overview-side">{left.map(tile)}</div>
-    {data && <SolveStageChart homeProps={item('chart')} solve={latest} chartData={data} onOpen={() => openSolve(latest?.id)} />}
+    {reserveChart && (data
+      ? <SolveStageChart homeProps={item('chart')} solve={latest} chartData={data} onOpen={() => openSolve(latest?.id)} />
+      : <div className="stage-chart chart-space" aria-hidden="true">
+          <div className="stage-chart-content"><span {...item('chart')} className="stage-chart-button">
+            <svg className="stage-chart-graphic" viewBox="0 0 120 120" />
+          </span></div>
+        </div>)}
     <div className="solve-overview-side">{right.map(tile)}</div>
   </section>;
 }

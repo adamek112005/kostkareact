@@ -18,7 +18,7 @@ export function useManualTimerInput(timer, modalOpen) {
     function down(event) {
       const { timer: current, modalOpen: blocked } = latest.current;
       if (current.status !== 'disconnected' || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
-      if (event.target.closest('button, a, input, select, textarea, [role="dialog"], .modal-backdrop, .stats-overlay, [contenteditable="true"]')) return;
+      if (event.target.closest('button, a, input, select, textarea, [role="dialog"], .modal-backdrop, .stats-overlay, .bottom-nav, [contenteditable="true"]')) return;
       if (current.phase === 'running') { if (current.manual) current.stopManual(); return; }
       if (blocked || current.phase === 'saving' || current.generating || !current.scramble || event.target.closest('.cube3d-stage')) return;
       cancel();

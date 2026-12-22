@@ -288,10 +288,7 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .launch-content { width: min(100%, 20rem); }
 .launch-content h1 { font: 780 clamp(2rem, 7vw, 2.7rem)/1.15 system-ui, sans-serif; letter-spacing: -.05em; margin: 0; }
 .launch-content .cube3d-stage { height: min(220px, 55vh); min-height: 165px; }
-.launch-progress { height: 4px; width: min(186px, 80%); margin: 0 auto; border-radius: 999px; background: #29334a; overflow: hidden; }
-.launch-progress > div { height: 100%; background: var(--accent); transform-origin: left; transition: transform linear; }
 .launch-content p { margin: .65rem 0 0; color: #b9c5e0; font: 500 .81rem/1.4 system-ui, sans-serif; }
-@media (prefers-reduced-motion: reduce) { .launch-progress > div { transition: none; } }
 .face-F { transform: translateZ(60px); } .face-B { transform: rotateY(180deg) translateZ(60px); }
 .face-R { transform: rotateY(90deg) translateZ(60px); } .face-L { transform: rotateY(-90deg) translateZ(60px); }
 .face-U { transform: rotateX(90deg) translateZ(60px); } .face-D { transform: rotateX(-90deg) translateZ(60px); }

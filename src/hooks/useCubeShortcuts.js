@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { confirmationMs, createShortcutReader } from '../domain/cubeShortcuts.js';
 
-export function useCubeShortcuts(timer, config, blocked, onAction) {
+export function useCubeShortcuts(timer, config, blocked, onAction, notices) {
   const [pending, setPending] = useState(null);
   const reader = useRef(null);
   const action = useRef(onAction);
@@ -15,7 +15,12 @@ export function useCubeShortcuts(timer, config, blocked, onAction) {
       clearTimeout(timeout);
       setPending(value);
       if (value) timeout = setTimeout(input.clear, confirmationMs);
-    }, value => action.current(value));
+    }, value => action.current(value), () => {
+      const hide = notices?.current?.querySelector('.notice:is(:not([data-hidden="true"]),[role="alert"]) > [data-dismiss-notice]');
+      if (!hide) return false;
+      hide.click();
+      return true;
+    });
     reader.current = input;
     const unsubscribe = subscribe(event => input.push(document.hidden ? null : event));
     document.addEventListener('visibilitychange', input.clear);
@@ -25,6 +30,6 @@ export function useCubeShortcuts(timer, config, blocked, onAction) {
       input.clear();
       reader.current = null;
     };
-  }, [active, subscribe, config, timer.scramble]);
+  }, [active, subscribe, config, timer.scramble, notices]);
   return { pending:active ? pending : null, cancel:() => reader.current?.clear() };
 }

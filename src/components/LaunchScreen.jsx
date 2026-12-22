@@ -49,10 +49,19 @@ export default function LaunchScreen({ ready, onComplete, cubertMouthAnimations 
   }, [finished, onComplete, ready, reducedMotion]);
 
   const currentTurn = launchReplay[playingIndex];
-  const fraction = finished ? 1 : (currentTurn?.endMs ?? 0) / launchDuration;
+  const done = finished && ready;
+  const fraction = done ? 1 : Math.min(.95, (currentTurn?.endMs ?? 0) / launchDuration);
   return <section className="launch-screen" data-cubert-mouth-animations={cubertMouthAnimations} aria-label="Cubert loading screen">
     <div className="launch-content">
-      <h1>Cubert</h1>
+      <div className="launch-dial">
+        <svg viewBox="0 0 280 280" aria-hidden="true">
+          <circle cx="140" cy="140" r="132" stroke="var(--border)" strokeWidth="4" />
+          <circle cx="140" cy="140" r="120" stroke="var(--subtle)" opacity=".55"
+            pathLength="360" strokeDasharray=".6 5.4" strokeWidth="5" />
+          <circle className="launch-arc" cx="140" cy="140" r="132" transform="rotate(-90 140 140)"
+            pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - fraction)}
+            style={{ transitionDuration: reducedMotion ? '0ms' : (done ? 140 : currentTurn?.durationMs ?? 0) + 'ms' }} />
+        </svg>
       <Cube3D
         key={finished ? 'solved' : 'playing'}
         facelets={finished || reducedMotion ? SOLVED_FACELETS : launchStart}
@@ -64,10 +73,9 @@ export default function LaunchScreen({ ready, onComplete, cubertMouthAnimations 
         replay
         onTurnComplete={finishTurn}
       />
-      <div className="launch-progress" aria-hidden="true">
-        <div style={{ transform: `scaleX(${Math.min(1, fraction)})`, transitionDuration: `${currentTurn?.durationMs ?? 0}ms` }} />
       </div>
-      <p role="status">{finished && ready ? 'Ready' : 'Loading…'}</p>
+      <h1>Cubert</h1>
+      <p role="status">{done ? 'Ready' : 'Loading…'}</p>
     </div>
   </section>;
 }

@@ -23,7 +23,7 @@ function CubertIcon() {
 
 export default function GeneralSettings({
   personalization, cubeView, setCubeView, cubeTexture, setCubeTexture, textureBusy, cubertMouthAnimations, setCubertMouthAnimations, hideTime, setHideTime,
-  inspectionEnabled, setInspectionEnabled, scrambleSettings, setScrambleSettings, onManageCubes, onDiagnostics,
+  hideSimulation, setHideSimulation, inspectionEnabled, setInspectionEnabled, scrambleSettings, setScrambleSettings, onManageCubes, onDiagnostics,
 }) {
   const [shortcuts, setShortcuts] = useState(false);
   return <div className="general-settings">
@@ -45,6 +45,7 @@ export default function GeneralSettings({
     <section className="settings-group" aria-labelledby="settings-timer-title">
       <div className="settings-group-heading"><h3 id="settings-timer-title"><Icon name="timer" /> Timer</h3></div>
       <label className="settings-toggle-row"><span>Hide time</span><input type="checkbox" role="switch" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /></label>
+      <label className="settings-toggle-row"><span>Hide simulation while solving</span><input type="checkbox" role="switch" checked={hideSimulation} onChange={event => setHideSimulation(event.target.checked)} /></label>
       <label className="settings-toggle-row"><span>15-second inspection</span><input type="checkbox" role="switch" checked={inspectionEnabled} onChange={event => setInspectionEnabled(event.target.checked)} /></label>
     </section>
     <section className="settings-group" aria-labelledby="settings-scramble-title">

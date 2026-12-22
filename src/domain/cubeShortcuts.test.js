@@ -4,9 +4,9 @@ import { assignShortcut, createShortcutReader, normalizeShortcuts, shortcutAllow
 import { normalizePersonalization, applyThemePreset } from './personalization.js';
 import { SOLVED_FACELETS, applyFaceletMove } from './cubeEngine.js';
 
-function setup(config, position = SOLVED_FACELETS) {
+function setup(config, position = SOLVED_FACELETS, dismissNotice) {
   const actions = [], prompts = [];
-  const reader = createShortcutReader(config, value => prompts.push(value), action => actions.push(action));
+  const reader = createShortcutReader(config, value => prompts.push(value), action => actions.push(action), dismissNotice);
   let at = 0;
   function turn(sequence, gap = 150) {
     for (const move of sequence) {
@@ -17,6 +17,35 @@ function setup(config, position = SOLVED_FACELETS) {
   }
   return { turn, actions, prompts, cancel:reader.clear };
 }
+
+test('U4 dismisses one notice per gesture before using its normal assignment', () => {
+  let visible = 2;
+  const s = setup(undefined, SOLVED_FACELETS, () => {
+    if (!visible) return false;
+    visible--;
+    return true;
+  });
+  s.turn(['U','U','U']);
+  assert.equal(visible, 2);
+  s.turn(['U']);
+  assert.equal(visible, 1);
+  s.turn(Array(4).fill("U'"));
+  assert.equal(visible, 0);
+  assert.deepEqual(s.actions, []);
+  s.turn('UUUU');
+  assert.deepEqual(s.actions, ['statistics']);
+});
+
+test('unassigned U4 can hide notices mid-scramble but confirmation takes priority', () => {
+  let dismissed = 0;
+  const s = setup({ statistics:null }, applyFaceletMove(SOLVED_FACELETS,'L'), () => ++dismissed === 1);
+  s.turn('UUUUUUUU');
+  assert.deepEqual(s.prompts, []);
+  assert.deepEqual(s.actions, []);
+  s.turn('RRRRUUUU');
+  assert.deepEqual(s.actions, ['next']);
+  assert.equal(dismissed, 2);
+});
 
 test('defaults, removed and disabled bindings, collision and profile fallback', () => {
   const app = setup();

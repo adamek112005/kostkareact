@@ -7,6 +7,20 @@ import { normalizePersonalization, applyThemePreset } from './personalization.js
 import { resetHomeLayout, ICONS, BUBBLES, changeTile, elementProps, nextTileId, metricFor, TIMER_ROWS } from './homeLayout.js';
 import { getSummarySelections } from './summarySelections.js';
 
+test('notices shift saved home positions without changing the profile or fixed navigation', () => {
+  const view = { width:390, height:844, pageHeight:1400, top:8, bottom:8, left:8, right:8, scroll:120 };
+  const rect = { width:180, height:120 };
+  const point = { x:.5, y:370 };
+  const withNotice = { ...view, noticeHeight:96, pageHeight:1496 };
+  const before = positionBounds(rect, view, false).project(point);
+  const bounds = positionBounds(rect, withNotice, false);
+  const after = bounds.project(point);
+  assert.deepEqual(after, { ...before, y:before.y + 96 });
+  assert.deepEqual(bounds.capture(after.x, after.y), point);
+  const pinned = { x:.5, y:.8 };
+  assert.deepEqual(positionBounds(rect, view, true).project(pinned), positionBounds(rect, withNotice, true).project(pinned));
+});
+
 test('legacy tiles, malformed styles and unknown home items normalize safely', () => {
   const p = normalizePersonalization({ tiles:{ metrics:{ Best:'unknown' } }, home:{
     rows:['timer','timer','bad'], items:{ timer:{ x:100, radius:-1, background:'url(x)', color:'#ffaa11', weight:NaN }, menu:{ icon:'script' }, unknown:{ x:1 } }

@@ -44,7 +44,7 @@ export function shortcutAllowed(s) {
     !s.deferredSnapshot && !s.pendingMoves.size;
 }
 
-export function createShortcutReader(config, prompt, execute) {
+export function createShortcutReader(config, prompt, execute, dismissNotice) {
   const actions = new Map(Object.entries(normalizeShortcuts(config))
     .filter(([, entry]) => entry.enabled).map(([action, entry]) => [entry.gesture[0], action]));
   let run, pending;
@@ -61,7 +61,7 @@ export function createShortcutReader(config, prompt, execute) {
     if (pending && (at >= pending.expires || face !== 'U' || (!run && before !== pending.position))) return clear();
     // An uninterrupted spin of the U face must not confirm its own command.
     if (pending && !run && at < pending.acceptAfter) return clear();
-    if (!pending && !actions.has(face)) return clear();
+    if (!pending && !actions.has(face) && !(face === 'U' && dismissNotice)) return clear();
     if (run && (run.move !== move || before !== run.after || at < run.last ||
         at - run.last > 550 || at - run.start > 1500 ||
         (Number.isFinite(cubeTime) && Number.isFinite(run.clock) && (cubeTime < run.clock || cubeTime - run.clock > 1500)))) {
@@ -78,6 +78,11 @@ export function createShortcutReader(config, prompt, execute) {
       const action = pending.action;
       clear();
       execute(action);
+    } else if (face === 'U' && dismissNotice?.()) {
+      // Dismissing a notice consumes the gesture, never the underlying moves.
+      return;
+    } else if (!actions.has(face)) {
+      return;
     } else if (after === SOLVED_FACELETS) {
       execute(actions.get(face));
     } else {

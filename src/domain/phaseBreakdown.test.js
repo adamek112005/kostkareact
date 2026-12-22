@@ -6,18 +6,46 @@ import { getSolveStages } from './solveStages.js';
 import { buildReconstruction } from './reconstruction.js';
 import { reconstructionStageEdits, reconstructionStageKey } from './reconstructionEdits.js';
 
-test('full F2L sums pair metrics and labels skipped pairs', () => {
+test('full F2L sums pair metrics without inferring an extended cross from skips alone', () => {
   const pairs = [1,2,3,4].map(n => ({ kind: 'slot', done: true, time: n * 1000, rec: n * 100, exe: n * 900, turns: n, cum: n * 2000 }));
   assert.deepEqual(fullF2lSummary(pairs), { kind: 'fullF2l', label: 'Full F2L', done: true, skipped: false, time: 10000, rec: 1000, exe: 9000, turns: 10, cum: 8000, tps: 1 });
   assert.equal(crossPairLabel(pairs), null);
   const one = pairs.map((pair, i) => i === 0 ? { kind:'slot', done:true, skipped:true, cum:0 } : pair);
-  assert.equal(crossPairLabel(one), 'XCross');
+  assert.equal(crossPairLabel(one), null);
   assert.equal(fullF2lSummary(one).time, 9000);
   const two = one.map((pair, i) => i === 1 ? { kind:'slot', done:true, skipped:true, cum:0 } : pair);
-  assert.equal(crossPairLabel(two), '2xCross');
+  assert.equal(crossPairLabel(two), null);
   assert.equal(fullF2lSummary(two).turns, 7);
   assert.equal(fullF2lSummary(pairs.slice(0, 3)).done, false);
   assert.equal(crossPairLabel(pairs.slice(0, 3)), null);
+});
+
+function replayCross(setup) {
+  const scramble = setup + ' D';
+  const moves = scramble.split(' ').reverse().map((turn, i) => ({
+    m: turn.endsWith("'") ? turn[0] : turn + "'", t: i * 100,
+  }));
+  const result = analyzeSteps({ scramble, moves });
+  assert.equal(result.crossColor, 'yellow');
+  assert.equal(result.steps[0].moveEnd, 1);
+  return result.steps;
+}
+
+test('only pairs in their correct slots at cross completion count toward XCross', () => {
+  const setup = ['U', "R U R'", "L' U L", "R' U R", "L U L'"];
+  for (const label of [null, 'XCross', 'XXCross', 'XXXCross', 'XXXXCross']) {
+    assert.equal(crossPairLabel(replayCross(setup.join(' '))), label);
+    setup.pop();
+  }
+});
+
+test('later simultaneous pair finishes after a D offset do not inflate the cross', () => {
+  const plain = replayCross("U D R U R' R U R' D' R' U R L U L'");
+  assert.deepEqual(plain.slice(1, 5).map(step => step.moveEnd), [4, 7, 15, 15]);
+  assert.equal(plain[4].skipped, true);
+  assert.equal(crossPairLabel(plain), null);
+  const extended = replayCross("U D R U R' R U R' D' R U R' R' U R");
+  assert.equal(crossPairLabel(extended), 'XCross');
 });
 
 test('uses saved solve time while combining AUF time and turns with PLL', () => {

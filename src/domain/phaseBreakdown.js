@@ -11,10 +11,12 @@ export function fullF2lSummary(steps) {
 }
 
 export function crossPairLabel(steps) {
-  const pairs = (steps || []).filter(step => step.kind === 'slot');
-  if (pairs.length !== 4 || pairs.some(step => !step.done)) return null;
-  const skips = pairs.filter(step => step.skipped).length;
-  return skips === 1 ? 'XCross' : skips === 2 ? '2xCross' : null;
+  const cross = steps?.find(step => step.kind === 'cross');
+  if (!cross?.done || !Number.isInteger(cross.moveEnd) || cross.moveEnd < 0) return null;
+  // The engine checks all five stickers in each home slot. Two slots can
+  // finish together later in F2L, so a skipped stage alone is not evidence.
+  const pairs = steps.filter(step => step.kind === 'slot' && step.done && step.moveEnd === cross.moveEnd);
+  return pairs.length > 0 && pairs.length <= 4 ? 'X'.repeat(pairs.length) + 'Cross' : null;
 }
 
 export function preparePhaseBreakdown(result, solve, moves) {

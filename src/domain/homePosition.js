@@ -4,6 +4,8 @@ const clamp = (v, max) => Math.min(Math.max(0, v), Math.max(0, max));
 // stays reachable after rotation. Y is a page coordinate except for the fixed bar.
 export function positionBounds(rect, viewport, pinned) {
   const { width, height, scroll, left, right, top, bottom } = viewport;
+  // Temporary notifications push the layout down without changing saved coordinates.
+  const shift = pinned ? 0 : viewport.noticeHeight ?? 0;
   const dx = Math.max(0, width - left - right - rect.width);
   const dy = Math.max(0, height - top - bottom - rect.height);
   return {
@@ -13,12 +15,12 @@ export function positionBounds(rect, viewport, pinned) {
       const offset = !pinned && rect.height > height - top - bottom
         ? clamp(y + scroll - top, viewport.pageHeight - top - bottom - rect.height) - scroll
         : clamp(y - top, dy);
-      return { x: dx ? clamp(x - left, dx) / dx : 0, y: pinned ? (dy ? offset / dy : 0) : offset + scroll };
+      return { x: dx ? clamp(x - left, dx) / dx : 0, y: pinned ? (dy ? offset / dy : 0) : Math.max(0, offset + scroll - shift) };
     },
     project(point) {
       return {
         x: left + clamp(point.x * dx, dx),
-        y: top + (pinned ? clamp(point.y * dy, dy) : clamp(point.y, Math.max(height,viewport.pageHeight) - top - bottom - rect.height) - scroll),
+        y: top + (pinned ? clamp(point.y * dy, dy) : shift + clamp(point.y, Math.max(height,viewport.pageHeight - shift) - top - bottom - rect.height) - scroll),
       };
     },
   };

@@ -2,10 +2,11 @@ import { useLayoutEffect, useRef } from 'react';
 import { snapDrag } from '../domain/homeSnap.js';
 import { fitScale, positionBounds, resizeFromCorner, setPosition } from '../domain/homePosition.js';
 
-function viewport(root) {
+function viewport(root, movingKey) {
   const style = getComputedStyle(root);
   const inset = side => Math.max(8, parseFloat(style.getPropertyValue('--safe-' + side)) || 0);
   return { width: document.documentElement.clientWidth, height: window.innerHeight,
+    noticeHeight: movingKey === 'notice' ? 0 : root.querySelector('.home-notices')?.getBoundingClientRect().height ?? 0,
     left: inset('left'), right: inset('right'), top: inset('top'), bottom: inset('bottom'),
     scroll: window.scrollY, pageHeight: root.offsetHeight + root.offsetTop };
 }
@@ -108,7 +109,12 @@ export function useHomePlacement({ moving, paused, profile, change }) {
       const placements = stationary.map(node => {
         const base = origin(node);
         const key = node.dataset.free;
-        return { node, base, target: positionBounds(base.rect,view,key === 'statistics').project(positions[key]) };
+        // Multiple messages share one saved position. Keep their natural stack.
+        if (key === 'notice' && node.parentElement.childElementCount > 1) {
+          return { node, base, target: { x:base.left, y:base.top } };
+        }
+        const bounds = positionBounds(base.rect, key === 'notice' ? { ...view, noticeHeight:0 } : view, key === 'statistics');
+        return { node, base, target: bounds.project(positions[key]) };
       });
       for (const {node,base,target} of placements) translate(node, base, target);
       if (moving) alignHandles(main, selected.current);
@@ -118,6 +124,8 @@ export function useHomePlacement({ moving, paused, profile, change }) {
       nodes = [...main.querySelectorAll('[data-free]')];
       observer?.disconnect();
       observer?.observe(main);
+      const notices = main.querySelector('.home-notices');
+      if (notices) observer?.observe(notices);
       for (const node of main.querySelectorAll('[data-home]')) observer?.observe(node);
       layout();
     }
@@ -150,7 +158,7 @@ export function useHomePlacement({ moving, paused, profile, change }) {
     clear(d.node);
     if (commit && d.point) change(p => setPosition(p, d.key, d.point));
     else if (d.original && d.node.dataset.free) {
-      const view = viewport(d.main);
+      const view = viewport(d.main, d.key);
       if (d.original.scaleX) stretch(d.node, fitScale(d.key,d.baseSize,view,d.original));
       const base = origin(d.node);
       translate(d.node, base, positionBounds(base.rect, view, d.pinned).project(d.original));
@@ -188,7 +196,7 @@ export function useHomePlacement({ moving, paused, profile, change }) {
   function draw(d, autoScroll = true) {
     if (drag.current !== d) return;
     if (!d.node.isConnected) return stop(false);
-    const view = viewport(d.main);
+    const view = viewport(d.main, d.key);
     if (d.resize) {
       const scale = resizeFromCorner(d.key,d.baseSize,d.rect,view,d.x-d.startX,d.y-d.startY);
       stretch(d.node, scale);
