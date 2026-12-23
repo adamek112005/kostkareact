@@ -1,7 +1,7 @@
 .session-dot { display:inline-block; width:.72rem; height:.72rem; flex:none; border-radius:50%; box-shadow:inset 0 0 0 1px #ffffff38; }
 .app-header .session-trigger { display:flex; align-items:center; justify-content:center; gap:.45rem; min-width:0; max-width:13rem; flex:1 1 4rem; min-height:44px; padding:.45rem .65rem; }
 .session-trigger strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.session-trigger svg { transform:rotate(-90deg); flex:none; }
+.session-trigger > svg { transform:rotate(-90deg); flex:none; }
 .stats-title .session-filters { order:4; flex:1 0 100%; display:flex; gap:.65rem; margin-top:.55rem; }
 .session-filters > * { min-width:0; flex:1 1 0; position:relative; }
 .session-filters label select { width:100%; padding-left:2rem; text-overflow:ellipsis; }
@@ -130,3 +130,21 @@
 }
 .session-panel:has(.session-picker) { scrollbar-width:none; }
 .session-panel:has(.session-picker)::-webkit-scrollbar { display:none; }
+
+.app-header .connection-controls > button {
+  display:inline-flex; align-items:center; justify-content:center;
+  gap:.35rem; min-width:44px; max-width:100%; overflow-wrap:anywhere;
+}
+.app-header .connection-controls .battery { gap:.18rem; color:inherit; }
+.app-header .connection-controls .battery[data-low=true]:not([data-custom~="color"]) { color:var(--danger); }
+.app-header .connection-controls .connected-dot { margin:0; flex:none; }
+.app-header button[data-home=connect] > .home-icon:first-child { margin:0; }
+.app-header button[data-icon-only=true] {
+  flex:0 0 auto; min-width:44px; min-height:44px; padding:.45rem; position:relative;
+}
+.app-header button[data-icon-only=true] .home-icon { display:block; width:1.35em; height:1.35em; }
+.app-header button[data-icon-only=true] .connected-dot { position:absolute; top:.22rem; right:.22rem; }
+.app-header .session-trigger[data-icon-only=true] i { display:flex; }
+@media (max-width:400px) {
+  .app-header .connection-controls > button:not([data-icon-only=true]) { padding-inline:.45rem; gap:.2rem; }
+}

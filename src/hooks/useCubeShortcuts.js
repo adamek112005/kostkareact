@@ -6,7 +6,7 @@ export function useCubeShortcuts(timer, config, blocked, onAction, notices) {
   const reader = useRef(null);
   const action = useRef(onAction);
   useLayoutEffect(() => { action.current = onAction; });
-  const active = !blocked && timer.status === 'connected' && timer.phase === 'scrambling' && !timer.generating;
+  const active = !blocked && timer.phase === 'scrambling' && !timer.generating;
   const subscribe = timer.subscribeShortcuts;
   useLayoutEffect(() => {
     if (!active || !subscribe) return;
@@ -20,7 +20,7 @@ export function useCubeShortcuts(timer, config, blocked, onAction, notices) {
       if (!hide) return false;
       hide.click();
       return true;
-    });
+    }, timer.recordShortcut);
     reader.current = input;
     const unsubscribe = subscribe(event => input.push(document.hidden ? null : event));
     document.addEventListener('visibilitychange', input.clear);
@@ -30,6 +30,6 @@ export function useCubeShortcuts(timer, config, blocked, onAction, notices) {
       input.clear();
       reader.current = null;
     };
-  }, [active, subscribe, config, timer.scramble, notices]);
+  }, [active, subscribe, config, timer.scramble, notices, timer.recordShortcut]);
   return { pending:active ? pending : null, cancel:() => reader.current?.clear() };
 }

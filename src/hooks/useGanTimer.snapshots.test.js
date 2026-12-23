@@ -6,7 +6,7 @@ import { createShortcutReader } from '../domain/cubeShortcuts.js';
 import { useGanTimer } from './useGanTimer.js';
 import { applyFaceletMove, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
-async function setup({ resetGate, saveGate, generateScramble, requestHistory, reconnectDeviceId } = {}) {
+async function setup({ startup, resetGate, saveGate, generateScramble, requestHistory, reconnectDeviceId } = {}) {
   const originals = Object.fromEntries(['window', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
   let time = 10000;
@@ -18,7 +18,7 @@ async function setup({ resetGate, saveGate, generateScramble, requestHistory, re
   let latest, renderer, emit;
   const saves = [];
   const commands = [];
-  const connect = async listener => { emit = listener; return { deviceName: 'Test', reconnectDeviceId, requestHistory, send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
+  const connect = async (listener,options) => { emit = listener; startup?.(listener,options); return { deviceName: 'Test', reconnectDeviceId, requestHistory, send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
   const generate = generateScramble || (async () => 'R U F');
   function Harness() { latest = useGanTimer(solve => { saves.push(solve); return saveGate; }, connect, generate); return null; }
   await act(async () => { renderer = create(React.createElement(Harness)); });
@@ -562,4 +562,65 @@ test('an unrecoverable move gap never leaves the timer running, even without a c
     await act(async () => app.timer.reset());
     assert.equal(app.timer.phase, 'scrambling');
   } finally { await app.dispose(); }
+});
+
+test('reconnect restores an exact scramble prefix and accepts the next move immediately',async()=>{
+  const app=await setup({startup:(_,options)=>options.onSynchronizing()});
+  try {
+    assert.equal(app.timer.syncing,true);
+    await app.send({...facelets(0,SOLVED_FACELETS),source:'moves'});
+    assert.equal(app.timer.syncing,true);
+    await app.send(facelets(0,SOLVED_FACELETS));
+    assert.equal(app.timer.syncing,false);
+    await app.send(move(1,'R'));
+    await app.send({type:'DISCONNECT'});
+    await act(async()=>app.timer.connect());
+    await app.send(facelets(12,applyFaceletMove(SOLVED_FACELETS,'R')));
+    assert.equal(app.timer.needsReset,false);
+    await app.send(move(13,'U'));
+    await app.send(move(14,'F'));
+    assert.equal(app.timer.phase,'armed');
+    assert.equal(app.saves.length,0);
+  } finally {await app.dispose();}
+});
+
+test('first shortcut can start during setup without applying any turn twice',async()=>{
+  let early=false;
+  const app=await setup({startup:(send,options)=>{
+    options.onSynchronizing();
+    send(facelets(0,SOLVED_FACELETS));
+    if(early) for(let i=1;i<=3;i++) send(move(i,'F'));
+  }});
+  try {
+    const actions=[];
+    app.timer.subscribeShortcuts(createShortcutReader(undefined,()=>{},a=>actions.push(a)).push);
+    await app.send({type:'DISCONNECT'});
+    early=true;
+    await act(async()=>app.timer.connect());
+    await app.send(move(4,'F'));
+    assert.deepEqual(actions,['resetView']);
+    assert.equal(app.timer.facelets,SOLVED_FACELETS);
+  } finally {await app.dispose();}
+});
+
+test('unverified position allows only a live reset gesture followed by U4',async()=>{
+  const app=await setup({startup:(_,options)=>options.onSynchronizing()});
+  try {
+    let serial=0;
+    const actions=[],prompts=[];
+    const reader=createShortcutReader(undefined,a=>prompts.push(a),a=>actions.push(a));
+    app.timer.subscribeShortcuts(reader.push);
+    async function turns(seq){for(const m of seq){app.advance(90);await app.send(move(++serial,m));}}
+    await turns('FFFF');
+    assert.ok(app.timer.getDiagnostics().entries.some(e=>e.type==='shortcut_rejected'&&e.reason==='synchronizing'));
+    await app.send({type:'POSITION_MISSING'});
+    await turns('RRRRDDDD');
+    assert.deepEqual(actions,[]);
+    assert.deepEqual(prompts,['reset']);
+    await turns('UUUU');
+    assert.deepEqual(actions,['reset']);
+    await app.send(facelets(serial,SOLVED_FACELETS));
+    await turns('FFFF');
+    assert.deepEqual(actions,['reset','resetView']);
+  } finally {await app.dispose();}
 });

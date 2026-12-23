@@ -38,13 +38,23 @@ export function normalizeShortcuts(input) {
 }
 
 // Only observe accepted live reports. Never buffer or consume the timer's moves.
-export function shortcutAllowed(s) {
-  return s.phase === 'scrambling' && !!s.connection && !!s.scramble && !s.generating &&
-    !s.resetting && !s.needsReset && !s.dataUncertain && !s.pendingResult && !s.gap &&
-    !s.deferredSnapshot && !s.pendingMoves.size;
+export function shortcutBlocker(s) {
+  if (s.phase !== 'scrambling') return 'phase_' + s.phase;
+  if (!s.connection && !s.earlyShortcuts) return 'no_connection';
+  if (!s.scramble || s.generating) return 'generating';
+  if (s.resetting) return 'resetting';
+  if (s.pendingResult) return 'pending_result';
+  if (s.gap || s.deferredSnapshot || s.pendingMoves.size) return 'pending_moves';
+  if (s.syncing) return 'synchronizing';
+  if (s.needsReset || s.dataUncertain) return 'reset_required';
+  return null;
 }
 
-export function createShortcutReader(config, prompt, execute, dismissNotice) {
+export function shortcutAllowed(s) {
+  return !shortcutBlocker(s);
+}
+
+export function createShortcutReader(config, prompt, execute, dismissNotice, report = () => {}) {
   const actions = new Map(Object.entries(normalizeShortcuts(config))
     .filter(([, entry]) => entry.enabled).map(([action, entry]) => [entry.gesture[0], action]));
   let run, pending;
@@ -55,38 +65,47 @@ export function createShortcutReader(config, prompt, execute, dismissNotice) {
   function push(event) {
     if (!event) return clear();
     const { move, before, after, at, cubeTime } = event;
-    if (!/^[UDFBRL]'?$/.test(move)) return clear();
+    const reject = reason => { report('shortcut_rejected',{reason}); clear(); };
+    if (!/^[UDFBRL]'?$/.test(move)) return reject('not_quarter_turn');
     // Bind by face, but keep the direction in run.move for all four turns.
     const face = move[0];
-    if (pending && (at >= pending.expires || face !== 'U' || (!run && before !== pending.position))) return clear();
+    const resetOnly = !!event.resetOnly;
+    if ((run && run.resetOnly !== resetOnly) || (pending && pending.resetOnly !== resetOnly)) clear();
+    if (resetOnly && !pending && actions.get(face) !== 'reset') {
+      report('shortcut_rejected',{reason:'reset_only',face});
+      return clear();
+    }
+    if (pending && (at >= pending.expires || face !== 'U' || (!run && before !== pending.position))) return reject(at >= pending.expires ? 'confirmation_expired' : 'wrong_confirmation');
     // An uninterrupted spin of the U face must not confirm its own command.
-    if (pending && !run && at < pending.acceptAfter) return clear();
+    if (pending && !run && at < pending.acceptAfter) return reject('confirmation_too_early');
     if (!pending && !actions.has(face) && !(face === 'U' && dismissNotice)) return clear();
     if (run && (run.move !== move || before !== run.after || at < run.last ||
         at - run.last > 550 || at - run.start > 1500 ||
         (Number.isFinite(cubeTime) && Number.isFinite(run.clock) && (cubeTime < run.clock || cubeTime - run.clock > 1500)))) {
+      if (run.count > 1 || pending) report('shortcut_rejected',{reason:run.move !== move ? 'direction_or_face' : before !== run.after ? 'position_changed' : 'timing'});
       if (pending) return clear();
       run = null;
     }
-    run ??= { move, count:0, start:at, clock:cubeTime, position:before };
+    run ??= { resetOnly, move, count:0, start:at, clock:cubeTime, position:before };
     run.after = after;
     run.last = at;
     if (++run.count < 4) return;
-    if (after !== run.position) return clear();
+    if (after !== run.position) return reject('position_changed');
     run = null;
     if (pending) {
       const action = pending.action;
       clear();
       execute(action);
-    } else if (face === 'U' && dismissNotice?.()) {
+    } else if (!resetOnly && face === 'U' && dismissNotice?.()) {
       // Dismissing a notice consumes the gesture, never the underlying moves.
       return;
     } else if (!actions.has(face)) {
       return;
-    } else if (after === SOLVED_FACELETS) {
+    } else if (!resetOnly && after === SOLVED_FACELETS) {
       execute(actions.get(face));
     } else {
-      pending = { action:actions.get(face), position:after, acceptAfter:at + (face === 'U' ? 200 : 0), expires:at + confirmationMs };
+      pending = { resetOnly, action:actions.get(face), position:after, acceptAfter:at + (face === 'U' ? 200 : 0), expires:at + confirmationMs };
+      report('shortcut_confirmation',{action:pending.action,resetOnly});
       prompt(pending.action);
     }
   }

@@ -10,9 +10,10 @@ function ActionLabel({icon,children,forward=false}) {
   return <><i><HomeIcon name={icon}/></i><span>{children}</span>{forward && <HomeIcon name="Chevron" reverse/>}</>;
 }
 
-export function SessionButton({ session, ...props }) {
-  return <button type="button" className="session-trigger" aria-haspopup="dialog" {...props}>
-    <i className="session-dot" style={{background:session.color}}/><strong>{session.name}</strong><HomeIcon name="Chevron"/>
+export function SessionButton({ session, iconOnly, ...props }) {
+  return <button type="button" className="session-trigger" data-icon-only={iconOnly} title={session.name} aria-label={session.name} aria-haspopup="dialog" {...props}>
+    {iconOnly ? <i style={{color:session.color}}><HomeIcon name={session.icon}/></i>
+      : <><i className="session-dot" style={{background:session.color}}/><strong>{session.name}</strong><HomeIcon name="Chevron"/></>}
   </button>;
 }
 

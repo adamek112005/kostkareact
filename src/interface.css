@@ -524,3 +524,11 @@ body:has(.training-page) { overflow:hidden; }
 @media (prefers-reduced-motion:reduce) {
   :is(.app,.modal-window,.stats-window) :is(button,input,.reconstruction-stage,.stats-fold-panel), :root .app input[type=checkbox]::after { transition:none; }
 }
+
+.cube-sync-spinner {
+  display:inline-block; width:1.05em; height:1.05em; flex:none;
+  border:2px solid currentColor; border-right-color:transparent; border-radius:50%;
+  animation:cube-sync-spin .85s linear infinite;
+}
+@keyframes cube-sync-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .cube-sync-spinner { animation:none; } }

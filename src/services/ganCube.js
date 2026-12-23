@@ -1,3 +1,4 @@
+import { isValidCubeSnapshot } from '../domain/cubeSnapshot.js';
 import { createMacProvider, saveCube } from './cubeRegistry.js';
 import { monitorCubeTransport } from './cubeTransportMonitor.js';
 import { installGanMoveStream } from './ganMoveStream.js';
@@ -6,7 +7,7 @@ import { installGanMoveStream } from './ganMoveStream.js';
 // Gen4 moves in a single notification. The dependency is pinned in the lockfile.
 const loadBluetoothModule = () => import('smartcube-web-bluetooth');
 
-export async function connectGan(onEvent, { expectedDeviceId, reconnect = false, onDiagnostic = () => {}, isSolving = () => false, loadModule = loadBluetoothModule, scheduleInterval = setInterval, cancelInterval = clearInterval } = {}) {
+export async function connectGan(onEvent, { expectedDeviceId, reconnect = false, onSynchronizing, onDiagnostic = () => {}, isSolving = () => false, loadModule = loadBluetoothModule, scheduleInterval = setInterval, cancelInterval = clearInterval } = {}) {
   const record = (type, details = {}) => { try { onDiagnostic(type, details); } catch { /* Diagnostics must never affect the connection. */ } };
   if (!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable. Use Chrome or Edge over HTTPS.');
   const { connectGanCube } = await loadModule();
@@ -25,7 +26,7 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
   try { stream = installGanMoveStream(connection, record); }
   catch (error) { await connection.disconnect(); throw error; }
   let lastEventAt = null, positionReady = false, startupTimer;
-  let nextCommandId = 0;
+  let nextCommandId = 0, requestInitialBattery, sampleSignal;
   const activeCommands = new Map();
   const now = () => globalThis.performance?.now?.() ?? Date.now();
   const monitor = monitorCubeTransport(connection, device, record, now, reportDisconnect);
@@ -64,14 +65,16 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
     record('gatt_disconnect_event', { ...context(), source: disconnectSource });
     onEvent({ type: 'DISCONNECT', reason: disconnectSource });
   }
+  if (stream.generation) onSynchronizing?.();
   const subscription = connection.events$.subscribe({
     next: event => {
       if (closed || disconnectReported) return;
       if (event?.type === 'DISCONNECT') { reportDisconnect('bluetooth'); return; }
       if (event?.type === 'BATTERY') monitor.batteryReceived(event.batteryLevel);
       lastEventAt = now();
-      if (!positionReady && (event?.type === 'FACELETS' || event?.type === 'MOVE')) {
+      if (!positionReady && event?.type === 'FACELETS' && event.source !== 'moves' && isValidCubeSnapshot(event.facelets)) {
         positionReady = true;
+        requestInitialBattery?.();
         clearTimeout(startupTimer);
       }
       // The polling protocol always reports snapshot serial 0, even when
@@ -82,7 +85,7 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
     complete: () => { if (!closed && !disconnectSource) { record('transport_complete', context()); reportDisconnect('transport_complete'); } },
   });
   const send = async (type, { reason = 'unspecified' } = {}) => {
-    if (closed) return;
+    if (closed || disconnectReported) return;
     const id = ++nextCommandId;
     const started = now();
     activeCommands.set(id, type);
@@ -95,27 +98,44 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
     catch (error) {
       record('command_failed', { command: type, reason, commandId: id, durationMs: Math.max(0, Math.round(now() - started)), error: error?.name || 'Error', message: errorMessage(error), ...context() });
       throw error;
-    } finally { activeCommands.delete(id); }
+    } finally {
+      activeCommands.delete(id);
+      if (reason === 'connect' && type === 'REQUEST_BATTERY') sampleSignal?.();
+      if (reason === 'initial_position_retry' && positionReady) requestInitialBattery?.();
+    }
   };
   // Gen2–4 drop move notifications until the first position is decoded.
   // A completed GATT write alone does not confirm that the reply arrived.
   const checkStartup = (attempt = 0) => {
-    if (closed || disconnectReported || positionReady || !stream.generation || stream.generation === 1) return;
-    startupTimer = setTimeout(async () => {
+    if (closed || disconnectReported || positionReady || !stream.generation) return;
+    startupTimer = setTimeout(() => {
       if (closed || disconnectReported || positionReady || isSolving()) return;
       if (attempt === 2) {
         record('position_missing', context());
         onEvent({ type: 'POSITION_MISSING' });
+        requestInitialBattery?.();
         return;
       }
-      await send('REQUEST_FACELETS', { reason: 'initial_position_retry' }).catch(() => {});
+      if (!activeCommands.size) void send('REQUEST_FACELETS', { reason: 'initial_position_retry' }).catch(() => {});
       checkStartup(attempt + 1);
-    }, [600, 1200, 1800][attempt]);
+    }, [350, 750, 1400][attempt]);
   };
+  let initialWriteTimer;
   try {
-    await send('REQUEST_FACELETS', { reason: 'connect' });
+    await Promise.race([
+      send('REQUEST_FACELETS', { reason:'connect' }),
+      new Promise((_,reject)=>{
+        initialWriteTimer = setTimeout(()=>reject(new Error('Cube did not respond during setup. Try connecting again.')),5000);
+      }),
+    ]);
     // Lack of battery telemetry must not tear down a working move stream.
-    await send('REQUEST_BATTERY', { reason: 'connect' }).catch(() => {});
+    requestInitialBattery = () => {
+      if (activeCommands.size || closed || disconnectReported) return;
+      requestInitialBattery = null;
+      if (stream.generation && isSolving()) return;
+      void send('REQUEST_BATTERY', { reason: 'connect' }).catch(() => {});
+    };
+    if (positionReady || !stream.generation) requestInitialBattery();
     if (disconnectSource || device?.gatt?.connected === false) throw new Error('Cube disconnected during setup.');
   }
   catch (error) {
@@ -123,10 +143,12 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
     try { await connection.disconnect(); } catch { /* Preserve the original setup failure. */ }
     throw error;
   }
+  finally { clearTimeout(initialWriteTimer); }
   checkStartup();
   if (selectedDevice) saveCube(selectedDevice, connection.deviceMAC);
   const batteryTimer = scheduleInterval(() => {
     if (closed || disconnectReported || stream.generation === 1) return; // Gen1 polls its own battery.
+    if (activeCommands.size) return;
     if (isSolving()) { record('battery_request_deferred', { reason: 'solve_in_progress' }); return; }
     void send('REQUEST_BATTERY', { reason: 'periodic' }).catch(() => {});
   }, 60000);
@@ -139,7 +161,8 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
         void monitor.sampleSignal();
       }
     };
-    sample();
+    sampleSignal = sample;
+    if (requestInitialBattery === null && !activeCommands.size) sample();
     signalTimer = scheduleInterval(sample, 15000);
   }
   return {

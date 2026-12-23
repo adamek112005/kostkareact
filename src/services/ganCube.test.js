@@ -22,6 +22,8 @@ test('native signal sampling runs between solves and the disconnect log includes
       onDiagnostic: (type, details) => diagnostics.push({ type, ...details }),
       loadModule: async () => ({ connectGanCube: async () => connection }),
     });
+    // RSSI now runs after the background battery write, independently of connect.
+    await Promise.resolve();
     listener.next({ type: 'BATTERY', batteryLevel: 82 });
     assert.equal(samples, 1);
     solving = true;
@@ -218,8 +220,11 @@ test('a missing startup reply is retried and a native link loss is reported once
       loadModule: async () => ({ connectGanCube: async () => connection }),
     });
     await new Promise(resolve => setTimeout(resolve, 625));
-    assert.deepEqual(commands, ['REQUEST_FACELETS', 'REQUEST_BATTERY', 'REQUEST_FACELETS']);
-    observer.next({ type: 'FACELETS', serial: 1 });
+    assert.deepEqual(commands, ['REQUEST_FACELETS', 'REQUEST_FACELETS']);
+    observer.next({ type: 'FACELETS', serial: 1, facelets:'invalid' });
+    assert.equal(commands.length,2);
+    observer.next({ type: 'FACELETS', serial: 1, facelets:[...'URFDLB'].map(face=>face.repeat(9)).join('') });
+    assert.equal(commands.at(-1),'REQUEST_BATTERY');
     device.gatt.connected = false;
     device.dispatchEvent(Object.assign(new Event('gattserverdisconnected'), { status: 8 }));
     assert.equal(observed.at(-1).type, 'DISCONNECT');
@@ -252,4 +257,31 @@ test('page exit disconnects GATT immediately even if driver cleanup is delayed',
     if (original) Object.defineProperty(globalThis, 'navigator', original);
     else delete globalThis.navigator;
   }
+});
+
+test('a pending battery write does not delay a validated connection or its first move', async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{bluetooth:{}}});
+  t.after(()=>{ if(previous) Object.defineProperty(globalThis,'navigator',previous); else delete globalThis.navigator; });
+  let listener, release, syncing=false;
+  const events=[];
+  const gate = new Promise(resolve=>{release=resolve;});
+  const connection={
+    driver:{createCommandMessage:()=>[4]},
+    events$:{subscribe(observer){listener=observer;return {unsubscribe(){}};}},
+    sendCubeCommand({type}){
+      if(type==='REQUEST_BATTERY') return gate;
+      listener.next({type:'FACELETS',serial:1,facelets:[...'URFDLB'].map(face=>face.repeat(9)).join('')});
+    },disconnect(){},
+  };
+  const adapter=await connectGan(e=>events.push(e.type),{
+    onSynchronizing:()=>{syncing=true;},
+    loadModule:async()=>({connectGanCube:async()=>connection}),
+    scheduleInterval:()=>0,cancelInterval:()=>{},
+  });
+  try {
+    assert.equal(syncing,true);
+    listener.next({type:'MOVE',move:'D',serial:2});
+    assert.deepEqual(events,['FACELETS','MOVE']);
+  } finally {release();adapter.close();}
 });

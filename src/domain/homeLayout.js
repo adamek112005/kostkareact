@@ -26,7 +26,7 @@ export const TILE_SHAPES = { auto: 'Default', square: 'Square', diamond: 'Diamon
 export const BUBBLES = { auto: 'Auto · Cubert', speech: 'Classic', thought: 'Thought', cloud: 'Cloud', comic: 'Comic', card: 'Card', plain: 'Plain' };
 export const ICONS = {
   battery: ['Battery', 'Bolt', 'Ring'], menu: ['Sliders', 'Gear', 'Dots'],
-  fluency: ['Vial', 'Drop', 'Ring'], tps: ['Text', 'Bolt', 'Gauge'], connect: ['Text', 'Bluetooth', 'Signal'],
+  fluency: ['Vial', 'Drop', 'Ring'], tps: ['Text', 'Bolt', 'Gauge'], connect: ['Bluetooth', 'Signal', 'Text'],
   reset: ['Text', 'Restart', 'Cube'], previous: ['Arrow', 'Chevron'], next: ['Arrow', 'Chevron'],
   statistics: ['Text', 'Bars', 'Pie'], more: ['Text', 'List', 'Dots'], moves: ['Text', 'Cube', 'List'],
 };
@@ -71,6 +71,7 @@ export function normalizeHome(home, ids) {
     if (typeof source.font === 'string' && Object.hasOwn(FONTS, source.font)) style.font = source.font;
     if (typeof source.italic === 'boolean') style.italic = source.italic;
     if (['start','center','end'].includes(source.align)) style.align = source.align;
+    if ((id === 'connect' || id === 'session') && source.iconOnly === true) style.iconOnly = true;
     if (ICONS[id]?.includes(source.icon)) style.icon = source.icon;
     if (id === 'chart' && ['center','left','right','above','below'].includes(source.placement)) style.placement = source.placement;
     if (id.startsWith('tile-') && ['both','name','value'].includes(source.content)) style.content = source.content;

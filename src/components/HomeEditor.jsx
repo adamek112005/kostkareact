@@ -168,7 +168,8 @@ function Options({ editor, profile: p, tab, cubeView, allTiles }) {
       <Toggle label="Frame" checked={item.frame !== false} onChange={v => set('frame',v)} />
       <Toggle label="Background" checked={item.fill !== false} onChange={v => set('fill',v)} />
     </div>
-    {ICONS[id] && <Choice label="Icon" reverse={id === 'next'} options={ICONS[id]} value={item.icon || ICONS[id][0]} onChange={v => set('icon',v)} />}
+    {(id === 'connect' || id === 'session') && <Toggle label="Icon only" checked={!!item.iconOnly} onChange={v=>set('iconOnly',v)} />}
+    {ICONS[id] && <Choice label="Icon" reverse={id === 'next'} options={item.iconOnly ? ICONS[id].filter(name=>name!=='Text') : ICONS[id]} value={item.iconOnly && item.icon==='Text' ? 'Bluetooth' : item.icon || ICONS[id][0]} onChange={v => set('icon',v)} />}
     {id === 'scramble' && <>
       <Choice label="Bubble" value={item.shape || 'auto'} options={BUBBLES} onChange={v => set('shape',v)} />
       {item.shape !== 'card' && item.shape !== 'plain' && slider('tail','Tail position',10,90,50,'%')}

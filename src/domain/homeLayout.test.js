@@ -196,3 +196,13 @@ test('recent count reflects visible results, never preview placeholders', () => 
   assert.equal(visibleRecentCount(tiles, 10, true), 0);
   assert.equal(visibleRecentCount({...tiles, columns: ['showDate']}, 10), 0);
 });
+
+test('Connect and session independently retain icon-only mode and reject malformed preferences',()=>{
+  for (const id of ['connect','session']) {
+    const p = normalizePersonalization({home:{items:{[id]:{iconOnly:true},timer:{iconOnly:true}}}});
+    assert.equal(normalizePersonalization(p).home.items[id].iconOnly,true);
+    assert.equal(p.home.items[id==='session'?'connect':'session']?.iconOnly,undefined);
+    assert.equal(p.home.items.timer?.iconOnly,undefined);
+    assert.equal(normalizePersonalization({home:{items:{[id]:{iconOnly:'false'}}}}).home.items[id]?.iconOnly,undefined);
+  }
+});

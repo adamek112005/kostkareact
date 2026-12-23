@@ -222,6 +222,12 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
   const label = id => elements[id]?.text?.trim() || HOME_LABELS[id];
   const icon = id => <HomeIcon name={elements[id]?.icon} />;
   const battery = editing && timer.status !== 'connected' ? 85 : timer.battery;
+  const connected = timer.status === 'connected';
+  const compactConnect = elements.connect?.iconOnly;
+  const showBattery = !elements.battery?.hidden && (connected || (editing && editor.selected !== 'connect'));
+  const connectLabel = timer.syncing ? 'Synchronizing…' : connected && timer.needsReset ? 'Reset required' : connected ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : label('connect');
+  const batteryLabel = battery == null ? 'Battery unknown' : 'Battery '+battery+'%';
+  const connectDescription = connected ? connectLabel+' · Connection options' + (showBattery ? ' · '+batteryLabel : '') : connectLabel;
   const canInspect = inspectionEnabled && timer.status === 'disconnected' && !running && !inspection.active && !timer.generating && ['idle', 'scrambling'].includes(timer.phase) && timer.scramble;
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
   const inputBlocked = !!sessionPage || editing || solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || !!showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || screen !== 'timer' || showSolves || showRecentCount || !!summaryKind || !!selectedSolve;
@@ -374,16 +380,20 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       </div>
       <header className="app-header">
         <div className="connection-controls">
-          <button {...item('connect')} onClick={startCubeConnection} disabled={timer.status === 'connecting'} title={timer.status === 'connected' ? 'Connection options' : 'Connect'}>
-            <HomeIcon name={elements.connect?.icon ?? 'Bluetooth'} />{timer.status === 'connected' && <i className="connected-dot" aria-hidden="true" />}{timer.status === 'connected' ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : label('connect')}
-          </button>
-          {(editing || timer.status === 'connected') && <span data-low={battery != null && battery <= 15} {...item('battery')} className="battery" aria-label={`Battery ${battery == null ? 'unknown' : `${battery}%`}`}>
+          <button {...item('connect')} onClick={startCubeConnection} disabled={timer.status === 'connecting'}
+            aria-busy={!!timer.syncing} data-icon-only={compactConnect} title={connectDescription} aria-label={connectDescription}>
+            {connected && !timer.syncing && !timer.needsReset && <i className="connected-dot" aria-hidden="true" />}
+            {timer.syncing && <i className="cube-sync-spinner" aria-hidden="true"/>}
+            {!timer.syncing && !showBattery && <HomeIcon name={compactConnect && elements.connect?.icon==='Text' ? 'Bluetooth' : elements.connect?.icon ?? 'Bluetooth'} />}
+            {!compactConnect && connectLabel}
+            {!timer.syncing && showBattery && <span data-low={battery != null && battery <= 15} {...item('battery')} className="battery" aria-label={batteryLabel}>
             <HomeIcon name={elements.battery?.icon} value={battery}>
               <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={battery == null ? 0 : 13 * Math.max(0, Math.min(100, battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>
-            </HomeIcon>{battery == null ? '—' : `${battery}%`}
-          </span>}
+            </HomeIcon>{!compactConnect && (battery == null ? '—' : battery+'%')}
+            </span>}
+          </button>
         </div>
-        <SessionButton {...item('session')} session={sessions.active} disabled={sessionLocked} onClick={e=>{
+        <SessionButton iconOnly={elements.session?.iconOnly} {...item('session')} session={sessions.active} disabled={sessionLocked} onClick={e=>{
           const rect=e.currentTarget.getBoundingClientRect();
           setMessage('');
           setSessionPage({top:Math.max(8,Math.min(rect.bottom+10,window.innerHeight-260)), left:rect.left+rect.width/2});
@@ -430,7 +440,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
           {(editing || (showTimerMetrics && Array.isArray(latestSolve.moves) && latestSolve.moves.length > 0 && Number.isFinite(latestSolve.count))) && <div {...item('moves')} className="timer-moves">{icon('moves')}{showTimerMetrics ? latestSolve.count : 62} moves</div>}
           {inspection.active && <p {...item('hint')} className="manual-hint" role="status">{inspection.remaining > 0 ? 'Inspection' : 'Inspection ended — start solving'}</p>}
           {(canInspect || (editing && editor.selected === 'inspection')) && <button {...item('inspection')} type="button" onClick={inspection.start}>{label('inspection')}</button>}
-          {timer.status === 'connected' && !running && !['armed', 'correcting', 'postsolve-correcting', 'settling', 'saving'].includes(timer.phase) && (timer.phase !== 'scrambling' ? <p {...item('hint')}>Ready</p> : !hasCompletedSolve && (!timer.lastSolve || timer.lastSolve.dnf) && <p {...item('hint')}>Follow the scramble</p>)}
+          {timer.status === 'connected' && !timer.syncing && !timer.needsReset && !running && !['armed', 'correcting', 'postsolve-correcting', 'settling', 'saving'].includes(timer.phase) && (timer.phase !== 'scrambling' ? <p {...item('hint')}>Ready</p> : !hasCompletedSolve && (!timer.lastSolve || timer.lastSolve.dnf) && <p {...item('hint')}>Follow the scramble</p>)}
           {!hasStarted && !holding && !inspection.active && timer.status !== 'connected' && <p {...item('hint')} className="manual-hint">{label('hint')}</p>}
           {timer.status === 'disconnected' && !running && holding && <p {...item('hint')} className="manual-hint">{ready ? 'Release to start' : 'Keep holding…'}</p>}
         </div>}
@@ -439,7 +449,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
         {running && (timer.status === 'disconnected' || showDnf) && <button {...item('dnf')} onClick={timer.markDnf}>{label('dnf')}</button>}
       </section>
       {showCubePicker && <CubePicker onClose={closeCubePicker} onConnect={id => { setShowCubePicker(false); timer.connect(id ? { expectedDeviceId: id } : {}); }} />}
-      {showDisconnect && timer.status === 'connected' && <Modal title="Disconnect cube?" onClose={closeDisconnect} className="disconnect-window"><p>Do you want to disconnect the cube?</p><div className="disconnect-actions"><button onClick={closeDisconnect}>Cancel</button><button className="disconnect-confirm" onClick={() => { closeDisconnect(); timer.disconnect(); }}>Disconnect</button></div></Modal>}
+      {showDisconnect && timer.status === 'connected' && <Modal title="Disconnect cube?" onClose={closeDisconnect} className="disconnect-window">{showBattery && <p>{batteryLabel}</p>}<p>Do you want to disconnect the cube?</p><div className="disconnect-actions"><button onClick={closeDisconnect}>Cancel</button><button className="disconnect-confirm" onClick={() => { closeDisconnect(); timer.disconnect(); }}>Disconnect</button></div></Modal>}
       <HomeSummary item={item} profile={profile} editing={editing} chart={stageChart} solves={displayedSolves} summaries={summaries}
         openSolve={setSelectedId} openSummary={setSummaryKind} openList={() => setShowSolves(true)} />
       <section {...item('recentGroup')} className="recent-solves">
