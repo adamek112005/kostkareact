@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectGan } from '../services/ganCube.js';
 import { computeMoveCount, extractSolveCases, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 import { shortcutBlocker } from '../domain/cubeShortcuts.js';
+import { checkCustomStart, parseCustomScramble, MAX_SCRAMBLE_MOVES } from '../domain/customScramble.js';
 import { advanceScrambleTracker, createScrambleTracker, describeScramble, generateScramble, scrambleState } from '../domain/scramble.js';
 import { observeCubeMove } from '../domain/observeCubeMove.js';
 import { cubeSerial, compareCubeSerial, shouldRebaseInitialSerial } from '../domain/cubeSerial.js';
@@ -76,7 +77,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     }, Math.max(0, now + SCRAMBLE_WAIT_MS - performance.now()));
   }, []);
 
-  const chooseScramble = useCallback(scramble => {
+  const chooseScramble = useCallback((scramble, followed = false) => {
     shortcutListener.current?.(null);
     const s = current.current;
     if (s.gap) { resetMoveStream(s); s.needsReset = true; }
@@ -84,12 +85,52 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     clearTimeout(s.armTimer); s.armTimer = null;
     const correctionMoves = s.pendingResult?.extraMoves || s.postSolveMoves || [];
     s.postSolveMoves = null; s.pendingResult = null;
-    if (s.connection && s.facelets !== SOLVED_FACELETS && !correctionMoves.length) s.needsReset = true;
+    s.followMoves = null;
+    if (!followed && s.connection && s.facelets !== SOLVED_FACELETS && !correctionMoves.length) s.needsReset = true;
     s.scramble = scramble; s.target = scrambleState(scramble); s.tracker = createScrambleTracker(scramble); s.phase = 'scrambling'; s.moves = []; s.generating = false; s.timingApproximate = false;
     if (correctionMoves.length && s.facelets !== SOLVED_FACELETS && !s.needsReset) { s.phase = 'postsolve-correcting'; s.correctionMoves = correctionMoves; }
+    if (followed) {
+      s.tracker.performed = s.tracker.groups.slice();
+      armScramble(s.lastMoveAt);
+    }
     setView(v => ({ ...v, scramble, scrambleProgress: cubeScrambleProgress(s), phase: s.phase, readyToSolve: false, generating: false, message: s.needsReset ? 'Solve the cube and press Reset after reconnecting before using it again.' : '' }));
     if (s.needsReset && s.connection) void s.connection.send('REQUEST_FACELETS', { reason: 'scramble_sync' }).catch(() => {});
+  }, [armScramble]);
+  const beginFollow = useCallback(() => {
+    const s = current.current;
+    if (statusRef.current !== 'connected') return 'Connect your smart cube first.';
+    const error = checkCustomStart(s,true);
+    if (error) return error;
+    if (!s.followMoves) {
+      shortcutListener.current?.(null);
+      s.followMoves = [];
+      setView(v => ({...v}));
+    }
+    return null;
   }, []);
+  const cancelFollow = useCallback(() => {
+    const s = current.current;
+    if (!s.followMoves) return;
+    s.followMoves = null;
+    if (s.phase === 'scrambling' && s.connection && !s.needsReset && s.facelets === s.target) armScramble(performance.now());
+    setView(v => ({...v, phase:s.phase, scrambleProgress:cubeScrambleProgress(s)}));
+  }, [armScramble]);
+  const confirmCustom = useCallback((text, following) => {
+    const s = current.current;
+    const connected = statusRef.current === 'connected';
+    if (following && (!connected || !s.followMoves)) return 'Recording stopped. Connect your cube and try again.';
+    if (statusRef.current === 'connecting') return 'Wait for the connection to finish.';
+    const error = checkCustomStart(s,connected);
+    if (error) return error;
+    const result = parseCustomScramble(following ? s.followMoves.join(' ') : text);
+    if (result.error) return result.error;
+    if (following && result.target !== s.facelets) return 'Cube position differs from the recording. Solve the cube and try again.';
+    s.history.push(result.scramble);
+    s.index = s.history.length - 1;
+    (s.customScrambles ??= new Set()).add(result.scramble);
+    chooseScramble(result.scramble,following);
+    return null;
+  }, [chooseScramble]);
   const nextScramble = useCallback(async (shortcut = false) => {
     const s = current.current;
     if (s.phase === 'settling' || s.phase === 'saving') return;
@@ -199,7 +240,9 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     if (!observeCubeMove(s, move, now, moveListeners.current, error => record('visual_listener_error', { error: error?.name || 'Error' }), { ...clocks, approximate })) return;
     if (s.phase === 'scrambling') {
       s.tracker = advanceScrambleTracker(s.tracker, move, s.facelets);
-      if (s.facelets === s.target || describeScramble(s.tracker).complete) armScramble(now);
+      if (s.followMoves) {
+        if (s.followMoves.length <= MAX_SCRAMBLE_MOVES) s.followMoves = [...s.followMoves,move];
+      } else if (s.facelets === s.target || describeScramble(s.tracker).complete) armScramble(now);
     } else if (s.phase === 'armed') {
       if (now - s.armedAt < SCRAMBLE_WAIT_MS) {
         clearTimeout(s.armTimer); s.armTimer = null; s.phase = 'correcting'; s.correctionMoves = [move];
@@ -244,6 +287,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       return;
     }
     if (event.type === 'DISCONNECT') {
+      s.followMoves = null;
       s.syncing = false;
       s.earlyShortcuts = null;
       if (s.gap && s.pendingResult) s.pendingResult.invalid = true;
@@ -261,7 +305,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       // post-solve penalty and must not hide this solved position.
       if (s.phase !== 'running' || s.manual || s.needsReset) return;
       const solved = Array.from({ length: 6 }, (_, index) => s.facelets.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]));
-      if (solved && computeMoveCount(s.moves) >= 3) void finish(now);
+      if (solved && (s.customScrambles?.has(s.scramble) || computeMoveCount(s.moves) >= 3)) void finish(now);
     };
     const applySnapshot = (snapshot, serial) => {
       const previous = s.facelets;
@@ -314,7 +358,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         const prefix = s.tracker?.prefixes.lastIndexOf(snapshot) ?? -1;
         if (prefix >= 0 && !s.needsReset) {
           s.tracker = { ...s.tracker, performed: s.tracker.groups.slice(0, prefix).map(group => ({ ...group, turns: { ...group.turns } })) };
-          if (snapshot === s.target || describeScramble(s.tracker).complete) { if (s.phase !== 'armed') armScramble(performance.now()); }
+          if (snapshot === s.target || describeScramble(s.tracker).complete) { if (!s.followMoves && s.phase !== 'armed') armScramble(performance.now()); }
           else s.phase = 'scrambling';
         } else if (changed && prefix < 0) {
           s.needsReset = true; s.phase = 'scrambling';
@@ -584,7 +628,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     const s = current.current;
     connectAttempt.current++;
     clearTimeout(reconnectTimer.current);
-    s.syncing = false; s.earlyShortcuts = null;
+    s.syncing = false; s.earlyShortcuts = null; s.followMoves = null;
     shortcutListener.current?.(null);
     record('disconnect_requested', { reason });
     clearTimeout(s.armTimer);
@@ -604,6 +648,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     shortcutListener.current?.(null);
     record('reset_requested');
     if (s.resetting || s.phase === 'settling' || s.phase === 'saving' || s.phase === 'interrupted') return;
+    s.followMoves = null;
     if (s.phase === 'running') {
       resetMoveStream(s);
       s.interruptedAt = performance.now(); s.phase = 'interrupted'; s.needsReset = !s.manual;
@@ -645,5 +690,5 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       current.current.connection = null;
     };
   }, [nextScramble]);
-  return { ...view, recordShortcut:record, syncing:!!current.current.syncing, needsReset:!!current.current.needsReset, startedAt: current.current.start, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, subscribeShortcuts, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, waitForSave, markDnf: () => finish(performance.now(), true) };
+  return { ...view, beginFollow, cancelFollow, confirmCustom, followMoves:current.current.followMoves, recordShortcut:record, syncing:!!current.current.syncing, needsReset:!!current.current.needsReset, startedAt: current.current.start, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, subscribeShortcuts, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, waitForSave, markDnf: () => finish(performance.now(), true) };
 }

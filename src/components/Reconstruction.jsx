@@ -8,6 +8,7 @@ import { buildEditedTimeline, parseEditedMoves, reconstructionSource, reconstruc
 import { copyText } from '../services/nativeUtilities.js';
 import { reconstructionCopyText } from '../domain/reconstructionCopy.js';
 
+import MoveKeyboard from './MoveKeyboard.jsx';
 import Modal from './Modal.jsx';
 import { colorFor } from '../domain/stageColors.js';
 import { preparePhaseBreakdown } from '../domain/phaseBreakdown.js';
@@ -29,6 +30,7 @@ function StageTime({ stage, phases, data, edited }) {
   return <small>{(edited || data.partialTiming) && '~'}{(ms / 1000).toFixed(2)}s</small>;
 }
 
+const previewSubscribe = () => () => {};
 const Cube3D = lazy(() => import('./Cube3D.jsx'));
 
 function stageCase(stage) {
@@ -158,7 +160,7 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
   function openEditor(stage) {
     const stageIndex = stage.indices[0];
     const keys = stage.indices.map(index => reconstructionStageKey(data.stages[index], index));
-    setEditing({ key: keys[0], keys, stageIndex });
+    setEditing({ stage, key: keys[0], keys, stageIndex });
     const text = stage.indices.map((index, offset) => {
       const source = data.stages[index];
       if (Object.hasOwn(edits, keys[offset])) return edits[keys[offset]];
@@ -170,6 +172,19 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
     const position = steps.findIndex(step => step.stageIndex >= stageIndex);
     seek(position < 0 ? steps.length : position);
   }
+  const closeEditor = useCallback(() => {
+    if (!saving) { setEditing(null); setEditError(''); }
+  }, [saving]);
+  const preview = useMemo(() => {
+    if (!editing) return null;
+    try {
+      const proposed = { ...edits, [editing.key]:draft };
+      editing.keys.slice(1).forEach(key => { proposed[key] = ''; });
+      const timeline = buildEditedTimeline(data, catalogGroups, proposed, inferSlices);
+      const last = timeline.steps.findLast(step => step.stageIndex <= editing.stageIndex);
+      return { facelets:last?.after || data.states[0] };
+    } catch (error) { return { error:error.message }; }
+  }, [editing,draft,data,catalogGroups,edits,inferSlices]);
   async function saveEdit(remove = false) {
     if (!editing || !onUpdate || saving) return;
     try {
@@ -204,6 +219,28 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
     <button className="replay-copy" aria-label="Copy reconstruction" aria-haspopup="dialog" onClick={() => { setCopyMessage(''); setCopyOpen(true); }}>
       <ReplayIcon path="M9 8H21V21H9Z M5 16H3V3H15V5"/>
     </button>
+    {editing && <Modal title="Edit moves" className="move-dialog" onClose={closeEditor}>
+      <div className="mk-stage">
+        <i style={{ background:colorFor(editing.stage,editing.stageIndex+1) }}/>
+        <strong>{editing.stage.label}</strong> {stageCase(editing.stage)}
+        {editing.keys.some(key => Object.hasOwn(edits,key)) &&
+          <button disabled={saving} onClick={() => saveEdit(true)}>Restore original</button>}
+      </div>
+      <fieldset disabled={saving}>
+        <MoveKeyboard extended value={draft} onChange={text => { setDraft(text); setEditError(''); }}>
+          <div className="mk-preview">
+            {preview.facelets && <Suspense fallback={null}><Cube3D facelets={preview.facelets}
+              subscribeMoves={previewSubscribe} texture={texture} /></Suspense>}
+          </div>
+        </MoveKeyboard>
+        {editError || preview.error ? <p role="alert">{editError || preview.error}</p>
+          : <small>Original recording and statistics stay unchanged.</small>}
+        <div className="disconnect-actions">
+          <button onClick={closeEditor}>Cancel</button>
+          <button disabled={!!preview.error} onClick={() => saveEdit(false)}>Save moves</button>
+        </div>
+      </fieldset>
+    </Modal>}
     {copyOpen && <Modal title="Copy reconstruction" className="replay-copy-panel" onClose={closeCopy}>
       {['scramble','moves','all'].map(key => <button key={key} disabled={!copyContent[key]}
         onClick={() => copyReconstruction(copyContent[key], key === 'all' ? 'Reconstruction' : key === 'moves' ? 'Moves' : 'Scramble')}>Copy {key}</button>)}
@@ -257,7 +294,6 @@ export default function Reconstruction({ solve, texture = 'cubert', onUpdate, in
           {!steps.some(step => stage.indices.includes(step.stageIndex)) ? <span className="reconstruction-skip">Skip</span> : steps.map((group, stepNumber) => !stage.indices.includes(group.stageIndex) ? null : (() => { const current = index === stepNumber + 1; return <button key={stepNumber} className={`${current ? 'is-current' : ''}${group.rotation ? ' reconstruction-orientation' : ''}`} aria-label={`${group.label}, move ${stepNumber + 1}${group.inferred ? ', inferred move' : group.approximate ? ', approximate timing' : ''}`} title={group.source === 'catalog' && group.inferred ? 'Inferred by matching a catalog algorithm; cube rotations were not recorded' : group.source === 'orientation' ? 'Move notation adjusted for an inferred or edited rotation' : group.inferred ? 'Inferred from near-simultaneous opposite face turns' : group.approximate ? 'Timing unavailable or approximate' : undefined} aria-current={current ? 'step' : undefined} onClick={() => seek(stepNumber + 1)}>{group.label}{(group.approximate || group.inferred) && <sup>~</sup>}</button>; })())}
         </div>
         {onUpdate && <button className="reconstruction-edit-button" aria-label={`Edit ${stage.label} moves`} onClick={() => openEditor(stage)}><ReplayIcon path="M4 16L16 4Q18 2 20 4T20 8L8 20L3 21Z M14 6L18 10"/></button>}
-        {editing?.stageIndex === stageIndex && <div className="reconstruction-editor"><label>Moves for {stage.label}<textarea autoFocus value={draft} onChange={event => setDraft(event.target.value)} rows="3" spellCheck="false" /></label><p>{stage.kind === 'slot' ? 'Add x/y/z and M/E/S manually where needed; they are not detected automatically in F2L.' : 'Add x/y/z where needed; saving replaces inferred moves in this stage.'} Original recording and statistics stay unchanged.</p>{editError && <p role="alert">{editError}</p>}<div><button disabled={saving} onClick={() => saveEdit(false)}>Save</button>{editing.keys.some(key => Object.hasOwn(edits, key)) && <button disabled={saving} onClick={() => saveEdit(true)}>Restore original</button>}<button disabled={saving} onClick={() => { setEditing(null); setEditError(''); }}>Cancel</button></div></div>}
       </div>; })}
       <details className="replay-guide"><summary>About this replay</summary>
       <p className="reconstruction-caption">Drag the cube to rotate the view. Stage boundaries and cases are an automatic CFOP interpretation. Pair boundaries are approximate without cube orientation tracking.{data.orientation.length > 0 && ' The initial rotation is inferred; it was not recorded.'}</p>

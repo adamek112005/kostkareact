@@ -1,0 +1,77 @@
+.modal-backdrop .modal-window.move-dialog {
+  --mk-gap:clamp(6px,1dvh,10px);
+  --mk-pad:clamp(12px,3.8vw,20px);
+  width:min(100%,29rem);
+  max-height:calc(100dvh - 1.1rem - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  padding:var(--mk-pad); background:var(--page-bg); text-align:left;
+}
+.move-dialog fieldset { border:0; margin:0; padding:0; min-width:0; }
+.move-dialog button { min-width:0; touch-action:manipulation; user-select:none; }
+.move-dialog :is(.mk-tabs,.mk-tools,.mk-keys,.disconnect-actions,.scramble-modes) {
+  display:grid; gap:var(--mk-gap); margin:0;
+}
+.modal-window.move-dialog .scramble-modes { margin-top:0; }
+.move-dialog .scramble-modes button,.mk-stage { display:flex; align-items:center; gap:6px; justify-content:center; }
+.mk-stage { justify-content:start; color:var(--subtle); min-height:32px; }
+.mk-stage strong { color:var(--text); margin-right:6px; }
+.mk-stage i { width:10px; height:10px; border-radius:50%; }
+.mk-stage button { margin-left:auto; font-size:.8rem; }
+.move-dialog :is(.mk-input,textarea) {
+  margin:calc(1.5 * var(--mk-gap)) 0 0; width:100%; min-height:3.1rem;
+  padding:7px; background:var(--surface); color:var(--text); border:1px solid var(--accent);
+  border-radius:12px; font:700 1.12rem/1.5 ui-monospace,monospace;
+  max-height:clamp(76px,12dvh,130px); overflow:auto;
+}
+.move-dialog .mk-input button {
+  min-height:32px; min-width:27px; padding:0 6px; font:inherit; border:none;
+  background:transparent; color:var(--text); overflow-wrap:anywhere; max-width:100%;
+}
+.mk-input span,.mk-count,.move-dialog small { color:var(--subtle); }
+.mk-count,.move-dialog small { display:block; font-size:.8rem; margin:5px 2px; }
+.mk-preview { height:clamp(110px,21dvh,186px); display:grid; place-items:center; text-align:center; }
+.mk-preview .cube-net { height:95%; width:100%; min-height:0; }
+.mk-preview .cube3d-stage { height:100%; width:100%; transform:scale(.88); }
+.mk-panel { display:grid; gap:var(--mk-gap); border-radius:20px 20px 0 0;
+  background:var(--surface); margin:var(--mk-gap) calc(-1 * var(--mk-pad)) 0;
+  border-top:1px solid var(--border); padding:var(--mk-pad) var(--mk-pad) var(--mk-gap); }
+.mk-tools { grid-template-columns: .8fr 1fr 1fr .8fr; }
+.mk-tabs,.mk-keys { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.move-dialog .mk-panel button {
+  border-radius:11px; display:grid; place-items:center; padding:0 2px;
+  min-height:42px; background:var(--surface-muted); color:var(--text); font-weight:700;
+}
+.move-dialog .mk-keys button {
+  min-height:clamp(46px,7.2dvh,76px); font-size:clamp(1.45rem,3.7dvh,2rem);
+  color:var(--ink,var(--text)); background:color-mix(in srgb,var(--surface-muted) 85%,var(--page-bg));
+}
+.mk-keys [data-color] { text-shadow:0 1px 2px #0006; }
+.mk-keys :is([data-color=U],[data-color=y]) { --ink:#fff; }
+.mk-keys :is([data-color=R],[data-color=x]) { --ink:#ff5359; }
+.mk-keys :is([data-color=F],[data-color=z]) { --ink:#61ed9e; }
+.mk-keys [data-color=D] { --ink:#ffda35; }
+.mk-keys [data-color=L],.mk-keys [data-color=S] { --ink:#ff953f; }
+.mk-keys [data-color=B] { --ink:#639fff; }
+.mk-keys [data-color=M] { --ink:#c59aff; }
+.mk-keys [data-color=E] { --ink:#51decf; }
+.move-dialog .mk-keys button[data-color] { background:color-mix(in srgb,var(--surface) 30%,#101b2d); }
+.move-dialog .mk-panel button:active:enabled { transform:scale(.96); border-color:var(--accent); }
+.modal-window.move-dialog .disconnect-actions {
+  grid-template-columns:2fr 3fr; background:var(--surface);
+  margin:0 calc(-1 * var(--mk-pad)) calc(-1 * var(--mk-pad)); padding:var(--mk-pad);
+}
+.move-dialog .disconnect-actions button { min-height:46px; font-size:1rem; font-weight:700; }
+.move-dialog .disconnect-actions button:last-child,.move-dialog :is(.mk-input,.mk-panel) button[aria-pressed=true] {
+  background:var(--accent); color:var(--on-accent); border-color:var(--accent);
+}
+.move-dialog [role=alert] { margin:5px; overflow-wrap:anywhere; }
+@media (max-height:800px) {
+  .move-dialog .mk-preview { height:15dvh; }
+  .mk-preview .cube3d-stage { transform:scale(.56); min-height:0; grid-template-rows:100%; }
+  .modal-backdrop .modal-window.move-dialog { --mk-pad:10px; --mk-gap:6px; }
+}
+@media (max-height:670px) { .move-dialog .mk-preview { display:none; } }
+@media (max-width:480px) {
+  .modal-backdrop:has(> .move-dialog) { padding-inline:0; }
+  .modal-backdrop .modal-window.move-dialog { border-inline:0; }
+  .mk-tabs button { font-size:.82rem; }
+}

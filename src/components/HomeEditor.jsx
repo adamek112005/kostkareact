@@ -86,8 +86,9 @@ function Options({ editor, profile: p, tab, cubeView, allTiles }) {
   const placed = p.home.positions[id];
   const customText = (tile || HOME_LABELS[id]) && <label className="custom-label">
     {tile && metricFor(p.tiles,tile) !== 'Text' ? 'Label' : 'Text'}
-    <input type="text" maxLength={100} placeholder={tile ? metricFor(p.tiles,tile) : HOME_LABELS[id]}
-      value={item.text ?? ''} onChange={event => set('text', event.target.value, 'text')} />
+    <input type="text" maxLength={100} placeholder={id === 'connect' ? 'No label' : tile ? metricFor(p.tiles,tile) : HOME_LABELS[id]}
+      value={item.text ?? (id === 'connect' ? HOME_LABELS.connect : '')} onChange={event => set('text', event.target.value, 'text')} />
+    {id === 'connect' && <small>Leave blank to hide the connection label.</small>}
   </label>;
   if (tab === 'Position' && recentPart(id)) return <>
     <small>Recent solves moves as a single section.</small>
@@ -168,8 +169,20 @@ function Options({ editor, profile: p, tab, cubeView, allTiles }) {
       <Toggle label="Frame" checked={item.frame !== false} onChange={v => set('frame',v)} />
       <Toggle label="Background" checked={item.fill !== false} onChange={v => set('fill',v)} />
     </div>
-    {(id === 'connect' || id === 'session') && <Toggle label="Icon only" checked={!!item.iconOnly} onChange={v=>set('iconOnly',v)} />}
-    {ICONS[id] && <Choice label="Icon" reverse={id === 'next'} options={item.iconOnly ? ICONS[id].filter(name=>name!=='Text') : ICONS[id]} value={item.iconOnly && item.icon==='Text' ? 'Bluetooth' : item.icon || ICONS[id][0]} onChange={v => set('icon',v)} />}
+    {id === 'connect' && <Toggle label="Icon only" checked={!!item.iconOnly} onChange={v=>set('iconOnly',v)} />}
+    {id === 'session' && <div className="home-inline">
+      {['iconOnly','hideName'].map(mode => <Toggle key={mode} label={mode === 'iconOnly' ? 'Icon only' : 'Hide name'}
+        checked={!!item[mode]} onChange={enabled => change({ ...p, home:{ ...p.home, items:{ ...items,
+          session:{ ...item, iconOnly:false, hideName:false, [mode]:enabled }
+        } } })} />)}
+    </div>}
+    {id === 'connect' ? <>
+      <Toggle label="Connection icon" checked={item.showConnectionIcon !== false} onChange={v=>set('showConnectionIcon',v)} />
+      {item.showConnectionIcon !== false && <Choice label="Icon" options={ICONS.connect} value={item.icon || 'Bluetooth'} onChange={v=>set('icon',v)} />}
+      <Toggle label="Battery icon" checked={item.showBatteryIcon !== false} onChange={v=>set('showBatteryIcon',v)} />
+      {!item.iconOnly && <Toggle label="Battery percentage" checked={item.showBatteryPercent !== false} onChange={v=>set('showBatteryPercent',v)} />}
+      {items.battery?.hidden && <button type="button" onClick={()=>change(setVisibility(p,'battery',true))}>Show hidden battery</button>}
+    </> : ICONS[id] && <Choice label="Icon" reverse={id === 'next'} options={ICONS[id]} value={item.icon || ICONS[id][0]} onChange={v => set('icon',v)} />}
     {id === 'scramble' && <>
       <Choice label="Bubble" value={item.shape || 'auto'} options={BUBBLES} onChange={v => set('shape',v)} />
       {item.shape !== 'card' && item.shape !== 'plain' && slider('tail','Tail position',10,90,50,'%')}

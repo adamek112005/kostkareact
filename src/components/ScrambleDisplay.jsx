@@ -1,8 +1,9 @@
 import { useRef } from 'react';
+import HomeIcon from './HomeIcon.jsx';
 import { CUBE_FACE_COLORS } from '../domain/cubeColors.js';
 
 export default function ScrambleDisplay({
-  scramble, progress, phase, bubble, homeProps, shape, readyToSolve = true,
+  scramble, progress, phase, bubble, homeProps, shape, readyToSolve = true, onEdit,
   scrambleSettings: { fallingMoves = true, disappearingMoves = true, colorfulMoves = false } = {},
 }) {
   const lastCorrect = useRef({ scramble, tokens: [] });
@@ -29,6 +30,7 @@ export default function ScrambleDisplay({
       </svg>
     </div>}
     <div className="scramble-content">
+      {onEdit && <button type="button" className="scramble-pencil" aria-label="Edit scramble" title="Edit scramble" onClick={onEdit}><HomeIcon name="Pencil" /></button>}
       {isBubble && original.length > 0 && <span className="scramble-measure" aria-hidden="true">
         {original.map((token, index) => <span className="scramble-token" key={index}>{token}</span>)}
       </span>}

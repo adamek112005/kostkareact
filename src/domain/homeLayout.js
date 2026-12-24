@@ -26,7 +26,7 @@ export const TILE_SHAPES = { auto: 'Default', square: 'Square', diamond: 'Diamon
 export const BUBBLES = { auto: 'Auto · Cubert', speech: 'Classic', thought: 'Thought', cloud: 'Cloud', comic: 'Comic', card: 'Card', plain: 'Plain' };
 export const ICONS = {
   battery: ['Battery', 'Bolt', 'Ring'], menu: ['Sliders', 'Gear', 'Dots'],
-  fluency: ['Vial', 'Drop', 'Ring'], tps: ['Text', 'Bolt', 'Gauge'], connect: ['Bluetooth', 'Signal', 'Text'],
+  fluency: ['Vial', 'Drop', 'Ring'], tps: ['Text', 'Bolt', 'Gauge'], connect: ['Bluetooth', 'Signal'],
   reset: ['Text', 'Restart', 'Cube'], previous: ['Arrow', 'Chevron'], next: ['Arrow', 'Chevron'],
   statistics: ['Text', 'Bars', 'Pie'], more: ['Text', 'List', 'Dots'], moves: ['Text', 'Cube', 'List'],
 };
@@ -72,10 +72,18 @@ export function normalizeHome(home, ids) {
     if (typeof source.italic === 'boolean') style.italic = source.italic;
     if (['start','center','end'].includes(source.align)) style.align = source.align;
     if ((id === 'connect' || id === 'session') && source.iconOnly === true) style.iconOnly = true;
+    if (id === 'session' && source.hideName === true && !style.iconOnly) style.hideName = true;
     if (ICONS[id]?.includes(source.icon)) style.icon = source.icon;
+    if (id === 'connect') {
+      // Older profiles used the Text icon to hide Bluetooth outside icon-only mode.
+      if (source.icon === 'Text' && !style.iconOnly) style.showConnectionIcon = false;
+      for (const key of ['showConnectionIcon','showBatteryIcon','showBatteryPercent']) {
+        if (source[key] === false) style[key] = false;
+      }
+    }
     if (id === 'chart' && ['center','left','right','above','below'].includes(source.placement)) style.placement = source.placement;
     if (id.startsWith('tile-') && ['both','name','value'].includes(source.content)) style.content = source.content;
-    if ((id.startsWith('tile-') || HOME_LABELS[id]) && typeof source.text === 'string' && source.text) style.text = source.text.slice(0,100);
+    if ((id.startsWith('tile-') || HOME_LABELS[id]) && typeof source.text === 'string' && (source.text || id === 'connect')) style.text = source.text.slice(0,100);
     if (canHide(id) && source.hidden === true) style.hidden = true;
     // Individual rows, heading and Show more now share one layout anchor.
     if (recentPart(id)) { delete style.x; delete style.y; }

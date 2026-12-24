@@ -158,6 +158,26 @@ select option { background-color:var(--surface); color:var(--text); }
 .timer-fluency-value { font-family:var(--personal-font,system-ui); font-size:11.5px; font-variant-numeric:tabular-nums; stroke-width:2.5px; }
 .timer-tps strong { font-weight:750; }
 .timer-panel .scramble { letter-spacing:.015em; }
+.scramble-content:has(.scramble-pencil),.scramble-content:has(.scramble-ready) { position:relative; padding-right:2.5rem; min-height:44px; }
+.scramble-content .scramble-ready { margin-right:-2.5rem; }
+.scramble-content .scramble-pencil {
+  position:absolute; right:-.35rem; top:50%; transform:translateY(-50%);
+  width:44px; height:44px; padding:0; display:grid; place-items:center;
+  background:transparent; color:var(--accent-strong,var(--accent)); border:none;
+}
+.scramble-pencil svg { width:19px; height:19px; }
+.modal-window.custom-scramble { width:min(100%,28rem); }
+.custom-scramble :is(.scramble-modes,.disconnect-actions) { display:grid; grid-template-columns:1fr 1fr; gap:.45rem; margin-top:1rem; }
+.custom-scramble button { min-height:44px; padding-inline:.4rem; }
+.custom-scramble :is([aria-pressed=true],.confirm-scramble) { color:var(--on-accent); background:var(--accent); border-color:var(--accent); font-weight:700; }
+.custom-scramble button[aria-pressed=true]:disabled { opacity:1; }
+.custom-scramble p,.custom-scramble small { color:var(--subtle); line-height:1.45; }
+.custom-scramble :is(textarea,.recorded-scramble) {
+  display:block; width:100%; min-height:5rem; max-height:30dvh; overflow:auto;
+  padding:.8rem; margin:.6rem 0; resize:vertical; border:1px solid var(--border);
+  border-radius:var(--radius-card); background:var(--surface-muted); color:var(--text);
+  font:600 1rem/1.65 ui-monospace,monospace; overflow-wrap:anywhere;
+}
 .app[data-readable=true] :is([data-home="timer"],[data-home="hint"],.recent-solve-card[data-fill=false],.recent-solves h2,.timer-tps,.timer-moves,.scramble,.solve-overview-tile[data-fill=false]) {
   text-shadow:0 1px 3px var(--page-bg),0 0 7px var(--page-bg),0 0 2px var(--page-bg);
 }

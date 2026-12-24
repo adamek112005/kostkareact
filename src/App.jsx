@@ -29,6 +29,7 @@ import HomeIcon from './components/HomeIcon.jsx';
 import { useHomeEditor } from './hooks/useHomeEditor.js';
 import TimerMetrics from './components/TimerMetrics.jsx';
 import ScrambleDisplay from './components/ScrambleDisplay.jsx';
+import CustomScramble from './components/CustomScramble.jsx';
 import CubePicker from './components/CubePicker.jsx';
 import CubeInactivityDialog from './components/CubeInactivityDialog.jsx';
 import CubeDiagnostics from './components/CubeDiagnostics.jsx';
@@ -107,6 +108,8 @@ export default function App() {
 
 export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimations, setCubertMouthAnimations }) {
   const [sessionPage,setSessionPage] = useState(null);
+  const [customOpen,setCustomOpen] = useState(false);
+  const closeCustom = useCallback(() => setCustomOpen(false),[]);
   const closeSessions = useCallback(()=>setSessionPage(null),[]);
   const [filter,setFilter] = useState(null);
   const scope = filter==='all' || sessions.list.some(s=>s.id===filter) ? filter : sessions.activeId;
@@ -207,13 +210,16 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
   }
   const inactivity = useCubeInactivity(timer.status === 'connected', timer.subscribeMoves, () => disconnectInactiveCube());
   const cubertReaction = useCubertReaction(timer.lastSolve, solves, timer.status, timer.phase);
-  const cubertMood = cubeMood({ status: timer.status, phase: timer.phase, wrongScramble: timer.scrambleProgress?.wrong, resting: inactivity.resting, reaction: cubertReaction, wasConnected: hasConnectedCube });
+  const cubertMood = cubeMood({ status: timer.status, phase: timer.phase, wrongScramble: !timer.followMoves && timer.scrambleProgress?.wrong, resting: inactivity.resting, reaction: cubertReaction, wasConnected: hasConnectedCube });
   useEffect(() => {
     if (timer.status === 'connected') setHasConnectedCube(true);
   }, [timer.status]);
   const lastInSession = useMemo(()=>timer.lastSolve && solves.find(s=>s.id===timer.lastSolve.id),[timer.lastSolve,solves]);
   const latestSolve = timer.pendingSolve || lastInSession;
   const sessionLocked = running || inspection.active || !!timer.interrupted || !!timer.pendingSolve || ['armed','saving','settling'].includes(timer.phase);
+  useEffect(() => {
+    if (customOpen && sessionLocked) closeCustom();
+  }, [customOpen,sessionLocked,closeCustom]);
   useEffect(()=>{ if(sessionLocked) closeSessions(); },[sessionLocked,sessionPage,closeSessions]);
   useEffect(()=>{setSolvePage(0);setFilter(null);},[sessions.activeId]);
   const editor = useHomeEditor(personalization, running || timer.interrupted || inactivity.seconds !== null);
@@ -224,17 +230,19 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
   const icon = id => <HomeIcon name={elements[id]?.icon} />;
   const battery = editing && timer.status !== 'connected' ? 85 : timer.battery;
   const connected = timer.status === 'connected';
-  const compactConnect = elements.connect?.iconOnly;
-  const showBattery = !elements.battery?.hidden && (connected || (editing && editor.selected !== 'connect'));
+  const connect = elements.connect || {};
+  const compactConnect = connect.iconOnly || connect.text?.trim() === '';
+  const showBatteryPercent = !connect.iconOnly && connect.showBatteryPercent !== false;
+  const showBattery = !elements.battery?.hidden && (connected || editing) && (connect.showBatteryIcon !== false || showBatteryPercent);
   const connectLabel = timer.syncing ? 'Synchronizing…' : connected && timer.needsReset ? 'Reset required' : connected ? 'Connected' : timer.status === 'connecting' ? 'Connecting…' : label('connect');
   const batteryLabel = battery == null ? 'Battery unknown' : 'Battery '+battery+'%';
   const connectDescription = connected ? connectLabel+' · Connection options' + (showBattery ? ' · '+batteryLabel : '') : connectLabel;
   const canInspect = inspectionEnabled && timer.status === 'disconnected' && !running && !inspection.active && !timer.generating && ['idle', 'scrambling'].includes(timer.phase) && timer.scramble;
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
   const inputBlocked = !!sessionPage || editing || solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || !!showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || screen !== 'timer' || showSolves || showRecentCount || !!summaryKind || !!selectedSolve;
-  const { holding, ready } = useManualTimerInput(timer, inputBlocked);
-  const rotation = useScreenRotation(!sessionLocked && !holding && !editing && inactivity.seconds === null && !showCubePicker);
-  const shortcuts = useCubeShortcuts(timer, profile.shortcuts, inputBlocked || inspection.active || !!rotation.request, action => {
+  const { holding, ready } = useManualTimerInput(timer, inputBlocked || customOpen);
+  const rotation = useScreenRotation(!sessionLocked && !holding && !editing && !customOpen && inactivity.seconds === null && !showCubePicker);
+  const shortcuts = useCubeShortcuts(timer, profile.shortcuts, inputBlocked || customOpen || inspection.active || !!rotation.request, action => {
     switch (action) {
       case 'statistics': openStatistics(); break;
       case 'resetView': homeCube.current?.resetView(); break;
@@ -386,16 +394,16 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
             aria-busy={!!timer.syncing} data-icon-only={compactConnect} title={connectDescription} aria-label={connectDescription}>
             {connected && !timer.syncing && !timer.needsReset && <i className="connected-dot" aria-hidden="true" />}
             {timer.syncing && <i className="cube-sync-spinner" aria-hidden="true"/>}
-            {!timer.syncing && (!compactConnect || !showBattery) && <HomeIcon name={compactConnect && elements.connect?.icon==='Text' ? 'Bluetooth' : elements.connect?.icon ?? 'Bluetooth'} />}
+            {!timer.syncing && connect.showConnectionIcon !== false && <HomeIcon name={connect.icon ?? 'Bluetooth'} />}
             {!compactConnect && connectLabel}
             {!timer.syncing && showBattery && <span data-low={battery != null && battery <= 15} {...item('battery')} className="battery" aria-label={batteryLabel}>
-            <HomeIcon name={elements.battery?.icon} value={battery}>
+            {connect.showBatteryIcon !== false && <HomeIcon name={elements.battery?.icon} value={battery}>
               <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><rect x="5" y="9" width={battery == null ? 0 : 13 * Math.max(0, Math.min(100, battery)) / 100} height="6" fill="currentColor" stroke="none"/></svg>
-            </HomeIcon>{!compactConnect && (battery == null ? '—' : battery+'%')}
+            </HomeIcon>}{showBatteryPercent && (battery == null ? '—' : battery+'%')}
             </span>}
           </button>
         </div>
-        <SessionButton iconOnly={elements.session?.iconOnly} {...item('session')} session={sessions.active} disabled={sessionLocked} onClick={e=>{
+        <SessionButton iconOnly={elements.session?.iconOnly} hideName={elements.session?.hideName} {...item('session')} session={sessions.active} disabled={sessionLocked} onClick={e=>{
           const rect=e.currentTarget.getBoundingClientRect();
           setMessage('');
           setSessionPage({top:Math.max(8,Math.min(rect.bottom+10,window.innerHeight-260)), left:rect.left+rect.width/2});
@@ -414,7 +422,8 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       <section style={{ ...Object.fromEntries(profile.home.rows.map((id, i) => ['--row-' + id, i])) }} className={`timer-panel${timer.status === 'disconnected' ? ' manual-timer' : ''}`}>
         <div className="timer-controls solve-hidden"><button {...item("previous")} onClick={() => { inspection.reset(); timer.previousScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Previous scramble"><HomeIcon name={elements.previous?.icon || 'Arrow'} /></button><button {...item("reset")} onClick={() => { inspection.reset(); timer.reset(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Reset cube state to solved" title="Solve the physical cube first, then reset its tracked position"><HomeIcon name={elements.reset?.icon ?? 'Restart'} />{elements.reset?.text || 'Reset'}</button><button {...item("next")} onClick={() => { inspection.reset(); timer.nextScramble(); }} disabled={timer.phase === 'settling' || timer.phase === 'saving'} aria-label="Next scramble"><HomeIcon name={elements.next?.icon || 'Arrow'} reverse /></button></div>
         <ScrambleDisplay homeProps={item('scramble')} shape={elements.scramble?.shape} key={timer.scramble}
-          scramble={timer.scramble} progress={timer.scrambleProgress} phase={timer.phase} readyToSolve={timer.readyToSolve}
+          onEdit={!editing && !sessionLocked && timer.phase === 'scrambling' && !timer.generating ? () => setCustomOpen(true) : null}
+          scramble={timer.scramble} progress={timer.followMoves ? null : timer.scrambleProgress} phase={timer.phase} readyToSolve={timer.readyToSolve}
           bubble={displayView === '3D' && cubeTexture === 'cubert'} scrambleSettings={scrambleSettings} />
         <div {...item('cube')} className="home-cube" hidden={running && hideSimulation}>
         {displayView === 'Off' && <div aria-label={running && !timer.manual ? 'Cube state' : 'Scramble target'}><Cube2D facelets={running && !timer.manual ? timer.facelets : scrambleFacelets} /></div>}
@@ -544,6 +553,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       {showDeleteAll && <Modal title="Delete all solves?" className="disconnect-window" onClose={() => { if (!deletingAll) setShowDeleteAll(false); }}><p>Permanently delete {sessions.rows(showDeleteAll).length} solves from <strong>{showDeleteAll==='all'?'all sessions':sessions.list.find(s=>s.id===showDeleteAll)?.name}</strong>? This cannot be undone.</p><p>Export solves first if you want to keep a copy.</p>{deleteAllError && <p role="alert" className="error">{deleteAllError}</p>}<div className="disconnect-actions"><button disabled={deletingAll} onClick={() => setShowDeleteAll(false)}>Cancel</button><button className="disconnect-confirm" disabled={deletingAll || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={confirmDeleteAll}>{deletingAll ? 'Deleting…' : 'Delete all solves'}</button></div></Modal>}
       {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} onDisconnect={() => disconnectInactiveCube('user')} running={running} />}
+      {customOpen && <CustomScramble timer={timer} onClose={closeCustom} />}
       {rotation.request && <aside key={rotation.request.id} className="rotation-prompt"
         data-landscape={rotation.request.landscape} aria-label="Screen rotation"
         onPointerDown={event => event.stopPropagation()}>

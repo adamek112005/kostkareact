@@ -10,16 +10,21 @@ const WIDE_PARTS = { r: [['R', 1], ['M', 3]], l: [['L', 1], ['M', 1]], u: [['U',
 const parse = token => ({ face: token[0], turns: token.endsWith('2') ? 2 : token.endsWith("'") ? 3 : 1 });
 const groupFor = axis => ({ axis, turns: Object.fromEntries(AXES[axis].map(face => [face, 0])) });
 const sameGroup = (a, b) => a && b && a.axis === b.axis && AXES[a.axis].every(face => a.turns[face] === b.turns[face]);
+function addTurn(group, face, turns) {
+  for (const [part, direction] of WIDE_PARTS[face] || [[face,1]]) {
+    group.turns[part] = (group.turns[part] + direction * turns) % 4;
+  }
+}
 
 export function createScrambleTracker(scramble) {
-  const tokens = scramble.trim().split(/\s+/).filter(token => /^[URFDLB](?:2|')?$/.test(token));
+  const tokens = scramble.trim().split(/\s+/).filter(token => /^[URFDLBMESurfdlb](?:2|')?$/.test(token));
   const groups = [], tokenGroups = [];
   for (const token of tokens) {
     const { face, turns } = parse(token);
-    const axis = AXES.findIndex(faces => faces.includes(face));
+    const axis = AXES.findIndex(faces => faces.includes(face.toUpperCase()));
     if (!groups.length || groups.at(-1).axis !== axis) groups.push(groupFor(axis));
     const group = groups.at(-1);
-    group.turns[face] = (group.turns[face] + turns) % 4;
+    addTurn(group, face, turns);
     tokenGroups.push(groups.length - 1);
   }
   const prefixes = [SOLVED_FACELETS];
@@ -39,7 +44,7 @@ export function advanceScrambleTracker(tracker, move, facelets) {
   const performed = tracker.performed.map(group => ({ ...group, turns: { ...group.turns } }));
   if (!performed.length || performed.at(-1).axis !== axis) performed.push(groupFor(axis));
   const group = performed.at(-1);
-  for (const [part, direction] of parts) group.turns[part] = (group.turns[part] + direction * turns) % 4;
+  addTurn(group, face, turns);
   if (AXES[axis].every(name => group.turns[name] === 0)) performed.pop();
   for (let i = tracker.prefixes.length - 1; i >= 0; i--) {
     if (facelets === tracker.prefixes[i]) return { ...tracker, performed: tracker.groups.slice(0, i).map(item => ({ ...item, turns: { ...item.turns } })) };
@@ -75,11 +80,11 @@ export function describeScramble(tracker) {
   }
   return { complete: matched === groups.length && rest.length === 0, wrong, undo,
     tokens: tokens.map((token, index) => {
-      const group = tokenGroups[index], face = parse(token).face;
+      const group = tokenGroups[index], face = parse(token).face.toUpperCase();
       if (group < matched || (group === matched && rest.length === 1 && rest[0].axis === groups[matched]?.axis && rest[0].turns[face] === groups[matched].turns[face] && groups[matched].turns[face] > 0)) return { token, status: 'done' };
       if (group === matched && partial && rest[0].turns[face] !== 0) {
         const remaining = (groups[matched].turns[face] - rest[0].turns[face] + 4) % 4;
-        return { token, displayToken: face + (remaining === 2 ? '2' : remaining === 3 ? "'" : ''), status: 'partial' };
+        return { token, displayToken: token[0] + (remaining === 2 ? '2' : remaining === 3 ? "'" : ''), status: 'partial' };
       }
       return { token, status: group === matched ? 'current' : 'pending' };
     }) };

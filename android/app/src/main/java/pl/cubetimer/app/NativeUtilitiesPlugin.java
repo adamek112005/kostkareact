@@ -5,6 +5,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.view.WindowManager;
 import com.getcapacitor.Plugin;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
@@ -12,6 +13,21 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "NativeUtilities")
 public class NativeUtilitiesPlugin extends Plugin {
     private boolean keepScreenOn = false;
+
+    @PluginMethod
+    public void readText(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+                CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+                if (text == null) { call.reject("No text available."); return; }
+                JSObject result = new JSObject();
+                result.put("text", text.toString());
+                call.resolve(result);
+            } catch (RuntimeException e) { call.reject("Could not paste text.", e); }
+        });
+    }
 
     @PluginMethod
     public void copyText(PluginCall call) {

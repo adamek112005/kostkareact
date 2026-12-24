@@ -7,6 +7,27 @@ import { normalizePersonalization, applyThemePreset } from './personalization.js
 import { resetHomeLayout, ICONS, BUBBLES, changeTile, elementProps, nextTileId, metricFor, TIMER_ROWS } from './homeLayout.js';
 import { getSummarySelections } from './summarySelections.js';
 
+test('session name visibility persists separately from the legacy icon-only mode', () => {
+  const saved = session => normalizePersonalization({home:{items:{session}}}).home.items.session;
+  assert.deepEqual(saved(saved({hideName:true})),{hideName:true});
+  assert.deepEqual(saved({hideName:true,iconOnly:true}),{iconOnly:true});
+  assert.equal(saved({hideName:'false'}),undefined);
+});
+
+test('Connect keeps a deliberately empty label and independent indicators after save', () => {
+  const saved = connect => {
+    const profile = normalizePersonalization({home:{items:{connect}}});
+    return normalizePersonalization(JSON.parse(JSON.stringify(profile))).home.items.connect;
+  };
+  for (const key of ['showConnectionIcon','showBatteryIcon','showBatteryPercent']) {
+    const input = { text:'', icon:'Signal', [key]:false };
+    assert.deepEqual(saved(input),input);
+  }
+  assert.deepEqual(saved({icon:'Text'}),{showConnectionIcon:false});
+  assert.deepEqual(saved({icon:'Text',iconOnly:true}),{iconOnly:true});
+  assert.equal(saved({text:null,showBatteryIcon:'false'}),undefined);
+});
+
 test('notices shift saved home positions without changing the profile or fixed navigation', () => {
   const view = { width:390, height:844, pageHeight:1400, top:8, bottom:8, left:8, right:8, scroll:120 };
   const rect = { width:180, height:120 };

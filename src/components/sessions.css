@@ -151,6 +151,9 @@
   box-shadow:0 0 0 2px var(--surface),inset 0 0 0 1px #ffffff66;
 }
 .app-header .connection-controls > button > .home-icon { flex:none; }
+.app-header .connection-controls > button:empty {
+  min-width:44px; min-height:44px; outline:1px dashed var(--subtle); outline-offset:-2px;
+}
 @media (max-width:400px) {
   .app-header .connection-controls > button:not([data-icon-only=true]) { padding-inline:.45rem; gap:.2rem; }
 }
