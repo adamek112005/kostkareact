@@ -7,7 +7,7 @@ export const HOME_ELEMENTS = {
   reset: 'Reset cube', next: 'Next scramble', scramble: 'Scramble & bubble', cube: 'Cube',
   timer: 'Timer', tps: 'TPS', fluency: 'Fluency', moves: 'Move count', hint: 'Timer status',
   inspection: 'Inspection', dnf: 'DNF', chart: 'Pie chart', recentGroup: 'Recent solves', recent: 'Recent title',
-  notice: 'Notifications', more: 'Show more', result: 'Result cards', statistics: 'Statistics',
+  notice: 'Notifications', more: 'Show more', result: 'Result cards',
 };
 const REQUIRED = ['scramble', 'cube', 'menu', 'connect', 'timer'];
 export const canHide = id => Object.hasOwn(HOME_ELEMENTS,id) && !REQUIRED.includes(id);
@@ -57,7 +57,8 @@ const limits = { x: [-14, 14], y: [-12, 24], size: [75, 135], radius: [0, 48], t
 export function normalizeHome(home, ids) {
   const rows = ordered(home?.rows, TIMER_ROWS, TIMER_ROWS);
   const items = {};
-  const keys = [...Object.keys(HOME_ELEMENTS), ...ids.map(tileKey)];
+  // Keep the legacy navigation label and icon without exposing a movable button.
+  const keys = [...Object.keys(HOME_ELEMENTS), 'statistics', ...ids.map(tileKey)];
   for (const id of keys) {
     const source = home?.items?.[id];
     if (!source || typeof source !== 'object') continue;

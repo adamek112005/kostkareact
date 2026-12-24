@@ -12,6 +12,7 @@ export const DEFAULT_PROFILE = Object.freeze({
   fontWeight: 400, letterSpacing: 0, backgroundMode: 'theme', lastBackgroundMode: 'theme', backgroundOverlay: 82,
   textColor: null, subtleColor: null, backgroundColor: null, surfaceColor: null, buttonColor: null, borderColor: null, accentColor: null, onAccentColor: null, radius: 8,
   buttonTextColor: null,
+  navTimerSize: 56,
   timer: { size: 100, color: null, font: 'mono' },
   chart: { size: 100, labelSize: 100, showLabels: true, showPercent: false, labelColor: '#101827', outlineColor: '#ffffff', outlineWidth: 14, labelFont: 'system', colors: STAGE_DEFAULTS },
   home: normalizeHome(null, TILE_IDS),
@@ -35,6 +36,7 @@ export function normalizePersonalization(input) {
   const metrics = Object.fromEntries(order.map(id => [id, choice(tiles.metrics?.[id], METRICS, TILE_IDS.includes(id) ? id : 'ao100')]));
   return {
     version: 1,
+    navTimerSize: bounded(source.navTimerSize, DEFAULT_PROFILE.navTimerSize, 44, 76),
     shortcuts: normalizeShortcuts(source.shortcuts),
     improveReadability: bool(source.improveReadability, true),
     cubeTexture: choice(source.cubeTexture, Object.keys(CUBE_TEXTURES), DEFAULT_PROFILE.cubeTexture),
@@ -113,6 +115,7 @@ export function profileVariables(profile) {
   const p = normalizePersonalization(profile);
   const fonts = FONTS;
   return { ...themeVariables(p.theme, p.neonVariant, { backgroundMode: p.backgroundMode, backgroundOverlay: p.backgroundOverlay }),
+    '--nav-rise': `${p.navTimerSize - 32}px`,
     '--personal-font': fonts[p.font], '--personal-font-size': `${p.fontSize}%`, '--personal-font-weight': p.fontWeight,
     '--personal-letter-spacing': `${p.letterSpacing / 10}px`, '--personal-radius': `${p.radius}px`,
     '--personal-chart-size': `${p.chart.size / 100}`, '--personal-chart-label-size': `${p.chart.labelSize / 100}`,

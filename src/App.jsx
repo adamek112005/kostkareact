@@ -484,9 +484,8 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       {summaryKind && !selectedSolve && <AverageDetails kind={summaryKind} summary={summaries[summaryKind]}
         total={displayedSolves.length} onClose={closeSummary} onSelect={setSelectedId} />}
       {selectedSolve && !sessionPage && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail onMove={sessions.list.some(s=>!s.archived && s.id!==sessions.activeId) && !sessionLocked ? ()=>setSessionPage('move') : null} key={selectedId} solve={selectedSolve} solves={displayedSolves} onUpdateSolve={update} texture={cubeTexture} onClose={closeSolveDetail} onUpdate={async change => { await timer.waitForSave(selectedId); return update(selectedId, change); }} onDelete={async () => { await timer.waitForSave(selectedId); await remove(selectedId); setSelectedId(null); }} onReuseScramble={async () => { try { await timer.waitForSave(selectedId); timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); setSummaryKind(null); } catch { /* The interrupted-save dialog explains the failure. */ } }} /></Suspense></Modal>}
-      {editing ? <button {...item('statistics')} className="primary-action">{icon('statistics')}{label('statistics')}</button>
-        : !running && !inspection.active && screen === 'timer' && <BottomNavigation onStatistics={openStatistics} onTraining={openTraining}
-          statsProps={item('statistics')} statsIcon={elements.statistics?.icon} statsLabel={label('statistics')} />}
+      {!editing && !running && !inspection.active && screen === 'timer' && <BottomNavigation size={profile.navTimerSize} onStatistics={openStatistics} onTraining={openTraining}
+          statsIcon={elements.statistics?.icon} statsLabel={label('statistics')} />}
       {editing && <Suspense fallback={<div className="home-editor">Loading editor…</div>}><HomeEditor cubeView={cubeView} editor={editor} model={personalization} onReturn={() => editor.direct ? personalization.cancel() : setShowPersonalization(true)} /></Suspense>}
       {showStatistics && recordSolve && <Modal title="Reconstruction" className="reconstruction-window" onClose={closeRecord}>
         <Suspense fallback={<p>Loading reconstruction…</p>}>
@@ -503,7 +502,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
             </Statistics></Suspense>
           </div>
         </div>
-        {!showAlgorithms && !running && !inspection.active && <BottomNavigation statistics onTraining={openTraining} />}
+        {!showAlgorithms && !running && !inspection.active && <BottomNavigation size={profile.navTimerSize} statistics onTraining={openTraining} />}
       </div>}
       {screen === 'training' && !running && !inspection.active && <section className="training-page" role="dialog" aria-modal="true" aria-label="Training">
         <div className="training-content">
@@ -517,7 +516,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
           <h1>Training</h1>
           <p>Coming soon</p>
         </div>
-        <BottomNavigation training onStatistics={openStatistics} />
+        <BottomNavigation size={profile.navTimerSize} training onStatistics={openStatistics} />
       </section>}
       {showMainMenu && <Modal title="Menu" onClose={closeMainMenu} className="main-menu-modal"><MainMenu onSelect={openMenuSection} /></Modal>}
       {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal">

@@ -1,4 +1,5 @@
 import TileFrame from './TileFrame.jsx';
+import BottomNavigation from './BottomNavigation.jsx';
 
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_PROFILE, applyThemePreset, statisticsAppearance } from '../domain/personalization.js';
@@ -147,6 +148,18 @@ export default function Personalization({ model, onClose, onEditHome }) {
       <span>Edit home screen<small>Timer, tiles, pie chart & recent solves</small></span>
       <svg className="home-edit-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
     </button>
+    <details className="nav-size-settings">
+      <summary>Bottom navigation <span>{p.navTimerSize} dp</span></summary>
+      <div className="nav-size-preview" inert aria-hidden="true">
+        <BottomNavigation size={p.navTimerSize} />
+      </div>
+      <Range label="Timer button size" value={p.navTimerSize} min={44} max={76} unit=" dp"
+        onChange={size => field('navTimerSize', size)} />
+      <div className="nav-size-presets">
+        {[44,52,56,64,76].map(size => <button key={size} type="button" aria-pressed={p.navTimerSize === size}
+          onClick={() => field('navTimerSize',size)}>{size}</button>)}
+      </div>
+    </details>
     <h3 className="personal-scope">General appearance</h3>
     <nav className="personal-sections" aria-label="Personalization sections">{sections.map(([key, name]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}>{name}</button>)}</nav>
     <fieldset className="personal-fields" disabled={saving}>

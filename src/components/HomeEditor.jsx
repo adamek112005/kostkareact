@@ -137,7 +137,7 @@ function Options({ editor, profile: p, tab, cubeView, allTiles }) {
     <Choice label="Weight" value={item.weight || ''} options={{ '': 'Default', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 900: 'Black' }} onChange={v => set('weight',v ? Number(v) : undefined)} />
     <Toggle label="Italic" checked={!!item.italic} onChange={v => set('italic', v)} />
     {slider('spacing','Letter spacing',-1,4,0)}
-    {['timer','scramble','hint','moves','recent','result','statistics'].includes(id) &&
+    {['timer','scramble','hint','moves','recent','result'].includes(id) &&
       <Choice label="Alignment" value={item.align || ''} options={{ '': 'Default', start: 'Left', center: 'Center', end: 'Right' }} onChange={v => set('align',v)} />}
   </>;
   if (tab === 'Data') return tile ? <>

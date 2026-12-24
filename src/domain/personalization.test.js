@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_PROFILE, normalizePersonalization, profileVariables, applyThemePreset, TILE_IDS } from './personalization.js';
+import { HOME_ELEMENTS, canHide } from './homeLayout.js';
+
+test('statistics stays in navigation and is not an editable home button', () => {
+  assert.equal(Object.hasOwn(HOME_ELEMENTS, 'statistics'), false);
+  assert.equal(canHide('statistics'), false);
+  const p = normalizePersonalization({home:{items:{statistics:{text:'Stats', icon:'Pie', hidden:true}}}});
+  assert.equal(p.home.items.statistics.text, 'Stats');
+  assert.equal(p.home.items.statistics.icon, 'Pie');
+  assert.ok(!p.home.items.statistics.hidden);
+});
+
+test('timer button size survives profile saves and theme changes within touch limits', () => {
+  for (const [input, expected] of [[undefined,56],[NaN,56],['60',56],[12,44],[95,76],[52,52],[63.8,64]]) {
+    const profile = normalizePersonalization({ navTimerSize: input });
+    assert.equal(profile.navTimerSize, expected);
+    assert.equal(applyThemePreset(JSON.parse(JSON.stringify(profile)), 'light').navTimerSize, expected);
+  }
+});
 
 test('photo readability is optional and safe for older profiles', () => {
   assert.equal(normalizePersonalization({}).improveReadability, true);
