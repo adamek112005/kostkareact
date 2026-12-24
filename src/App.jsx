@@ -17,6 +17,7 @@ import { exportBackup, parseBackup, planBackupImport } from './domain/backup.js'
 import { useGanTimer } from './hooks/useGanTimer.js';
 import Cube2D from './components/Cube2D.jsx';
 import Modal from './components/Modal.jsx';
+import { useScreenRotation } from './hooks/useScreenRotation.js';
 import Notice from './components/Notice.jsx';
 import { scrambleState } from './domain/scramble.js';
 import { SOLVED_FACELETS } from './domain/cubeEngine.js';
@@ -232,7 +233,8 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
   const inputBlocked = !!sessionPage || editing || solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || !!showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || screen !== 'timer' || showSolves || showRecentCount || !!summaryKind || !!selectedSolve;
   const { holding, ready } = useManualTimerInput(timer, inputBlocked);
-  const shortcuts = useCubeShortcuts(timer, profile.shortcuts, inputBlocked || inspection.active, action => {
+  const rotation = useScreenRotation(!sessionLocked && !holding && !editing && inactivity.seconds === null && !showCubePicker);
+  const shortcuts = useCubeShortcuts(timer, profile.shortcuts, inputBlocked || inspection.active || !!rotation.request, action => {
     switch (action) {
       case 'statistics': openStatistics(); break;
       case 'resetView': homeCube.current?.resetView(); break;
@@ -384,7 +386,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
             aria-busy={!!timer.syncing} data-icon-only={compactConnect} title={connectDescription} aria-label={connectDescription}>
             {connected && !timer.syncing && !timer.needsReset && <i className="connected-dot" aria-hidden="true" />}
             {timer.syncing && <i className="cube-sync-spinner" aria-hidden="true"/>}
-            {!timer.syncing && !showBattery && <HomeIcon name={compactConnect && elements.connect?.icon==='Text' ? 'Bluetooth' : elements.connect?.icon ?? 'Bluetooth'} />}
+            {!timer.syncing && (!compactConnect || !showBattery) && <HomeIcon name={compactConnect && elements.connect?.icon==='Text' ? 'Bluetooth' : elements.connect?.icon ?? 'Bluetooth'} />}
             {!compactConnect && connectLabel}
             {!timer.syncing && showBattery && <span data-low={battery != null && battery <= 15} {...item('battery')} className="battery" aria-label={batteryLabel}>
             <HomeIcon name={elements.battery?.icon} value={battery}>
@@ -542,6 +544,17 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       {showDeleteAll && <Modal title="Delete all solves?" className="disconnect-window" onClose={() => { if (!deletingAll) setShowDeleteAll(false); }}><p>Permanently delete {sessions.rows(showDeleteAll).length} solves from <strong>{showDeleteAll==='all'?'all sessions':sessions.list.find(s=>s.id===showDeleteAll)?.name}</strong>? This cannot be undone.</p><p>Export solves first if you want to keep a copy.</p>{deleteAllError && <p role="alert" className="error">{deleteAllError}</p>}<div className="disconnect-actions"><button disabled={deletingAll} onClick={() => setShowDeleteAll(false)}>Cancel</button><button className="disconnect-confirm" disabled={deletingAll || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={confirmDeleteAll}>{deletingAll ? 'Deleting…' : 'Delete all solves'}</button></div></Modal>}
       {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} onDisconnect={() => disconnectInactiveCube('user')} running={running} />}
+      {rotation.request && <aside key={rotation.request.id} className="rotation-prompt"
+        data-landscape={rotation.request.landscape} aria-label="Screen rotation"
+        onPointerDown={event => event.stopPropagation()}>
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 19a13 13 0 0 1 4-13M2 6h5v5M29 13a13 13 0 0 1-4 13m5 0h-5v-5"/>
+          <rect x="10" y="5" width="12" height="22" rx="2.5"/>
+        </svg>
+        <strong role="status">Rotate screen?</strong>
+        <button onClick={() => rotation.respond(false)}>Stay</button>
+        <button className="rotation-accept" aria-label={rotation.request.landscape ? 'Rotate to landscape' : 'Rotate to portrait'} onClick={() => rotation.respond(true)}>Rotate</button>
+      </aside>}
     </main>
     </AlgorithmProvider>
   );

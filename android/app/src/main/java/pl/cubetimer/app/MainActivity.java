@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(DiagnosticFilePlugin.class);
         registerPlugin(NativeUtilitiesPlugin.class);
+        registerPlugin(ScreenRotationPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

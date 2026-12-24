@@ -12,7 +12,10 @@ function ActionLabel({icon,children,forward=false}) {
 
 export function SessionButton({ session, iconOnly, ...props }) {
   return <button type="button" className="session-trigger" data-icon-only={iconOnly} title={session.name} aria-label={session.name} aria-haspopup="dialog" {...props}>
-    {iconOnly ? <i style={{color:session.color}}><HomeIcon name={session.icon}/></i>
+    {iconOnly ? <i className="session-symbol" style={{color:session.color}} aria-hidden="true">
+        <HomeIcon name={session.icon}/>
+        <i className="session-dot" style={{backgroundColor:session.color}}/>
+      </i>
       : <><i className="session-dot" style={{background:session.color}}/><strong>{session.name}</strong><HomeIcon name="Chevron"/></>}
   </button>;
 }

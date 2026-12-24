@@ -175,13 +175,25 @@ body:has(.stats-overlay) { overflow:hidden; }
 .open-records:hover,.open-records:active { background:color-mix(in srgb,#f8bf28 12%,transparent); }
 
 /* Keep the scrolling library separate from its hidden dashboard. */
+@media (min-height:591px) {
 .stats-overlay:has(.stats-window > div:not([hidden]) > [data-view="Overview"]) {
   overflow:clip;
+}
 }
 .stats-window:has(> div:not([hidden]) > [data-view="Overview"]) {
   height:100%; padding-block:max(.65rem,env(safe-area-inset-top)) max(.65rem,env(safe-area-inset-bottom));
 }
 .stats-window > div:not([hidden]):has(> [data-view="Overview"]) { height:100%; }
+@media (max-height:590px) {
+  .stats-window:has(> div:not([hidden]) > [data-view="Overview"]) {
+    min-height:42rem;
+  }
+}
+@media (max-height:590px) and (min-width:560px) {
+  .stats-window:has(> div:not([hidden]) > [data-view="Overview"]) {
+    min-height:28rem;
+  }
+}
 .statistics-dashboard[data-view="Overview"] {
   --space:clamp(.35rem,1.35dvh,1rem);
   display:flex; flex-direction:column; height:100%; gap:var(--space);

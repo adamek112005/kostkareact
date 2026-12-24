@@ -144,7 +144,13 @@
 }
 .app-header button[data-icon-only=true] .home-icon { display:block; width:1.35em; height:1.35em; }
 .app-header button[data-icon-only=true] .connected-dot { position:absolute; top:.22rem; right:.22rem; }
-.app-header .session-trigger[data-icon-only=true] i { display:flex; }
+.app-header .session-trigger .session-symbol { display:flex; position:relative; }
+.session-symbol .session-dot {
+  position:absolute; right:-.34rem; bottom:-.25rem;
+  width:.65rem; height:.65rem;
+  box-shadow:0 0 0 2px var(--surface),inset 0 0 0 1px #ffffff66;
+}
+.app-header .connection-controls > button > .home-icon { flex:none; }
 @media (max-width:400px) {
   .app-header .connection-controls > button:not([data-icon-only=true]) { padding-inline:.45rem; gap:.2rem; }
 }

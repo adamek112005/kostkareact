@@ -253,6 +253,52 @@ body:has(.training-page) { overflow:hidden; }
   .launch-dial { margin-bottom:.3rem; }
   .launch-content h1 { font-size:1.55rem; }
 }
+html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+.rotation-prompt {
+  position:fixed; z-index:1000; inset-inline:0; margin-inline:auto;
+  bottom:calc(var(--nav-safe) + 2.5rem);
+  width:min(28rem,calc(100% - 1.25rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  display:flex; align-items:center; gap:clamp(.3rem,1.7vw,.65rem);
+  padding:.5rem .55rem .5rem .8rem; background:var(--surface); color:var(--text);
+  border:1px solid var(--accent); border-radius:var(--radius-card); box-shadow:var(--shadow-modal);
+}
+.rotation-prompt svg { flex:none; width:clamp(23px,7vw,32px); color:var(--accent-strong,var(--accent)); }
+.rotation-prompt svg rect { transform-origin:center; transform:rotate(25deg); }
+.rotation-prompt strong { flex:1; font-size:clamp(.85rem,3.8vw,1rem); line-height:1.15; }
+.rotation-prompt button { min-height:44px; min-width:44px; padding:.45rem clamp(.5rem,3vw,1rem); }
+.rotation-prompt .rotation-accept { background:var(--accent); color:var(--on-accent); font-weight:700; }
+@media (prefers-reduced-motion:no-preference) {
+  .rotation-prompt { animation:rotation-enter .22s ease-out; }
+  .rotation-prompt svg rect { animation:rotation-phone 1.65s ease-in-out 2; }
+  .rotation-prompt[data-landscape=false] svg rect { animation-direction:reverse; }
+}
+@keyframes rotation-enter {
+  from { opacity:0; transform:translateY(.8rem); }
+}
+@keyframes rotation-phone {
+  0%,100% { transform:rotate(25deg); }
+  15% { transform:rotate(0); }
+  65% { transform:rotate(90deg); }
+}
+
+@media (orientation:landscape) and (max-height:590px) {
+  main.app:not(.is-solving) { margin-block:max(1rem,env(safe-area-inset-top)) 0; }
+  main.app, .app .stats-window {
+    padding-left:max(1rem,env(safe-area-inset-left));
+    padding-right:max(1rem,env(safe-area-inset-right));
+  }
+  .app.is-solving { grid-template-columns:minmax(0,1fr); }
+  .app.is-solving .timer-panel:has(.home-cube:not([hidden])) {
+    flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:center;
+  }
+  .app.is-solving .home-cube { flex:0 1 36%; }
+  .app.is-solving .timer-result { flex:1 1 60%; }
+  .app.is-solving .timer-display:not([data-custom]) { margin:.4rem; font-size:calc(clamp(2rem,7vw,4rem) * var(--personal-timer-size,1)); }
+  .app .modal-window.session-quick {
+    --quick-top:clamp(.5rem,var(--anchor-top),max(.5rem,100dvh - 16rem));
+    top:var(--quick-top); max-height:calc(100dvh - var(--quick-top) - 1rem);
+  }
+}
 .app.is-solving .home-cube[hidden] { display:none !important; }
 .app.is-solving .manual-timer > button[data-home="dnf"] {
   position:fixed;
