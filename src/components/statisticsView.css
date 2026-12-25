@@ -186,19 +186,29 @@ body:has(.stats-overlay) { overflow:hidden; }
 .stats-window > div:not([hidden]):has(> [data-view="Overview"]) { height:100%; }
 @media (max-height:590px) {
   .stats-window:has(> div:not([hidden]) > [data-view="Overview"]) {
-    min-height:42rem;
+    min-height:0;
   }
 }
 @media (max-height:590px) and (min-width:560px) {
   .stats-window:has(> div:not([hidden]) > [data-view="Overview"]) {
-    min-height:28rem;
+    min-height:0;
   }
 }
 .statistics-dashboard[data-view="Overview"] {
   --space:clamp(.35rem,1.35dvh,1rem);
   display:flex; flex-direction:column; height:100%; gap:var(--space);
 }
-.overview-page { flex:1; min-height:0; }
+.overview-page { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; }
+.overview-page::-webkit-scrollbar { display:none; }
+.overview-page .stats-overview { min-height:33rem; }
+.overview-page .stats-overview:has(.time-bars [aria-pressed=true]) { min-height:36rem; }
+@media(max-height:740px) {
+  .overview-page .stats-overview { min-height:28rem; }
+  .overview-page .stats-overview:has(.time-bars [aria-pressed=true]) { min-height:31rem; }
+}
+@media(max-height:590px) and (min-width:560px) {
+  .overview-page .stats-overview, .overview-page .stats-overview:has(.time-bars [aria-pressed=true]) { min-height:21rem; }
+}
 .overview-page .stats-overview {
   --pad:clamp(.5rem,min(3.6vw,2dvh),1.4rem);
   height:100%; display:grid; gap:var(--space);

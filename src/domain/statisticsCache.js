@@ -1,4 +1,4 @@
-import { summarizeSolves } from './statistics.js';
+import { reliableMoves, validResult, summarizeSolves } from './statistics.js';
 import { calculateSolveMetrics } from './solveMetrics.js';
 import { averageStages } from './trainingStats.js';
 import { dashboardInsights } from './dashboardInsights.js';
@@ -6,7 +6,7 @@ import { prepareUsageStages, USAGE_VERSION } from './algorithmUsage.js';
 
 // Derived data only: deleting this database never deletes solve history.
 const VERSION = 3;
-const STAGE_VERSION = 2; // Include Full F2L in per-solve and dashboard metrics.
+const STAGE_VERSION = 3; // Include Full F2L in per-solve and dashboard metrics.
 
 export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto = globalThis.crypto, name = 'cube_statistics_cache_v1', computeStatistics = summarizeSolves, computeFluency, computeUsage = prepareUsageStages } = {}) {
   const memory = new Map();
@@ -97,13 +97,15 @@ export function createStatisticsCache({ indexedDB = globalThis.indexedDB, crypto
     statistics(solves, overview = false) {
       return cached('stats-cards-' + (overview || 'all'), [STAGE_VERSION, solves], async () => {
         const stats = computeStatistics(solves);
-        const valid = solves.filter(solve => !solve.dnf);
+        const valid = solves.filter(validResult);
         const values = [];
         const samples = [];
         const measured = [];
         for (let offset = 0; offset < valid.length; offset += 25) {
           for (const result of await Promise.all(valid.slice(offset, offset + 25).map(metrics))) {
+            const reliable = reliableMoves(valid[measured.length]);
             measured.push(result);
+            if (!reliable) continue;
             if (Number.isFinite(result.fluency)) values.push(result.fluency);
             if (result.stages) samples.push(...result.stages);
           }

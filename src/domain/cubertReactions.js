@@ -6,7 +6,7 @@ const GOOD_TIME_RATIO = 0.95;
 
 function validTime(solve) {
   const time = Number(solve?.time);
-  return solve && !solve.dnf && Number.isFinite(time) && time > 0 ? effectiveTime(solve) : null;
+  return solve && !solve.unverifiedTime && !solve.dnf && Number.isFinite(time) && time > 0 ? effectiveTime(solve) : null;
 }
 
 export function solveReaction(solve, solves) {

@@ -1,5 +1,5 @@
 import { HOME_LABELS } from './domain/homeLayout.js';
-import { visibleRecentCount } from './domain/recentColumns.js';
+import { recentDate, visibleRecentCount } from './domain/recentColumns.js';
 import { RecentCountDialog } from './components/RecentColumns.jsx';
 import AverageDetails from './components/AverageDetails.jsx';
 import RecentRows from './components/RecentRows.jsx';
@@ -52,6 +52,7 @@ import GeneralSettings from './components/GeneralSettings.jsx';
 import MainMenu, { SlidersIcon } from './components/MainMenu.jsx';
 import { Capacitor } from '@capacitor/core';
 import { readSavedCubes } from './services/cubeRegistry.js';
+import { HistoryRescue, UnsavedSolve } from './components/HistoryRescue.jsx';
 import { saveTextFile } from './services/diagnosticFile.js';
 
 const Personalization = lazy(() => import('./components/Personalization.jsx'));
@@ -97,12 +98,12 @@ export default function App() {
     return <LaunchScreen ready={!auth.loading && !solvesState.loading && Boolean(timer.scramble)}
       onComplete={closeLaunch} cubertFace={cubertFace} cubertMouthAnimations={cubertMouthAnimations} />;
   }
-  return <AppView sessions={sessions} timer={timer} solvesState={solvesState} auth={auth}
+  return <AppView originalSessionId={solveSession.current} sessions={sessions} timer={timer} solvesState={solvesState} auth={auth}
     cubertFace={cubertFace} setCubertFace={setCubertFace}
     cubertMouthAnimations={cubertMouthAnimations} setCubertMouthAnimations={setCubertMouthAnimations} />;
 }
 
-export function AppView({ sessions, timer, solvesState, auth, cubertFace = true, setCubertFace, cubertMouthAnimations, setCubertMouthAnimations }) {
+export function AppView({ originalSessionId, sessions, timer, solvesState, auth, cubertFace = true, setCubertFace, cubertMouthAnimations, setCubertMouthAnimations }) {
   const [sessionPage,setSessionPage] = useState(null);
   const [customOpen,setCustomOpen] = useState(false);
   const closeCustom = useCallback(() => setCustomOpen(false),[]);
@@ -146,6 +147,9 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
   const [showAccount, setShowAccount] = useState(false);
   const [backupPreview, setBackupPreview] = useState(null);
   const [importInfo, setImportInfo] = useState(null);
+  const incomingRows = useMemo(() => backupPreview?.map(row => assign(row,
+    importInfo.target === 'all' ? sessionOf(row) : importInfo.target)), [backupPreview, importInfo?.target]);
+  const plan = useMemo(() => incomingRows && planBackupImport(incomingRows, allSolves, true, false, { preserveOccurrences: true }), [incomingRows, allSolves]);
   const [skipBackupDuplicates, setSkipBackupDuplicates] = useState(true);
   const [showDeleteAll, setShowDeleteAll] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
@@ -192,15 +196,16 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
   const [hasConnectedCube, setHasConnectedCube] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const displayedSolves = useMemo(() => withPendingSolve(solves, timer.pendingSolve), [solves, timer.pendingSolve]);
-  const selectedSolve = selectedId ? displayedSolves.find(solve => solve.id === selectedId) : null;
+  const selectedSolve = selectedId != null ? displayedSolves.find(solve => solve.id === selectedId) : null;
   const hasPendingSolve = displayedSolves !== solves;
   const summaries = useMemo(() => getSummarySelections(displayedSolves), [displayedSolves]);
   const stageChart = useMemo(() => timer.status === 'connected' ? getSolveStages(displayedSolves[0]) : null, [timer.status, displayedSolves]);
   const [feedback, setFeedback] = useState(null);
-  const message = feedback && <Notice key={feedback.text} tone={feedback.tone}
+  const noticeId = useRef(0);
+  const message = feedback && <Notice key={feedback.id} tone={feedback.tone}
     role={feedback.tone === 'error' ? 'alert' : 'status'}>{feedback.text}</Notice>;
   function setMessage(text, tone = 'error') {
-    setFeedback(text ? { text, tone } : null);
+    setFeedback(text ? { text, tone, id: ++noticeId.current } : null);
   }
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
@@ -240,7 +245,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
   const connectDescription = connected ? connectLabel+' · Connection options' + (showBattery ? ' · '+batteryLabel : '') : connectLabel;
   const canInspect = inspectionEnabled && timer.status === 'disconnected' && !running && !inspection.active && !timer.generating && ['idle', 'scrambling'].includes(timer.phase) && timer.scramble;
   const showTimerMetrics = !running && !inspection.active && timer.status === 'connected' && latestSolve && !latestSolve.manual;
-  const inputBlocked = !!sessionPage || editing || solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || !!showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || screen !== 'timer' || showSolves || showRecentCount || !!summaryKind || !!selectedSolve;
+  const inputBlocked = !!solvesState.recovery || !!sessionPage || editing || solvesState.loading || inactivity.seconds !== null || !!timer.interrupted || !!backupPreview || !!showDeleteAll || showCubePicker || showDisconnect || showMainMenu || showSettings || showPersonalization || showAccount || showDiagnostics || screen !== 'timer' || showSolves || showRecentCount || !!summaryKind || !!selectedSolve;
   const { holding, ready } = useManualTimerInput(timer, inputBlocked || customOpen);
   const rotation = useScreenRotation(!sessionLocked && !holding && !editing && !customOpen && inactivity.seconds === null && !showCubePicker);
   const shortcuts = useCubeShortcuts(timer, profile.shortcuts, inputBlocked || customOpen || inspection.active || !!rotation.request, action => {
@@ -296,7 +301,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
       } else {
         result = parseTwistyTimer(text) || parseCsTimerCsv(text) || { solves: importSolves(text), source: 'Cubert CSV', skipped: 0 };
       }
-      setImportInfo({ target, sessions:result.sessions, source: result.source, skipped: result.skipped, preferences: result.preferences, restore: false });
+      setImportInfo({ target, invalid: result.invalid, order: 'date', sessions:result.sessions, source: result.source, skipped: result.skipped, preferences: result.preferences, restore: false });
       setBackupPreview(result.solves);
       setSkipBackupDuplicates(true);
     } catch (err) {
@@ -312,9 +317,9 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
   }
   async function confirmBackupImport() {
     try {
-      const result = backupPreview.length ? await importBackup(backupPreview.map(row=>assign(row,importInfo.target==='all'?sessionOf(row):importInfo.target)), skipBackupDuplicates) : { imported: [], duplicates: 0 };
+      const result = backupPreview.length ? await importBackup(incomingRows, skipBackupDuplicates, importInfo) : { imported: [], duplicates: 0 };
       setBackupPreview(null);
-      let note = '';
+      let note = result.corrections?.size ? ' Restored edits for ' + result.corrections.size + ' results.' : '';
       let partial = false;
       if (importInfo.target==='all' && importInfo.sessions) {
         try { sessions.restore(importInfo.sessions); } catch { partial = true; note=' Could not restore session names.'; }
@@ -358,19 +363,22 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
     return () => clearTimeout(timeout);
   }, [running, timer.status, timer.lastMoveAt]);
   useEffect(() => {
-    if (screen === 'timer') return;
-    function onBack(event) {
-      setRecordId(event.state?.screen === 'statistics' ? event.state.recordId ?? null : null);
-      if (event.state?.screen !== 'statistics') {
-        setScreen(event.state?.screen === 'training' ? 'training' : 'timer');
-        setShowAlgorithms(false);
+    function onBack({ state }) {
+      if (running || inspection.active || timer.interrupted) {
+        history.replaceState({ screen }, '');
+        return;
       }
+      const next = ['statistics', 'training'].includes(state?.screen) ? state.screen : 'timer';
+      setScreen(next);
+      setRecordId(next === 'statistics' ? state.recordId ?? null : null);
+      setShowAlgorithms(next === 'statistics' && !!state.algorithms);
+      if (state?.algorithms) setAlgorithmInitialSet(state.algorithms.set);
     }
     window.addEventListener('popstate', onBack);
-    function onKey(event) { if (event.key === 'Escape' && !history.state?.recordId) history.back(); }
+    function onKey(event) { if (screen !== 'timer' && event.key === 'Escape' && history.state?.recordId == null && !document.querySelector('.modal-window[role="dialog"]')) history.back(); }
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('popstate', onBack); window.removeEventListener('keydown', onKey); };
-  }, [screen]);
+  }, [screen, running, inspection.active, timer.interrupted]);
   function navigateTo(next) {
     if (screen === next) return;
     if (screen === 'timer') history.pushState({ screen: next }, '');
@@ -387,14 +395,15 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
       <div className="home-notices" ref={notices}>
         {!running && appUpdate && <Notice homeProps={item('notice')} key={`app-update-${appUpdate.versionCode}`} icon="Download" title={`Cubert ${appUpdate.versionName} is available`}><a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
         {timer.message && <CubeNotice homeProps={item('notice')} key={timer.message} message={timer.message} />}
-        {error && <Notice homeProps={item('notice')} role="alert" key={error}>{error}</Notice>}
+        {solvesState.recovery && <HistoryRescue state={solvesState} sessions={sessions.list}/>}
+        {error && !solvesState.recovery && <Notice homeProps={item('notice')} role="alert" key={error}>{error}</Notice>}
         {auth.error && <Notice homeProps={item('notice')} role="alert" title="Account error" key={auth.error}>{auth.error}</Notice>}
         {auth.user && solvesState.syncStatus === 'error' && <Notice homeProps={item('notice')} role="alert">Transfers are unavailable. Results remain on this device. <button onClick={() => { void reload().catch(() => {}); }}>Retry</button></Notice>}
         {editing && editor.selected === 'notice' && !timer.message && !appUpdate && !error && <Notice homeProps={item('notice')} title="Example notification" icon="Cube">Cube position synchronized.</Notice>}
       </div>
       <header className="app-header">
         <div className="connection-controls">
-          <button {...item('connect')} onClick={startCubeConnection} disabled={timer.status === 'connecting'}
+          <button {...item('connect')} onClick={startCubeConnection} disabled={!!solvesState.recovery || timer.status === 'connecting'}
             aria-busy={!!timer.syncing} data-icon-only={compactConnect} title={connectDescription} aria-label={connectDescription}>
             {connected && !timer.syncing && !timer.needsReset && <i className="connected-dot" aria-hidden="true" />}
             {timer.syncing && <i className="cube-sync-spinner" aria-hidden="true"/>}
@@ -447,7 +456,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
                 <span>Timer running</span>
               </span>
               : running && Number.isFinite(timer.startedAt) ? <RunningTime startedAt={timer.startedAt} />
-              : !running && latestSolve?.plus2 && !latestSolve.dnf ? formatSolveTime(latestSolve)
+              : !running && latestSolve && (latestSolve.dnf || latestSolve.plus2 || latestSolve.unverifiedTime) && !timer.interrupted ? formatSolveTime(latestSolve)
               : (timer.lastSolve && !latestSolve && !running && !timer.interrupted ? 0 : timer.elapsed / 1000).toFixed(2)}
           </div>
           {(editing || showTimerMetrics) && <TimerMetrics solve={latestSolve} item={item} icons={elements} example={!showTimerMetrics} />}
@@ -488,7 +497,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
       {showSolves && !selectedSolve && <Modal title="All solves" className="solve-list-window" onClose={closeSolves}><Suspense fallback={<p>Loading solves…</p>}><SolveList solves={solves} onSelect={setSelectedId} sortBy={solveSort} setSortBy={setSolveSort} direction={solveDirection} setDirection={setSolveDirection} page={solvePage} setPage={setSolvePage} includeDnf={includeDnf} setIncludeDnf={setIncludeDnf} /></Suspense></Modal>}
       {summaryKind && !selectedSolve && <AverageDetails kind={summaryKind} summary={summaries[summaryKind]}
         total={displayedSolves.length} onClose={closeSummary} onSelect={setSelectedId} />}
-      {selectedSolve && !sessionPage && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail onMove={sessions.list.some(s=>!s.archived && s.id!==sessions.activeId) && !sessionLocked ? ()=>setSessionPage('move') : null} key={selectedId} solve={selectedSolve} solves={displayedSolves} onUpdateSolve={update} texture={cubeTexture} onClose={closeSolveDetail} onUpdate={async change => { await timer.waitForSave(selectedId); return update(selectedId, change); }} onDelete={async () => { await timer.waitForSave(selectedId); await remove(selectedId); setSelectedId(null); }} onReuseScramble={async () => { try { await timer.waitForSave(selectedId); timer.reuseScramble(selectedSolve.scramble); setSelectedId(null); setShowSolves(false); setSummaryKind(null); } catch { /* The interrupted-save dialog explains the failure. */ } }} /></Suspense></Modal>}
+      {selectedSolve && !sessionPage && <Modal title="Solve analysis" onClose={closeSolveDetail} showHeader={false} className="solve-analysis-window"><Suspense fallback={<p>Loading solve…</p>}><SolveDetail onMove={sessions.list.some(s=>!s.archived && s.id!==sessions.activeId) && !sessionLocked ? ()=>setSessionPage('move') : null} key={selectedId} solve={selectedSolve} solves={displayedSolves} onUpdateSolve={update} texture={cubeTexture} onClose={closeSolveDetail} onUpdate={async change => { await timer.waitForSave(selectedId); return update(selectedId, change); }} onDelete={async () => { await timer.waitForSave(selectedId); await remove(selectedId); setSelectedId(null); }} onReuseScramble={async () => { try { await timer.waitForSave(selectedId); timer.reuseScramble(selectedSolve.scramble, selectedSolve.customScramble); setSelectedId(null); setShowSolves(false); setSummaryKind(null); } catch { /* The interrupted-save dialog explains the failure. */ } }} /></Suspense></Modal>}
       {!editing && !running && !inspection.active && screen === 'timer' && <BottomNavigation size={profile.navTimerSize} onStatistics={openStatistics} onTraining={openTraining}
           statsIcon={elements.statistics?.icon} statsLabel={label('statistics')} />}
       {editing && <Suspense fallback={<div className="home-editor">Loading editor…</div>}><HomeEditor cubeView={cubeView} editor={editor} model={personalization} onReturn={() => editor.direct ? personalization.cancel() : setShowPersonalization(true)} /></Suspense>}
@@ -546,8 +555,22 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
         </select></label>
         <p>Source: <strong>{importInfo?.source}</strong></p><p>Results in file: <strong>{backupPreview.length}</strong></p>
         {importInfo?.skipped > 0 && <p>Skipped unsupported puzzle results: <strong>{importInfo.skipped}</strong></p>}
-        <p>Possible duplicates: <strong>{planBackupImport(backupPreview, allSolves).duplicates}</strong></p>
-        <p>Duplicates are identified using solve time, scramble, moves and penalties. Similar results may be different attempts.</p>
+        {importInfo.invalid > 0 && <p>Skipped missing or invalid times: <strong>{importInfo.invalid}</strong></p>}
+        <label className="session-import">Order<select value={importInfo.order} onChange={e => setImportInfo({...importInfo,order:e.target.value})}>
+          <option value="date">Merge by date</option><option value="append">Append as older history</option>
+        </select></label>
+        <p>Possible duplicates: <strong>{plan.duplicates}</strong></p>
+        <p>Dates, sessions, moves and penalties are compared. Repeated attempts within this file are preserved.</p>
+        {!!plan.conflicts.length && <details><summary>Different replay edits · {plan.conflicts.length}</summary>
+          <p>Both versions are kept by default.</p>
+          {plan.conflicts.slice(0,20).map(({existing, incoming},i) => <div key={i}>
+            {[existing, incoming].map((row, source) => <p key={source}>
+              <strong>{source ? 'File' : 'Device'}</strong> · {formatSolveTime(row)} · {recentDate(row)?.toLocaleString() ?? 'Undated'} · {sessions.list.find(s => s.id === sessionOf(row))?.name ?? sessionOf(row)}
+            </p>)}
+          </div>)}
+        </details>}
+        {plan.conflicts.some(c => c.canMerge) && <label className="backup-choice"><input type="checkbox" checked={!!importInfo.mergeEdits}
+          onChange={e=>setImportInfo({...importInfo,mergeEdits:e.target.checked})}/>Apply missing edits to matching IDs only</label>}
         <label className="backup-choice"><input type="checkbox" checked={skipBackupDuplicates} onChange={event => setSkipBackupDuplicates(event.target.checked)} /> Skip possible duplicates</label>
         {Object.keys(importInfo.preferences || {}).length > 0 && <label className="backup-choice">
           <input type="checkbox" checked={importInfo.restore} onChange={event => setImportInfo({ ...importInfo, restore: event.target.checked })} />
@@ -556,7 +579,8 @@ export function AppView({ sessions, timer, solvesState, auth, cubertFace = true,
         <div className="csv-actions"><button onClick={() => setBackupPreview(null)}>Cancel</button><button onClick={confirmBackupImport}>Import results</button></div>
       </Modal>}
       {showDeleteAll && <Modal title="Delete all solves?" className="disconnect-window" onClose={() => { if (!deletingAll) setShowDeleteAll(false); }}><p>Permanently delete {sessions.rows(showDeleteAll).length} solves from <strong>{showDeleteAll==='all'?'all sessions':sessions.list.find(s=>s.id===showDeleteAll)?.name}</strong>? This cannot be undone.</p><p>Export solves first if you want to keep a copy.</p>{deleteAllError && <p role="alert" className="error">{deleteAllError}</p>}<div className="disconnect-actions"><button disabled={deletingAll} onClick={() => setShowDeleteAll(false)}>Cancel</button><button className="disconnect-confirm" disabled={deletingAll || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={confirmDeleteAll}>{deletingAll ? 'Deleting…' : 'Delete all solves'}</button></div></Modal>}
-      {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
+      {timer.interrupted && timer.failedSolve && <UnsavedSolve timer={timer} solve={assign(timer.failedSolve, originalSessionId ?? sessions.activeId)} sessions={sessions.list}/>}
+      {timer.interrupted && !timer.failedSolve && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} onDisconnect={() => disconnectInactiveCube('user')} running={running} />}
       {customOpen && <CustomScramble timer={timer} onClose={closeCustom} />}
       {rotation.request && <aside key={rotation.request.id} className="rotation-prompt timed-notice"

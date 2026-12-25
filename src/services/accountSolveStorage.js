@@ -1,3 +1,4 @@
+import { changeOne, inspectHistory } from './historySafety.js';
 import { decodeAccountState, encodeAccountState } from './solveCodec.js';
 import { readSolveRecords, writeSolveRecords } from './solveRecords.js';
 
@@ -66,10 +67,11 @@ function prepareGuestImports(guest, existing, deletedIds) {
 // A separate bucket for each account prevents cross-account data disclosure.
 export function createAccountSolveStorage(userId, { indexedDB = globalThis.indexedDB, name = 'cube_account_history_v1' } = {}) {
   if (!userId) throw new Error('An account is required.');
-  let opening;
+  let opening, cache;
   const open = () => opening ||= new Promise((resolve, reject) => {
     if (!indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
-    const request = indexedDB.open(name, 2);
+    // Prevent an older app from opening records in the binary format.
+    const request = indexedDB.open(name, 3);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains('accounts')) db.createObjectStore('accounts');
@@ -79,14 +81,14 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
     request.onerror = () => reject(request.error || new Error('Could not open account history.'));
     request.onblocked = () => reject(new Error('Account history is blocked by another tab.'));
   }).catch(error => { opening = null; throw error; });
-  async function transaction(fn) {
+  async function transaction(fn, { compactExisting = false, single = false } = {}) {
     const db = await open();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(['accounts', 'solve_records'], 'readwrite');
       const store = tx.objectStore('accounts');
       const records = tx.objectStore('solve_records');
       const request = store.get(userId);
-      let output, failure;
+      let output, failure, committed;
       const fail = error => { if (!failure) { failure = error; try { tx.abort(); } catch { /* Already aborted. */ } } };
       request.onsuccess = () => {
         const raw = request.result;
@@ -97,24 +99,33 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
             const result = fn(state);
             if (!result || !result.state || !Array.isArray(result.state.solves)) throw new Error('Invalid account history update.');
             output = result.value;
-            const keys = writeSolveRecords(records, String(userId), entries, result.state.solves);
+            const keys = writeSolveRecords(records, String(userId), entries, result.state.solves, { compactExisting });
             const encoded = encodeAccountState(result.state, { includeSolves: false });
             delete encoded.solves;
             encoded[RECORD_KEYS] = keys;
+            encoded.revision = token();
+            committed = { revision: encoded.revision, entries: result.state.solves.map((solve, index) => ({ solve, key: keys[index] })) };
             store.put(encoded, userId);
           } catch (error) { fail(error); }
         };
-        if (raw && Object.hasOwn(raw, RECORD_KEYS)) readSolveRecords(records, String(userId), raw[RECORD_KEYS], apply, fail);
+        if (single && cache && raw?.revision === cache.revision && Array.isArray(raw?.[RECORD_KEYS]) &&
+            raw[RECORD_KEYS].length === cache.entries.length && cache.entries.every((e, i) => e.key === raw[RECORD_KEYS][i])) apply(cache.entries);
+        else if (raw && Object.hasOwn(raw, RECORD_KEYS)) readSolveRecords(records, String(userId), raw[RECORD_KEYS], apply, fail);
         else apply([]);
       };
       request.onerror = () => fail(request.error);
-      tx.oncomplete = () => resolve(output);
+      tx.oncomplete = () => { if (committed) cache = committed; resolve(output); };
       tx.onabort = () => reject(failure || tx.error || new Error('Could not save account history.'));
       tx.onerror = () => {};
     });
   }
   const requireState = state => { if (!state?.initialized) throw new Error('Account history is not ready.'); return state; };
   return {
+    async recover(backup) {
+      cache = null;
+      return inspectHistory(await open(), userId, backup);
+    },
+    change(single) { return this.mutate(rows => changeOne(rows, single), { single: true }); },
     async existing() {
       const db = await open();
       const result = await new Promise((resolve, reject) => {
@@ -125,7 +136,7 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
           const raw = request.result;
           if (!raw?.initialized) { output = { solves: null }; return; }
           if (!Object.hasOwn(raw, RECORD_KEYS)) { output = { legacy: true }; return; }
-          readSolveRecords(tx.objectStore('solve_records'), String(userId), raw[RECORD_KEYS], entries => { output = { solves: entries.map(entry => entry.solve) }; }, fail);
+          readSolveRecords(tx.objectStore('solve_records'), String(userId), raw[RECORD_KEYS], entries => { output = { revision: raw.revision, entries, solves: entries.map(entry => entry.solve), needsCompaction: entries.some(entry => entry.compact) }; }, fail);
         };
         request.onerror = () => fail(request.error);
         tx.oncomplete = () => resolve(output);
@@ -133,6 +144,11 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
         tx.onerror = () => {};
       });
       if (result.legacy) return transaction(current => { const latest = requireState(current); return { state: latest, value: latest.solves }; });
+      if (result.needsCompaction) {
+        try { return await transaction(current => { const latest = requireState(current); return { state: latest, value: latest.solves }; }, { compactExisting: true }); }
+        catch { /* The transaction rolled back; the old records remain usable. */ }
+      }
+      if (result.entries) cache = result;
       return result.solves;
     },
     initialize(remote, guest, syncCursor = null) {
@@ -191,7 +207,7 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
         return { state: { ...state, solves, pending, guestSeen: [...new Set([...seen, ...guest.map(keyOf)])] }, value: solves };
       });
     },
-    mutate(transform) {
+    mutate(transform, options) {
       return transaction(current => {
         const state = requireState(current);
         const result = transform(state.solves);
@@ -204,7 +220,7 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
         const knownIndex = result.solves.findIndex(solve => old.has(keyOf(solve)));
         const next = result.solves.map((solve, index) => {
           const previous = old.get(keyOf(solve));
-          if (previous) return { ...solve, [ORDER]: previous[ORDER] };
+          if (previous) return solve === previous ? previous : { ...solve, [ORDER]: previous[ORDER] };
           return { ...solve, [ORDER]: knownIndex < 0 || index < knownIndex ? ++top : --bottom };
         });
         // New entries at the front are assigned in reverse to preserve list order.
@@ -216,7 +232,7 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
         const deletedAtCursor = { ...(state.deletedAtCursor || {}) };
         for (const solve of next) {
           const previous = old.get(keyOf(solve));
-          if (JSON.stringify(previous) !== JSON.stringify(solve)) {
+          if (previous !== solve && JSON.stringify(previous) !== JSON.stringify(solve)) {
             solve[CLOCK] = nextClock(previous?.[CLOCK] || deletedClocks[keyOf(solve)], deviceId);
             pending[keyOf(solve)] = { token: token(), solve };
           }
@@ -226,7 +242,7 @@ export function createAccountSolveStorage(userId, { indexedDB = globalThis.index
         const ids = new Set(next.map(keyOf));
         for (const solve of state.solves) if (!ids.has(keyOf(solve))) { const clock = nextClock(solve[CLOCK], deviceId); pending[keyOf(solve)] = { token: token(), solve: { id: solve.id, [TOMBSTONE]: true, [CLOCK]: clock } }; deletedIds.add(keyOf(solve)); deletedClocks[keyOf(solve)] = clock; deletedAtCursor[keyOf(solve)] = state.syncCursor ?? null; }
         return { state: { ...state, deviceId, solves: next, pending, deletedIds: [...deletedIds], deletedClocks, deletedAtCursor }, value: { ...result, solves: next } };
-      });
+      }, options);
     },
     pending() { return transaction(state => ({ state: requireState(state), value: Object.values(state.pending) })); },
     acknowledge(solve, operationToken) {

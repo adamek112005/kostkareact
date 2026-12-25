@@ -32,6 +32,9 @@ android {
     }
     buildTypes {
         release {
+            // Preserve the installed application's certificate for in-place upgrades.
+            if (cubertSigningKeystore) signingConfig signingConfigs.debug
+            debuggable false
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

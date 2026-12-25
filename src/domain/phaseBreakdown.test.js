@@ -71,7 +71,7 @@ test('uses saved solve time while combining AUF time and turns with PLL', () => 
 test('penalty affects displayed time without being added to PLL or stage times', () => {
   const result = { steps: [{ kind: 'pll', done: true, time: 1000, turns: 1 }], total: { time: 1000 } };
   const analysis = preparePhaseBreakdown(result, { time: 1, ms: 1000, plus2: true }, [{ m: 'R', t: 1000 }]);
-  assert.equal(analysis.displayTime, '3.00+s');
+  assert.equal(analysis.displayTime, '3.00s+');
   assert.equal(analysis.steps[0].time, 1000);
   assert.equal(analysis.plus2, true);
   assert.equal(analysis.fluency, null);

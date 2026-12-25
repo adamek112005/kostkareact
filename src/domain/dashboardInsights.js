@@ -7,7 +7,7 @@ export function dashboardInsights(solves, metrics) {
       personal[key] = { value, id };
   }
   solves.forEach((s,i) => {
-    if (s.dnf || s.manual) return;
+    if (s.dnf || s.manual || s.unverifiedTime) return;
     const metric = metrics[i];
     const reliable = !s.timingApproximate && !(Array.isArray(s.moves) && s.moves.some(m => m?.approximate));
     if (reliable && metric.stages?.length) {

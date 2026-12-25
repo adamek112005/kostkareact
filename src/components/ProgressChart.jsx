@@ -79,7 +79,7 @@ export default function ProgressChart({ solves, request, count }) {
   const selectedIndex = Math.max(0, visible.findIndex(entry => entry.number === selection));
   const selected = selection === null || !visible.some(entry => entry.number === selection) ? visible.at(-1) : visible[selectedIndex];
   const best = visible.reduce((result, entry) => Number.isFinite(entry.time) ? Math.min(result, entry.time) : result, Infinity);
-  const valueLabel = entry => !entry ? '—' : entry.status === 'dnf' ? 'DNF' : entry.status === 'unavailable' ? '—' : metric === 'single' ? `${formatSolveTime(entry.solve)}s` : `${entry.time.toFixed(2)}s`;
+  const valueLabel = entry => !entry ? '—' : entry.status === 'dnf' ? 'DNF' : entry.status === 'unavailable' ? '—' : metric === 'single' ? formatSolveTime(entry.solve, 's') : `${entry.time.toFixed(2)}s`;
 
   function applyView(next) {
     viewRef.current = { ...viewRef.current, ...next };

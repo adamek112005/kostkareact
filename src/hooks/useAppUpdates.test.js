@@ -21,6 +21,11 @@ test('checks Android updates when idle and never checks while solving', async ()
     assert.equal(requests, 0);
     await act(async () => { renderer.update(React.createElement(Harness, { enabled: true })); await new Promise(resolve => setTimeout(resolve, 5)); });
     assert.equal(update?.versionCode, 2);
+    for (let i=0; i<20; i++) {
+      await act(async () => renderer.update(React.createElement(Harness, { enabled:false })));
+      await act(async () => renderer.update(React.createElement(Harness, { enabled:true })));
+      window.dispatchEvent(new Event('focus'));
+    }
     assert.equal(requests, 1);
     await act(async () => { renderer.update(React.createElement(Harness, { enabled: false })); });
     window.dispatchEvent(new Event('focus'));

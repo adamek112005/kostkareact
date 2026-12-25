@@ -37,7 +37,7 @@ export function groupHistory(solves) {
     if (!groups.has(id)) groups.set(id,{ rows:[], best:Infinity });
     const group = groups.get(id);
     group.rows.push(solve);
-    if (!solve.dnf && effectiveTime(solve)>0) group.best = Math.min(group.best,effectiveTime(solve));
+    if (!solve.unverifiedTime && !solve.dnf && Number(solve.time)>0) group.best = Math.min(group.best,effectiveTime(solve));
   }
   return groups;
 }

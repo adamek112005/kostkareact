@@ -28,7 +28,7 @@ export function preparePhaseBreakdown(result, solve, moves) {
   const savedMs = savedSolveMs(solve);
   const fluency = fluencyPercentage(analysis, complete);
   const displayTime = Number.isFinite(savedSeconds) && savedSeconds >= 0
-    ? `${formatSolveTime(solve)}${solve.dnf ? '' : 's'}`
+    ? formatSolveTime(solve, 's')
     : null;
   const timeDifference = Number.isFinite(savedMs) && Number.isFinite(analysis.total.time)
     ? savedMs - analysis.total.time : null;

@@ -1,4 +1,4 @@
-import { decodeSolve, encodeSolve, equalPlainData } from './solveCodec.js';
+import { decodeSolve, encodeStoredSolve, equalPlainData } from './solveCodec.js';
 
 // Storage keys are independent of solve IDs: old histories can contain
 // duplicates or missing IDs and each entry must still survive migration.
@@ -16,7 +16,16 @@ export function readSolveRecords(store, namespace, keys, done, fail) {
     request.onsuccess = () => {
       try {
         if (request.result === undefined) throw new Error('A saved solve record is missing.');
-        entries[index] = { key, solve: decodeSolve(request.result) };
+        const raw = request.result, solve = decodeSolve(raw);
+        if (!solve || typeof solve !== 'object' || Array.isArray(solve)) throw new Error('Unreadable solve record.');
+        // Existing timed-pair records can be recompressed without dropping data.
+        // Legacy records with raw cube/host clocks keep their original codec.
+        let compact;
+        if (Array.isArray(raw?.moves) && raw.moves.some(Array.isArray)) {
+          const candidate = encodeStoredSolve(solve);
+          if (candidate?.moves?.__cubert_binary_moves_v1) compact = candidate;
+        }
+        entries[index] = { key, solve, ...(compact ? { compact } : {}) };
         if (!--remaining) done(entries);
       } catch (error) { fail(error); }
     };
@@ -24,7 +33,7 @@ export function readSolveRecords(store, namespace, keys, done, fail) {
   });
 }
 
-export function writeSolveRecords(store, namespace, entries, solves) {
+export function writeSolveRecords(store, namespace, entries, solves, { compactExisting = false } = {}) {
   const identity = new Map(), byId = new Map(), used = new Set(), reserved = new Set(entries.map(entry => entry.key));
   for (const entry of entries) {
     if (entry.solve && typeof entry.solve === 'object') identity.set(entry.solve, entry);
@@ -50,7 +59,8 @@ export function writeSolveRecords(store, namespace, entries, solves) {
       reserved.add(key);
     }
     used.add(key);
-    if (!existing || !equalPlainData(existing.solve, solve)) store.put(encodeSolve(solve), [namespace, key]);
+    if (!existing || !equalPlainData(existing.solve, solve)) store.put(encodeStoredSolve(solve), [namespace, key]);
+    else if (compactExisting && existing.compact) store.put(existing.compact, [namespace, key]);
     return key;
   });
   for (const entry of entries) if (!used.has(entry.key)) store.delete([namespace, entry.key]);

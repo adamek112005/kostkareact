@@ -23,7 +23,7 @@ function TimeBars({ rows }) {
 
 function TurningLine({ rows }) {
   const path = useMemo(() => {
-    const values = rows.filter(s => !s.dnf && !s.manual && Number.isFinite(Number(s.tps)) && Number(s.tps)>0).map(s => Number(s.tps)).reverse();
+    const values = rows.filter(s => !s.unverifiedTime && !s.dnf && !s.manual && Number.isFinite(Number(s.tps)) && Number(s.tps)>0).map(s => Number(s.tps)).reverse();
     if (values.length < 2) return null;
     const stride = Math.ceil(values.length / 14);
     const points = [];
@@ -33,7 +33,7 @@ function TurningLine({ rows }) {
     }
     const min = Math.min(...points), span = Math.max(...points) - min;
     const step = 154/(points.length-1);
-    const ys = points.map(t => span ? 35 - 30*(t-min)/span : 20);
+    const ys = points.map(t => span >= .01 ? 35 - 30*(t-min)/span : 20);
     return ys.reduce((d,y,i) => i ? d + ' C' + (i-.5)*step + ' ' + ys[i-1] + ' ' + (i-.5)*step + ' ' + y + ' ' + i*step + ' ' + y : 'M0 ' + y,'');
   },[rows]);
   return path && <svg viewBox="-2 0 158 40" aria-label="Average TPS trend" role="img"><path d={path} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>;
@@ -89,7 +89,7 @@ export default function StatsOverview({ solves, rows, range, snapshot, onExpand,
 
   const previous = useMemo(() => {
     if (range === 'all' || rows.length < Number(range) || solves.length < rows.length*2 || !rows.length) return null;
-    const valid = solves.slice(rows.length,2*rows.length).filter(s => !s.dnf && Number(s.time)>0);
+    const valid = solves.slice(rows.length,2*rows.length).filter(s => !s.unverifiedTime && !s.dnf && Number(s.time)>0);
     return valid.length ? valid.reduce((sum,s) => sum + effectiveTime(s),0)/valid.length : null;
   }, [solves,rows,range]);
   const stats = snapshot?.stats;

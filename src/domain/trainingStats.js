@@ -25,7 +25,7 @@ export function averageStages(samples) {
 
 function validTime(solve) {
   const time = effectiveTime(solve);
-  return !solve.dnf && Number(solve.time) > 0 && Number.isFinite(time) ? time : null;
+  return !solve.unverifiedTime && !solve.dnf && Number(solve.time) > 0 && Number.isFinite(time) ? time : null;
 }
 
 function summary(solves) {
@@ -35,7 +35,7 @@ function summary(solves) {
   const median = n ? (times[Math.floor((n-1)/2)] + times[Math.floor(n/2)]) / 2 : null;
   const deviation = n > 1 ? Math.sqrt(times.reduce((sum,t) => sum + (t-mean)**2, 0) / n) : null;
   return { attempts: solves.length, completed: n, mean, median, deviation, best: times[0] ?? null,
-    dnf: solves.filter(s => s.dnf).length, plus2: solves.filter(s => s.plus2).length };
+    dnf: solves.filter(s => s.dnf).length, plus2: solves.filter(s => s.plus2 && !s.dnf).length };
 }
 
 export function sessionStats(solves, now = new Date()) {

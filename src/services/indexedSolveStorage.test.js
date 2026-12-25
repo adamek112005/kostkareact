@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { createIndexedSolveStorage } from './indexedSolveStorage.js';
-import { encodeSolves } from './solveCodec.js';
+import { encodeSolves, encodeSolve } from './solveCodec.js';
 import { NEW_SOLVE_MOVE_FORMAT, prepareNewSolveMoves } from '../domain/newSolveMoves.js';
 import { buildReconstruction } from '../domain/reconstruction.js';
 
@@ -59,7 +59,7 @@ test('existing IndexedDB data is compacted atomically and remains exactly readab
   rawDb.close();
   const store = createIndexedSolveStorage({ indexedDB, name, storage: { getItem: () => null } });
   assert.deepEqual(await store.read(), original);
-  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 2); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const keys = await new Promise((resolve, reject) => { const request = db.transaction('history', 'readonly').objectStore('history').get('solve_record_keys_v2'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const saved = await new Promise((resolve, reject) => { const request = db.transaction('solve_records', 'readonly').objectStore('solve_records').get(['guest', keys[0]]); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   assert.ok(saved.moves.__cubert_compact_moves_v1 || saved.moves.__cubert_compact_moves_v2);
@@ -93,7 +93,7 @@ test('a failed migration rolls back records and leaves the original history avai
     IDBObjectStore.prototype.put = function (...args) { if (this.name === 'solve_records' && ++writes === 2) throw new Error('simulated storage failure'); return put.apply(this, args); };
     await assert.rejects(store.read(), /simulated storage failure/);
   } finally { IDBObjectStore.prototype.put = put; }
-  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 2); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const old = await new Promise((resolve, reject) => { const request = db.transaction('history').objectStore('history').get('solves'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const count = await new Promise((resolve, reject) => { const request = db.transaction('solve_records').objectStore('solve_records').count(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   assert.deepEqual(old, original);
@@ -113,4 +113,42 @@ test('new compact results coexist with old clock data and retain replay after re
   assert.deepEqual(restored, [recent, old]);
   assert.deepEqual(buildReconstruction(restored[0]), buildReconstruction(recent));
   assert.deepEqual(buildReconstruction(restored[1]), buildReconstruction(old));
+});
+
+test('existing timed-pair records are recompressed without changing old raw-clock records', async () => {
+  const indexedDB = new IDBFactory(), name = 'binary-upgrade';
+  const timed = { id: 'modern', time: 12, ms: 12000, scramble: 'R U', moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: Array.from({ length: 60 }, (_, i) => ({ m: i % 2 ? 'R' : 'U', t: i * 143, ...(i === 3 ? { approximate: true } : {}) })) };
+  const legacy = { id: 'old', time: 10, moves: [{ m: 'R', t: 0, localTimestamp: 12.125, cubeTimestamp: 200 }, { m: 'U', t: 1500, localTimestamp: 1512.125, cubeTimestamp: 1700 }] };
+  const seed = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 2); request.onupgradeneeded = () => { request.result.createObjectStore('history'); request.result.createObjectStore('solve_records'); }; request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  await new Promise((resolve, reject) => { const tx = seed.transaction(['history', 'solve_records'], 'readwrite'); tx.objectStore('history').put(['modern', 'old'], 'solve_record_keys_v2'); tx.objectStore('solve_records').put(encodeSolve(timed), ['guest', 'modern']); tx.objectStore('solve_records').put(encodeSolve(legacy), ['guest', 'old']); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+  seed.close();
+  const store = createIndexedSolveStorage({ indexedDB, name, storage: { getItem: () => null } });
+  assert.deepEqual(await store.read(), [timed, legacy]);
+  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  const read = key => new Promise((resolve, reject) => { const request = db.transaction('solve_records').objectStore('solve_records').get(['guest', key]); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  assert.ok((await read('modern')).moves.__cubert_binary_moves_v1);
+  assert.deepEqual(await read('old'), encodeSolve(legacy));
+  assert.deepEqual(await store.read(), [timed, legacy]);
+  await assert.rejects(new Promise((resolve, reject) => { const request = indexedDB.open(name, 2); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); }), error => error.name === 'VersionError');
+  db.close();
+});
+
+test('if recompression fails, existing records remain readable and are not changed', async () => {
+  const indexedDB = new IDBFactory(), name = 'failed-binary-upgrade';
+  const timed = { id: 'modern', time: 12, moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: Array.from({ length: 60 }, (_, i) => ({ m: 'R', t: i * 100 })) };
+  const old = encodeSolve(timed);
+  const seed = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 2); request.onupgradeneeded = () => { request.result.createObjectStore('history'); request.result.createObjectStore('solve_records'); }; request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  await new Promise((resolve, reject) => { const tx = seed.transaction(['history', 'solve_records'], 'readwrite'); tx.objectStore('history').put(['modern'], 'solve_record_keys_v2'); tx.objectStore('solve_records').put(old, ['guest', 'modern']); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+  seed.close();
+  const store = createIndexedSolveStorage({ indexedDB, name, storage: { getItem: () => null } });
+  const put = IDBObjectStore.prototype.put;
+  try {
+    IDBObjectStore.prototype.put = function (...args) { if (this.name === 'solve_records') throw new Error('simulated storage failure'); return put.apply(this, args); };
+    assert.deepEqual(await store.read(), [timed]);
+  } finally { IDBObjectStore.prototype.put = put; }
+  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  const saved = await new Promise((resolve, reject) => { const request = db.transaction('solve_records').objectStore('solve_records').get(['guest', 'modern']); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  assert.deepEqual(saved, old);
+  assert.deepEqual(await store.read(), [timed]);
+  db.close();
 });

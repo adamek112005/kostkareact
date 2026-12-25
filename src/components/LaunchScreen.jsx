@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Cube3D from './Cube3D.jsx';
+import { lazy, Suspense } from 'react';
+const Cube3D = lazy(() => import('./Cube3D.jsx'));
 import { launchDuration, launchReplay, launchStart } from '../domain/launchReplay.js';
 import { SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
@@ -22,7 +23,8 @@ export default function LaunchScreen({ ready, onComplete, cubertFace, cubertMout
 
   const playTurn = useCallback(() => {
     const step = launchReplay[index.current];
-    if (!step || !listener.current) { complete(); return; }
+    if (!step) { complete(); return; }
+    if (!listener.current) return;
     setPlayingIndex(index.current);
     listener.current(step);
   }, [complete]);
@@ -34,9 +36,13 @@ export default function LaunchScreen({ ready, onComplete, cubertFace, cubertMout
 
   useEffect(() => {
     if (reducedMotion) { complete(); return; }
-    const startTimer = setTimeout(playTurn, 150);
+    const startTimer = setInterval(() => {
+      if (!listener.current) return;
+      clearInterval(startTimer);
+      playTurn();
+    }, 100);
     const fallbackTimer = setTimeout(complete, MAX_PLAYBACK_MS);
-    return () => { clearTimeout(startTimer); clearTimeout(fallbackTimer); };
+    return () => { clearInterval(startTimer); clearTimeout(fallbackTimer); };
   }, [reducedMotion, playTurn, complete]);
   useEffect(() => {
     const timer = setTimeout(onComplete, MAX_STARTUP_MS);
@@ -62,7 +68,7 @@ export default function LaunchScreen({ ready, onComplete, cubertFace, cubertMout
             pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - fraction)}
             style={{ transitionDuration: reducedMotion ? '0ms' : (done ? 140 : currentTurn?.durationMs ?? 0) + 'ms' }} />
         </svg>
-      <Cube3D
+      <Suspense fallback={null}><Cube3D
         key={finished ? 'solved' : 'playing'}
         facelets={finished || reducedMotion ? SOLVED_FACELETS : launchStart}
         subscribeMoves={subscribeMoves}
@@ -72,7 +78,7 @@ export default function LaunchScreen({ ready, onComplete, cubertFace, cubertMout
         interactive={false}
         replay
         onTurnComplete={finishTurn}
-      />
+      /></Suspense>
       </div>
       <h1>Cubert</h1>
       <p role="status">{done ? 'Ready' : 'Loading…'}</p>

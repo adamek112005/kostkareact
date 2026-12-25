@@ -1,10 +1,10 @@
-import { effectiveTime, formatTime, trimmedMean } from './statistics.js';
+import { validResult, effectiveTime, formatTime, trimmedMean } from './statistics.js';
 
 export function getSummarySelections(solves) {
   let best = null;
   for (let index = 0; index < solves.length; index++) {
     const solve = solves[index];
-    const time = solve.dnf ? Infinity : effectiveTime(solve);
+    const time = validResult(solve) ? effectiveTime(solve) : Infinity;
     if (Number.isFinite(time) && (!best || time < best.time)) best = { solve, index, time };
   }
   const result = { Best: { value: best ? formatTime(best.time) : '—', items: best ? [best] : [] } };
@@ -14,7 +14,7 @@ export function getSummarySelections(solves) {
     const enough = items.length === count;
     const excluded = new Map();
     if (enough) {
-      const sorted = items.map(entry => ({ ...entry, time: entry.solve.dnf ? Infinity : effectiveTime(entry.solve) }))
+      const sorted = items.map(entry => ({ ...entry, time: validResult(entry.solve) ? effectiveTime(entry.solve) : Infinity }))
         .sort((a, b) => a.time === b.time ? a.index - b.index : a.time - b.time);
       const trim = Math.ceil(count * .05);
       for (const item of sorted.slice(0, trim)) excluded.set(item.index, 'Fastest');

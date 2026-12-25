@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assign, catalog, groupHistory, puzzleOf, relocate, sessionOf } from './sessions.js';
 import { exportBackup, parseBackup, planBackupImport } from './backup.js';
-import { encodeSolve, decodeSolve } from '../services/solveCodec.js';
+import { encodeStoredSolve, decodeSolve } from '../services/solveCodec.js';
 
 const old = Object.freeze({id:9,time:12.45,ms:12451,moves:[{m:'R',t:0},{m:'U',t:127}],scramble:"U' R'"});
 const other = assign({...old,id:10,plus2:true},'practice');
@@ -41,7 +41,7 @@ test('session metadata and puzzle survive backup and compact storage',()=>{
   const text=exportBackup([assign(old,'main'),other],{},list);
   assert.deepEqual(catalog({list:JSON.parse(text).sessions}).list,list);
   assert.deepEqual(parseBackup(text),[assign(old,'main'),other]);
-  assert.deepEqual(decodeSolve(encodeSolve(other)),other);
+  assert.deepEqual(decodeSolve(encodeStoredSolve(other)),other);
   assert.equal(planBackupImport([assign(old,'main')],[old]).duplicates,1);
   assert.equal(planBackupImport([{...old,puzzle:'2x2'}],[old]).duplicates,0);
 });

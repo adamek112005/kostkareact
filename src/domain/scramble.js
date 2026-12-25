@@ -1,6 +1,6 @@
 import { applyFaceletMove, SOLVED_FACELETS } from './cubeEngine.js';
 
-const SCRAMBLE_URL = 'https://esm.sh/cubing@0.52.2/scramble';
+let prepared;
 export function scrambleState(scramble) {
   return scramble.trim().split(/\s+/).filter(Boolean).reduce(applyFaceletMove, SOLVED_FACELETS);
 }
@@ -104,11 +104,23 @@ function fallbackScramble() {
   return moves.join(' ');
 }
 
-export async function generateScramble() {
+async function createScramble() {
+  let timeout;
   try {
+    const module = await import('cubing/scramble');
     return await Promise.race([
-      import(/* @vite-ignore */ SCRAMBLE_URL).then(module => module.randomScrambleForEvent('333')).then(scramble => scramble.toString()),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Scramble request timed out')), 4000)),
+      module.randomScrambleForEvent('333').then(scramble => scramble.toString()),
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Scramble request timed out')), 4000); }),
     ]);
   } catch { return fallbackScramble(); }
+  finally { clearTimeout(timeout); }
+}
+
+export async function generateScramble() {
+  if (typeof Worker === 'undefined') return fallbackScramble();
+  const next = prepared ?? createScramble();
+  prepared = null;
+  const result = await next;
+  prepared ??= createScramble();
+  return result;
 }

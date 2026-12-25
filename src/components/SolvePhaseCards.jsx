@@ -95,12 +95,12 @@ export function PhaseCards({ analysis, solve, stats = {}, onFocusStage, onReplay
   const label = step => step.kind === 'slot' ? 'Pair ' + (steps.indexOf(step)-1) :
     step.kind === 'cross' ? crossPairLabel(steps) || step.label : diagram(step) ? step.kind.toUpperCase()+' '+step.caseId : step.label;
   const focus = index => { select(index); onFocusStage?.(index !== null); };
-  const comparison = stats.total && solve && !solve.dnf && solve.time != null;
+  const comparison = stats.total && solve && !solve.unverifiedTime && !solve.dnf && solve.time != null;
   const range = 'vs last ' + stats.size;
   return <>
     {!current && <>
       <div className="sb-hero">
-        <div className="sb-result"><b>{analysis?.displayTime || (solve ? formatSolveTime(solve)+(solve.dnf ? '' : 's') : time(total?.time))}</b>
+        <div className="sb-result"><b>{analysis?.displayTime || (solve ? formatSolveTime(solve,'s') : time(total?.time))}</b>
           {comparison && <div><Delta value={effectiveTime(solve)*1000-stats.total.mean} verbose /><small>{range}</small></div>}</div>
         {total && <Metrics moves={solve?.count ?? total.turns} tps={solve?.tps ?? total.tps} fluency={analysis.fluency != null ? analysis.fluency+'%' : null} />}
       </div>

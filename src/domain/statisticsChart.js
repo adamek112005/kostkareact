@@ -1,4 +1,4 @@
-import { effectiveTime } from './statistics.js';
+import { effectiveTime, hasTime } from './statistics.js';
 
 export function zoomChartView(length, zoom, offset, factor, anchor = 0.5) {
   if (length < 2 || !Number.isFinite(factor) || factor <= 0) return { zoom: 1, offset: 1 };
@@ -23,7 +23,7 @@ export function chartEntries(solves, count, metric = 'single', source = 'all') {
     const solve = solves[index];
     if (source !== 'all' && Boolean(solve.manual) !== (source === 'manual')) continue;
     const time = effectiveTime(solve);
-    const valid = solve.time != null && solve.time !== '' && Number.isFinite(Number(solve.time)) && Number(solve.time) > 0;
+    const valid = hasTime(solve);
     history.push({ solve, number: solves.length - index, time: !solve.dnf && valid ? time : null, status: solve.dnf ? 'dnf' : valid ? 'valid' : 'unavailable' });
   }
   history.reverse();

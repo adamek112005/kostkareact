@@ -1,6 +1,6 @@
 import { analyzeTimedSolve } from './solveAnalysis.js';
 import { fullF2lSummary, preparePhaseBreakdown } from './phaseBreakdown.js';
-import { effectiveTime } from './statistics.js';
+import { effectiveTime, reliableMoves } from './statistics.js';
 
 export function breakdown(solve) {
   const timed = analyzeTimedSolve(solve);
@@ -28,7 +28,7 @@ export function longestPause(analysis, step) {
 }
 
 export function addSample(stats, solve) {
-  if (solve.dnf || !(Number(solve.time) > 0) || !Number.isFinite(effectiveTime(solve))) return;
+  if (solve.unverifiedTime || solve.dnf || !(Number(solve.time) > 0) || !Number.isFinite(effectiveTime(solve))) return;
   function add(key, ms, rec = 0) {
     const row = stats[key] ??= { count: 0, mean: 0, best: Infinity, rec: 0 };
     row.count++;
@@ -37,7 +37,7 @@ export function addSample(stats, solve) {
     row.best = Math.min(row.best, ms);
   }
   add('total', effectiveTime(solve) * 1000);
-  if (solve.timingApproximate) return;
+  if (!reliableMoves(solve)) return;
   const analysis = breakdown(solve);
   if (!analysis?.complete) return;
   for (const step of stages(analysis)) {

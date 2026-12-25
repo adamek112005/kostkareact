@@ -291,8 +291,13 @@ body:has(.training-page) { overflow:hidden; }
 @media (max-height:680px) {
   :root { --nav-height: max(66px,3.85rem); }
   .bottom-nav button { font-size:.78rem; }
-  .stats-overlay:has(> .bottom-nav) .stats-window:has([data-view="Overview"]) { min-height:490px; }
+  .stats-overlay:has(> .bottom-nav) .stats-window:has(> div:not([hidden]) > [data-view="Overview"]) { height:auto; min-height:100%; }
   .stats-overlay:has(> .bottom-nav):has([data-view="Overview"]) { overflow-y:auto; }
+  .stats-overlay:has(> .bottom-nav) .overview-page { flex:auto; overflow:visible; }
+  .stats-overlay:has(> .bottom-nav) .overview-page .stats-overview { height:28rem; }
+}
+@media (max-height:590px) and (min-width:560px) {
+  .stats-overlay:has(> .bottom-nav) .overview-page .stats-overview { height:21rem; }
 }
 .app .recent-solve-card:not([data-custom]) { border-color:var(--divider); border-radius:var(--radius-card); }
 .recent-solve-card:not([data-custom]) .recent-solve-time { font-size:1.12rem; font-weight:750; }

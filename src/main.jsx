@@ -11,6 +11,10 @@ import { serializeBluetooth } from './native/serializeBluetooth.js';
 
 if (Capacitor.getPlatform() === 'android') installBluetoothLowEnergyShim(serializeBluetooth(BluetoothLowEnergy));
 
+if (import.meta.env.PROD && Capacitor.getPlatform() === 'web' && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch(() => {});
+}
+
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />

@@ -37,7 +37,8 @@ jobs:
         run: node --test --test-reporter=dot src/**/*.test.js tests/*.test.js
       - name: Set Android version
         run: |
-          version=$((100 + GITHUB_RUN_NUMBER))
+          # 196 was reserved for the local upgrade test after run 95.
+          version=$((101 + GITHUB_RUN_NUMBER))
           echo "CUBE_ANDROID_VERSION_CODE=$version" >> "$GITHUB_ENV"
           echo "VITE_ANDROID_VERSION_CODE=$version" >> "$GITHUB_ENV"
       - name: Build Android web assets
@@ -57,13 +58,14 @@ jobs:
           keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep 'SHA256:'
       - name: Build Android APK
         working-directory: android
-        run: CUBE_ANDROID_KEYSTORE="$HOME/.android/debug.keystore" bash ./gradlew assembleDebug --no-daemon --console plain
+        run: CUBE_ANDROID_KEYSTORE="$HOME/.android/debug.keystore" bash ./gradlew assembleRelease --no-daemon --console plain
       - name: Verify APK identity and signature
         run: |
           set -euo pipefail
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          apk=android/app/build/outputs/apk/release/app-release.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --verbose "$apk"
+          if "$tools/aapt" dump badging "$apk" | grep 'application-debuggable'; then exit 1; fi
           certificate=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
           echo "APK signing certificate SHA-256: $certificate"
           test "$certificate" = 'a20efcef5aa4e2825bf51f94dc191d6d6bde15592e0b5734a02f8432a8652dcf'
@@ -75,7 +77,7 @@ jobs:
         run: |
           npm run build
           mkdir -p dist/downloads
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/downloads/Cubert-test.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/downloads/Cubert-test.apk
           node scripts/write-android-update.mjs
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5

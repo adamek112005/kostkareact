@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeAccountState, decodeSolve, encodeAccountState, encodeSolve } from './solveCodec.js';
+import { decodeAccountState, decodeSolve, encodeAccountState, encodeSolve, encodeStoredSolve } from './solveCodec.js';
 import { buildReconstruction } from '../domain/reconstruction.js';
 import { reconstructionSource } from '../domain/reconstructionEdits.js';
 import { NEW_SOLVE_MOVE_FORMAT, prepareNewSolveMoves } from '../domain/newSolveMoves.js';
@@ -99,4 +99,32 @@ test('double slice inference retains the original clock decision across grouped 
   const restored = decodeSolve(encodeSolve(solve)).moves.map((move, recordedIndex) => ({ ...move, recordedIndex }));
   const after = groupStageMoves(restored, 0, restored.length, { inferSlices: true });
   assert.deepEqual(after.map(step => [step.label, step.start, step.end]), before.map(step => [step.label, step.start, step.end]));
+});
+
+test('binary storage preserves exact moves, timing flags, metadata and reconstruction', () => {
+  const timed = Array.from({ length: 80 }, (_, i) => ({ m: ['R', "L'", 'U2', 'M', 'r', "x'"][i % 6], t: i * 147, ...(i === 3 ? { approximate: true } : {}), ...(i === 4 ? { simultaneousWithNext: false } : {}), ...(i === 5 ? { simultaneousWithSecondNext: true } : {}) }));
+  const solve = { id: 'precise', time: 12.34, ms: 12347, solvedAt: '2026-12-17T15:22:13.123Z', scramble: 'R U', moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: timed, cases: { o: [22, 400, 6] }, plus2: true, reconstructionEdits: { version: 1, source: 'keep', stages: { cross: 'R U' } } };
+  const stored = encodeStoredSolve(solve);
+  const binary = stored.moves.__cubert_binary_moves_v1;
+  assert.ok(binary.data instanceof Uint8Array);
+  assert.ok(binary.data.byteLength + 64 < JSON.stringify(encodeSolve(solve).moves).length);
+  const restored = decodeSolve(structuredClone(stored));
+  assert.deepEqual(restored, solve);
+  assert.deepEqual(buildReconstruction(restored), buildReconstruction(solve));
+  assert.equal(reconstructionSource(restored), reconstructionSource(solve));
+  binary.data[0] ^= 1;
+  assert.throws(() => decodeSolve(stored), /Invalid compressed/);
+});
+
+test('binary storage falls back for fractional times, unknown moves and future fields', () => {
+  for (const move of [{ m: 'R', t: 1.125 }, { m: 'unsupported', t: 1 }, { m: 'R', t: 1, future: 'keep' }, { m: 'R', t: -0 }]) {
+    const solve = { moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: Array.from({ length: 80 }, () => ({ ...move })) };
+    assert.deepEqual(decodeSolve(structuredClone(encodeStoredSolve(solve))), solve);
+  }
+});
+
+test('binary times preserve the full safe integer range and changes of direction', () => {
+  const moves = Array.from({ length: 80 }, (_, i) => ({ m: i % 2 ? 'R' : 'U', t: i === 1 ? Number.MAX_SAFE_INTEGER : i === 2 ? 0 : i * 10 }));
+  const solve = { moveFormat: NEW_SOLVE_MOVE_FORMAT, moves };
+  assert.deepEqual(decodeSolve(structuredClone(encodeStoredSolve(solve))), solve);
 });

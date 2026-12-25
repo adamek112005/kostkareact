@@ -37,6 +37,56 @@ async function setup({ startup, resetGate, saveGate, generateScramble, requestHi
 const facelets = (serial, position) => ({ type: 'FACELETS', serial, facelets: position });
 const move = (serial, notation) => ({ type: 'MOVE', serial, move: notation, localTimestamp: performance.now(), cubeTimestamp: serial * 100 });
 
+async function performScramble(app, scramble) {
+  await app.send(facelets(1, SOLVED_FACELETS));
+  await act(async () => app.timer.reuseScramble(scramble));
+  let serial = 1;
+  for (const turn of scramble.split(' ')) {
+    app.advance(100);
+    await app.send(move(++serial, turn));
+  }
+  app.advance(1100);
+  return serial;
+}
+
+test('a late ordinary scramble request cannot interrupt the running timer', async () => {
+  let finish, calls = 0;
+  const app = await setup({ generateScramble: () => ++calls === 1 ? Promise.resolve('R U F') : new Promise(resolve => { finish = resolve; }) });
+  try {
+    let n = await performScramble(app, 'R U F');
+    let generation;
+    await act(async () => { generation = app.timer.nextScramble(); });
+    await app.send(move(++n, "F'"));
+    await act(async () => { finish('B L F'); await generation; });
+    assert.equal(app.timer.phase, 'running');
+    assert.equal(app.timer.scramble, 'R U F');
+    assert.equal(app.timer.generating, false);
+    assert.ok(!app.timer.needsReset);
+  } finally { await app.dispose(); }
+});
+
+for (const [scramble, turns, delay, ms] of [
+  ['R', ["R'"], 100, 0],
+  ['R U', ["U'", "R'"], 100, 100],
+  ["R U U' F", ["F'", "R'"], 100, 100],
+  ['R U F', ["F'", "U'", "R'"], 0, 200],
+]) test('preserves moves and time quality for ' + scramble + ' with ' + delay + 'ms delivery intervals', async () => {
+  const app = await setup();
+  try {
+    let n = await performScramble(app, scramble);
+    for (const m of turns) {
+      app.advance(delay);
+      await app.send(move(++n, m));
+    }
+    const solve = app.timer.pendingSolve;
+    assert.equal(app.timer.phase, 'settling');
+    assert.deepEqual(solve.moves.map(m => m.m), turns);
+    assert.equal(solve.ms, ms);
+    assert.equal(!!solve.unverifiedTime, ms === 0 || !delay);
+  } finally { await app.dispose(); }
+});
+
+
 test('shortcut reports preserve scramble progress and cannot fire during a solve or its penalty window', async () => {
   const app = await setup();
   try {

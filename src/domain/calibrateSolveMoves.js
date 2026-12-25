@@ -37,13 +37,26 @@ function hostTiming(moves) {
 
 export function calibrateSolveMoves(moves, hostDuration) {
   const fallback = () => hostTiming(moves);
-  if (!Array.isArray(moves) || moves.length < 3) return fallback();
+  if (!Array.isArray(moves) || moves.length < 2) return fallback();
   let previous = -Infinity;
   for (const move of moves) {
     if (Number.isFinite(move.cubeTimestamp)) {
       if (move.cubeTimestamp < previous) return fallback();
       previous = move.cubeTimestamp;
     }
+  }
+  // A BLE burst can compress the local duration almost to zero. Retain
+  // relative cube times, but never treat an uncalibrated span as a PB.
+  const base = moves[0].cubeTimestamp;
+  const span = moves.at(-1).cubeTimestamp - base;
+  if (Number.isFinite(hostDuration) && hostDuration >= 0 && span > 0 &&
+      hostDuration < Math.min(100, span * 0.4) &&
+      moves.every(m => Number.isFinite(m.cubeTimestamp))) {
+    if (span >= 40 && span <= Math.min(60000, moves.length * 1500)) {
+      return { duration: Math.round(span), method: 'cube-estimate', uncertain: true,
+        moves: moves.map(m => ({ ...m, t: Math.round(m.cubeTimestamp - base), approximate: true })) };
+    }
+    return { ...fallback(), uncertain: true };
   }
   const pairs = moves.filter(move => Number.isFinite(move.cubeTimestamp) && Number.isFinite(move.localTimestamp));
   if (pairs.length < 3 || pairs.at(-1).cubeTimestamp - pairs[0].cubeTimestamp < 500) return fallback();

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createIndexedSolveStorage } from '../services/indexedSolveStorage.js';
 import { createAccountSolveStorage } from '../services/accountSolveStorage.js';
 import { cancelOutgoingTransfer, listOutgoingTransfers, listTransferDevices, receiveDeviceTransfers, registerTransferDevice, sendDeviceTransfer } from '../services/deviceTransfers.js';
-import { planBackupImport } from '../domain/backup.js';
+import { uniqueIds } from '../services/historySafety.js';
+import { combineHistory, planBackupImport } from '../domain/backup.js';
 
 const cloudClient = () => import('../services/supabaseClient.js').then(module => module.supabase);
 
@@ -34,11 +35,22 @@ export function useSolves(auth) {
           solves = await context.store.importNewGuest(await guest.current.read());
         }
       }
+      if (uniqueIds(solves) !== solves) {
+        solves = (await context.store.mutate(rows => ({ solves: uniqueIds(rows) }))).solves;
+        channel.current?.postMessage({ userId: context.userId });
+      }
+      context.recovery = null;
       if (active(context)) setSnapshot({ solves, error: null, loading: false, syncStatus: 'local' });
       return solves;
-    })().catch(error => {
+    })().catch(async error => {
       context.preparing = null;
-      if (active(context)) setSnapshot(previous => ({ ...previous, loading: false, error: 'Could not load results. Check your connection and try again.', syncStatus: context.userId ? 'error' : 'local' }));
+      let recovered;
+      try { recovered = await context.store.recover(); } catch { /* No readable records. */ }
+      context.recovery = recovered?.recovery;
+      if (active(context)) setSnapshot(previous => ({ ...previous, loading: false,
+        ...(recovered && { solves: uniqueIds(recovered.solves), recovery: recovered.recovery, rescueRows: recovered.solves }),
+        error: recovered ? 'History needs recovery. Read-only mode.' : 'Could not open local history. Check device storage and close other tabs.',
+        syncStatus: context.userId ? 'error' : 'local' }));
       throw error;
     });
     return context.preparing;
@@ -92,29 +104,42 @@ export function useSolves(auth) {
     if (active(context)) setSnapshot(previous => ({ ...previous, solves, error: null }));
   }, [prepare, startSync]);
 
-  const mutate = useCallback(async transform => {
+  const repair = useCallback(async backup => {
+    const context = current.current;
+    if (!context?.recovery || !backup) throw new Error('No recovery in progress.');
+    await context.store.recover(backup);
+    context.preparing = null;
+    await prepare(context);
+    channel.current?.postMessage({ userId: context.userId });
+  }, [prepare]);
+
+  const mutate = useCallback(async (transform, single) => {
     const context = current.current;
     if (!context) throw new Error('History is loading.');
     try {
       await prepare(context);
       if (!active(context)) throw new Error('Account changed. Try again.');
-      const result = await context.store.mutate(transform);
+      if (context.recovery) throw new Error('Read-only history. Export and repair it first.');
+      const result = single ? await context.store.change(single) : await context.store.mutate(transform);
       if (active(context)) setSnapshot(previous => ({ ...previous, solves: result.solves, error: null, loading: false }));
       try { channel.current?.postMessage({ userId: context.userId }); } catch { /* Local changes are already saved. */ }
       return result.value;
     } catch (error) {
-      if (active(context)) setSnapshot(previous => ({ ...previous, loading: false, error: 'Could not save solve history. Your previous results were preserved.' }));
+      if (active(context) && !context.recovery) setSnapshot(previous => ({ ...previous, loading: false, error: 'Could not save solve history. Your previous results were preserved.' }));
       throw error;
     }
   }, [prepare]);
   const append = useCallback(imported => mutate(existing => ({ solves: [...existing, ...imported] })), [mutate]);
-  const importBackup = useCallback((incoming, skipDuplicates) => mutate(existing => {
-    const result = planBackupImport(incoming, existing, skipDuplicates);
-    return { solves: [...existing, ...result.imported], value: result };
+  const importBackup = useCallback((incoming, skipDuplicates, options = {}) => mutate(existing => {
+    const result = planBackupImport(incoming, existing, skipDuplicates, options.mergeEdits, { preserveOccurrences: true });
+    const rows = combineHistory(existing, result.imported, options.order);
+    const solves = result.corrections.size ? rows.map(row => result.corrections.has(row.id)
+      ? { ...row, reconstructionEdits: result.corrections.get(row.id) } : row) : rows;
+    return { solves, value: result };
   }), [mutate]);
-  const add = useCallback(solve => mutate(existing => ({ solves: [solve, ...existing] })), [mutate]);
-  const update = useCallback((id, change) => mutate(existing => ({ solves: existing.map(solve => solve.id === id ? { ...solve, ...change } : solve) })), [mutate]);
-  const remove = useCallback(id => mutate(existing => ({ solves: existing.filter(solve => solve.id !== id) })), [mutate]);
+  const add = useCallback(solve => mutate(null, { type: 'add', solve, id: solve.id }), [mutate]);
+  const update = useCallback((id, change) => mutate(null, { type: 'update', id, change }), [mutate]);
+  const remove = useCallback(id => mutate(null, { type: 'remove', id }), [mutate]);
   const removeAll = useCallback((scope='all') => mutate(existing => ({ solves: scope==='all' ? [] : existing.filter(row=>sessionOf(row)!==scope) })), [mutate]);
   const moveSolves = useCallback((from,to,ids) => mutate(existing => ({ solves:relocate(existing,from,to,ids) })),[mutate]);
 
@@ -191,5 +216,5 @@ export function useSolves(auth) {
     return () => { context.active = false; clearInterval(interval); window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); channel.current?.close(); channel.current = null; };
   }, [auth.loading, auth.user?.id, auth.localOnly, prepare, startSync]);
 
-  return { ...snapshot, reload, append, importBackup, add, update, remove, removeAll, moveSolves, devices, outgoingTransfers, transferMessage, transferWarnings, sendTransfer, cancelTransfer, clearTransferWarnings };
+  return { ...snapshot, reload, repair, append, importBackup, add, update, remove, removeAll, moveSolves, devices, outgoingTransfers, transferMessage, transferWarnings, sendTransfer, cancelTransfer, clearTransferWarnings };
 }

@@ -59,6 +59,7 @@ function Stages({ stages }) {
         </summary>
         <Metrics entries={[['Recognition',seconds(row.rec)],['Execution',seconds(row.exe)],
           row.kind === 'cross' ? ['Samples',row.count] : ['Fluency',pct(row.time - row.rec,row.time)]]} />
+        {row.kind !== 'cross' && <small className="stats-caption">Based on {row.count} reliably timed {row.count === 1 ? 'solve' : 'solves'}.</small>}
       </details>)}
     {total > 0 && <div className="overview-stage stage-total" title="Sum of available stage averages">
       <span>Total</span>

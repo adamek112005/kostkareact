@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { createAccountSolveStorage } from './accountSolveStorage.js';
-import { encodeAccountState } from './solveCodec.js';
+import { encodeAccountState, encodeSolve } from './solveCodec.js';
+import { NEW_SOLVE_MOVE_FORMAT } from '../domain/newSolveMoves.js';
 
 test('existing account data and pending versions are compacted without changing the saved results', async () => {
   const indexedDB = new IDBFactory(), name = 'legacy-account';
@@ -14,7 +15,7 @@ test('existing account data and pending versions are compacted without changing 
   const account = createAccountSolveStorage('account', { indexedDB, name });
   assert.deepEqual(await account.existing(), [solve]);
   assert.deepEqual(await account.pending(), [state.pending.one]);
-  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 2); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const saved = await new Promise((resolve, reject) => { const request = db.transaction('accounts', 'readonly').objectStore('accounts').get('account'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const record = await new Promise((resolve, reject) => { const request = db.transaction('solve_records', 'readonly').objectStore('solve_records').get(['account', saved.__cubert_solve_keys_v2[0]]); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   assert.ok(record.moves.__cubert_compact_moves_v1 || record.moves.__cubert_compact_moves_v2);
@@ -38,7 +39,7 @@ test('an interrupted account migration leaves all old results and pending change
     IDBObjectStore.prototype.put = function (...args) { if (this.name === 'solve_records' && ++writes === 2) throw new Error('simulated storage failure'); return put.apply(this, args); };
     await assert.rejects(account.existing(), /simulated storage failure/);
   } finally { IDBObjectStore.prototype.put = put; }
-  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 2); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const old = await new Promise((resolve, reject) => { const request = db.transaction('accounts').objectStore('accounts').get('account'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   const count = await new Promise((resolve, reject) => { const request = db.transaction('solve_records').objectStore('solve_records').count(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   assert.deepEqual(old, state);
@@ -46,6 +47,23 @@ test('an interrupted account migration leaves all old results and pending change
   db.close();
   assert.deepEqual(await account.existing(), [solve, { id: 'two', time: 9 }]);
   assert.deepEqual(await account.pending(), [{ token: 'keep', solve }]);
+});
+
+test('account recompression preserves pending operation references and metadata', async () => {
+  const indexedDB = new IDBFactory(), name = 'binary-account';
+  const solve = { id: 'one', time: 12, moveFormat: NEW_SOLVE_MOVE_FORMAT, moves: Array.from({ length: 60 }, (_, i) => ({ m: 'R', t: i * 120 })) };
+  const state = { initialized: true, __cubert_solve_keys_v2: ['one-key'], pending: { one: { token: 'keep', __cubert_pending_solve_ref_v1: 'one' } }, syncCursor: '4' };
+  const seed = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 2); request.onupgradeneeded = () => { request.result.createObjectStore('accounts'); request.result.createObjectStore('solve_records'); }; request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  await new Promise((resolve, reject) => { const tx = seed.transaction(['accounts', 'solve_records'], 'readwrite'); tx.objectStore('accounts').put(state, 'account'); tx.objectStore('solve_records').put(encodeSolve(solve), ['account', 'one-key']); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+  seed.close();
+  const account = createAccountSolveStorage('account', { indexedDB, name });
+  assert.deepEqual(await account.existing(), [solve]);
+  assert.deepEqual(await account.pending(), [{ token: 'keep', solve }]);
+  assert.equal(await account.syncCursor(), '4');
+  const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name, 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  const record = await new Promise((resolve, reject) => { const request = db.transaction('solve_records').objectStore('solve_records').get(['account', 'one-key']); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+  assert.ok(record.moves.__cubert_binary_moves_v1);
+  db.close();
 });
 
 test('imports local history once and keeps accounts isolated', async () => {

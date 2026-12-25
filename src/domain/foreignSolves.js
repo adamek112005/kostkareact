@@ -17,7 +17,7 @@ export function parseCsTimer(data) {
   const props = parsedObject(data.properties || {});
   const info = parsedObject(props?.sessionData || {});
   const solves = [];
-  let skipped = 0;
+  let skipped = 0, invalid = 0;
   for (const key of sessions) {
     const records = parsedObject(data[key]);
     if (records == null) continue;
@@ -28,14 +28,18 @@ export function parseCsTimer(data) {
     if (!/^333(?!fm|mbf)/i.test(puzzle)) { skipped += records.length; continue; }
     for (const entry of records) {
       if (!Array.isArray(entry) || !Array.isArray(entry[0]) || entry[0].length < 2) throw new Error('Invalid csTimer solve. Nothing was imported.');
+      if (entry[0].slice(0, 2).some(v => !(typeof v === 'number' || typeof v === 'string' && v.trim()) || !Number.isFinite(Number(v)))) {
+        invalid++; continue;
+      }
       const penalty = Number(entry[0][0]), ms = Number(entry[0][1]);
+      if (ms === 0 && penalty !== -1) { invalid++; continue; }
       const source = { app: 'csTimer', session: meta.name || key, puzzle, record: entry };
       solves.push(makeSolve(ms, penalty, entry[1] ?? '', source));
     }
   }
   solves.sort((a, b) => (Number(b.source.record[3]) || 0) - (Number(a.source.record[3]) || 0));
-  if (!solves.length) throw new Error('No supported 3x3 solves were found in this csTimer file.');
-  return { solves, source: 'csTimer', skipped };
+  if (!solves.length) throw new Error(invalid ? 'Missing or invalid times: ' + invalid : 'No supported 3x3 solves were found in this csTimer file.');
+  return { solves, source: 'csTimer', skipped, invalid };
 }
 
 export function parseTwistyTimer(text) {

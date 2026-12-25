@@ -1,4 +1,5 @@
-import { puzzleOf } from './sessions.js';
+import { recentDate } from './recentColumns.js';
+import { puzzleOf, sessionOf } from './sessions.js';
 import { normalizePreferences } from './algorithmPreferences.js';
 import { decodeSolve, encodeSolve } from '../services/solveCodec.js';
 import { NEW_SOLVE_MOVE_FORMAT } from './newSolveMoves.js';
@@ -35,24 +36,62 @@ export function solveFingerprint(solve) {
   return JSON.stringify([Number(solve.ms) || Math.round(Number(solve.time) * 1000), String(solve.scramble || '').trim().replace(/\s+/g, ' '), moves, Boolean(solve.dnf), Boolean(solve.plus2), Boolean(solve.manual), puzzleOf(solve)]);
 }
 
-export function planBackupImport(incoming, existing, skipDuplicates = true) {
-  const seen = new Set(existing.map(solveFingerprint));
+export function combineHistory(existing, added, order = 'date') {
+  if (!added.length || order === 'append') return [...existing, ...added];
+  // Keep undated rows in their original slots and sort only known dates.
+  const rows = [...existing, ...added];
+  const dated = rows.map(row => ({ row, date: recentDate(row) })).filter(item => item.date);
+  const sorted = dated.slice().sort((a,b) => b.date - a.date);
+  let i = 0;
+  return rows.map(row => dated[i]?.row === row ? sorted[i++].row : row);
+}
+
+function importKey(row) {
+  const date = recentDate(row)?.getTime();
+  // Undated manual attempts have almost no identifying information.
+  const weak = !date && !row.source && !row.scramble?.trim() && !row.moves?.length;
+  return JSON.stringify([solveFingerprint(row), date, sessionOf(row), row.source,
+    row.moves, row.unverifiedTime, row.timingApproximate, row.note, weak ? row.id : null]);
+}
+
+export function planBackupImport(incoming, existing, skipDuplicates = true, mergeEdits = false, { preserveOccurrences = false } = {}) {
+  const seen = new Map(), conflicts = [], corrections = new Map();
+  function remember(row) {
+    const key = importKey(row);
+    if (!seen.has(key)) seen.set(key, []);
+    seen.get(key).push(row);
+  }
+  existing.forEach(remember);
   const ids = new Set(existing.map(solve => String(solve.id)));
   let nextId = Date.now(), duplicates = 0;
   const imported = [];
   for (const solve of incoming) {
-    const fingerprint = solveFingerprint(solve);
-    const duplicate = seen.has(fingerprint);
-    if (duplicate) duplicates++;
-    seen.add(fingerprint);
-    if (duplicate && skipDuplicates) continue;
+    const matches = seen.get(importKey(solve)) || [];
+    const same = matches.find(row => JSON.stringify(row.reconstructionEdits) === JSON.stringify(solve.reconstructionEdits));
+    if (same) {
+      // A file can contain multiple distinct attempts with identical data. During a
+      // restore, each local row accounts for at most one occurrence in the file.
+      if (preserveOccurrences) matches.splice(matches.indexOf(same), 1);
+      duplicates++;
+      if (skipDuplicates) continue;
+    } else if (matches.length) {
+      const match = matches.find(row => row.id === solve.id && !row.reconstructionEdits && solve.reconstructionEdits && !corrections.has(row.id));
+      conflicts.push({ existing: match ?? matches[0], incoming: solve, canMerge: !!match });
+      if (mergeEdits && match) {
+        corrections.set(match.id, solve.reconstructionEdits);
+        if (preserveOccurrences) matches.splice(matches.indexOf(match), 1);
+        continue;
+      }
+    }
     let id = solve.id;
     if ((typeof id !== 'string' && typeof id !== 'number') || String(id).trim() === '' || ids.has(String(id))) {
       while (ids.has(String(nextId))) nextId++;
       id = nextId++;
     }
     ids.add(String(id));
-    imported.push({ ...solve, id });
+    const candidate = { ...solve, id };
+    imported.push(candidate);
+    if (!preserveOccurrences) remember(candidate);
   }
-  return { imported, duplicates, total: incoming.length };
+  return { imported, duplicates, total: incoming.length, corrections, conflicts };
 }

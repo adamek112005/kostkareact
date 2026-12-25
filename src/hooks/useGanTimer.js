@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectGan } from '../services/ganCube.js';
-import { computeMoveCount, extractSolveCases, SOLVED_FACELETS } from '../domain/cubeEngine.js';
+import { applyFaceletMove, computeMoveCount, extractSolveCases, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 import { shortcutBlocker } from '../domain/cubeShortcuts.js';
 import { checkCustomStart, parseCustomScramble, MAX_SCRAMBLE_MOVES } from '../domain/customScramble.js';
 import { advanceScrambleTracker, createScrambleTracker, describeScramble, generateScramble, scrambleState } from '../domain/scramble.js';
@@ -19,6 +19,8 @@ import { NEW_SOLVE_MOVE_FORMAT, prepareNewSolveMoves } from '../domain/newSolveM
 const RECONNECT_DELAYS_MS = [1000, 3000, 6000];
 const STABLE_LINK_MS = 30000;
 
+const busy = s => ['running', 'settling', 'saving', 'interrupted'].includes(s.phase);
+
 function measureSolve(s, hostMs, dnf) {
   const calibrated = !s.manual && !dnf ? calibrateSolveMoves(s.moves, hostMs) : { moves: s.moves, duration: null, method: 'host' };
   const ms = calibrated.duration ?? hostMs;
@@ -26,7 +28,7 @@ function measureSolve(s, hostMs, dnf) {
   const count = computeMoveCount(moves);
   const estimated = moves.filter(move => move.approximate).length;
   return {
-    fields: { time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, moves, ...(estimated ? { timingApproximate: true } : {}) },
+    fields: { time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, moves, ...(estimated || calibrated.uncertain ? { timingApproximate: true } : {}), ...(!dnf && (!ms || calibrated.uncertain) ? { unverifiedTime: true } : {}) },
     diagnostics: { method: calibrated.method, hostMs, calibratedMs: calibrated.duration, estimated },
   };
 }
@@ -133,17 +135,19 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   }, [chooseScramble]);
   const nextScramble = useCallback(async (shortcut = false) => {
     const s = current.current;
-    if (s.phase === 'settling' || s.phase === 'saving') return;
+    if (busy(s)) return;
     if (s.index + 1 < s.history.length) { s.index++; chooseScramble(s.history[s.index]); return; }
     const request = s.scrambleRequest = (s.scrambleRequest || 0) + 1;
     s.generating = true; setView(v => ({ ...v, generating: true }));
+    const requestedPhase = s.phase;
     const lastPosition = s.positions.at(-1);
     const connection = s.connection;
     const generation = s.resetGeneration;
     const scramble = await generateScrambleFn();
     if (request !== s.scrambleRequest) return;
-    if (shortcut === true && (s.phase !== 'scrambling' || s.positions.at(-1) !== lastPosition ||
-        s.connection !== connection || s.resetGeneration !== generation || s.gap || s.needsReset || s.deferredSnapshot)) {
+    if (busy(s) || (s.scramble && requestedPhase !== 'idle' && (s.phase !== requestedPhase || s.positions.at(-1) !== lastPosition ||
+        s.connection !== connection || s.resetGeneration !== generation || s.followMoves)) ||
+        (shortcut === true && (s.phase !== 'scrambling' || s.gap || s.needsReset || s.deferredSnapshot))) {
       s.generating = false;
       setView(v => ({ ...v, generating: false }));
       return;
@@ -152,17 +156,52 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   }, [chooseScramble, generateScrambleFn]);
   const previousScramble = useCallback(() => {
     const s = current.current;
-    if (s.phase === 'settling' || s.phase === 'saving') return;
+    if (busy(s)) return;
     if (s.index > 0) { s.index--; chooseScramble(s.history[s.index]); }
   }, [chooseScramble]);
-  const reuseScramble = useCallback(scramble => {
+  const reuseScramble = useCallback((scramble, custom = false) => {
     if (!scramble?.trim()) return;
     const s = current.current;
-    if (s.phase === 'settling' || s.phase === 'saving') return;
+    if (busy(s)) return;
+    if (custom || scramble.trim().split(/\s+/).length < 3) (s.customScrambles ??= new Set()).add(scramble.trim());
     s.history.push(scramble.trim());
     s.index = s.history.length - 1;
     chooseScramble(s.history[s.index]);
   }, [chooseScramble]);
+  const persist = useCallback(async (s, solve, now, pendingResult, resolveSave, rejectSave) => {
+    const { ms, moves, dnf } = solve;
+    try {
+      await onSolveRef.current(solve);
+    } catch (error) {
+      rejectSave(error);
+      s.failed = { solve, now, pendingResult };
+      s.phase = 'interrupted'; s.interruptedAt = now;
+      setView(v => ({ ...v, phase: 'interrupted', elapsed: ms, pendingSolve: null, failedSolve: solve,
+        interrupted: 'Could not save this result. Retry or export it before discarding.' }));
+      return;
+    }
+    s.failed = null;
+    resolveSave();
+    record('solve_finished', { dnf, plus2: Boolean(solve.plus2), manual: Boolean(s.manual), moveCount: moves.length, durationMs: ms });
+    s.postSolveMoves = pendingResult?.extraMoves || null;
+    s.phase = 'idle'; s.manual = false; s.dataUncertain = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, pendingSolve: null, failedSolve: null, lastSolve: solve, interrupted: null }));
+    nextScramble();
+  }, [nextScramble, record]);
+  const retrySave = useCallback(() => {
+    const s = current.current;
+    if (s.phase !== 'interrupted' || !s.failed) return;
+    const { solve, now, pendingResult } = s.failed;
+    s.phase = 'saving';
+    setView(v => ({ ...v, phase: 'saving', pendingSolve: solve, interrupted: null }));
+    let rejectSave;
+    const promise = new Promise((resolve, reject) => {
+      rejectSave = reject;
+      void persist(s, solve, now, pendingResult, resolve, reject);
+    });
+    void promise.catch(() => {});
+    s.saveWait = { id: solve.id, promise, reject: rejectSave };
+    return promise;
+  }, [persist]);
   const finish = useCallback(async (now, dnf = false) => {
     const s = current.current;
     if (s.phase !== 'running') return;
@@ -178,7 +217,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     // prevent one result overwriting another during synchronization.
     const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const solvedAt = new Date(Date.now() - Math.max(0, performance.now() - now)).toISOString();
-    const base = { id, puzzle:'3x3', scramble: s.scramble, dnf, moveFormat: NEW_SOLVE_MOVE_FORMAT, solvedAt };
+    const base = { id, ...(s.customScrambles?.has(s.scramble) ? { customScramble: true } : {}), puzzle:'3x3', scramble: s.scramble, dnf, moveFormat: NEW_SOLVE_MOVE_FORMAT, solvedAt };
     let solve = { ...base, ...timing.fields };
     let resolveSave, rejectSave;
     const savePromise = new Promise((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });
@@ -205,25 +244,23 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       s.phase = 'saving'; setView(v => ({ ...v, phase: 'saving', elapsed: solve.ms, pendingSolve: solve }));
     }
     if (!s.manual) record('solve_timing', timing.diagnostics);
-    const { ms, moves } = solve;
-    try { if (!s.manual) { if (dnf) { try { solve.cases = extractSolveCases(solve); } catch { /* A partial solve may not have complete case data. */ } } else solve.cases = extractSolveCases(solve); } await onSolveRef.current(solve); }
-    catch (error) { rejectSave(error); s.phase = 'interrupted'; s.interruptedAt = now; setView(v => ({ ...v, phase: 'interrupted', elapsed: ms, pendingSolve: null, interrupted: `Could not save solve: ${error.message}. Try saving as DNF or discard the attempt.` })); return; }
-    resolveSave();
-    record('solve_finished', { dnf, plus2: Boolean(solve.plus2), manual: Boolean(s.manual), moveCount: moves.length, durationMs: ms });
-    s.postSolveMoves = pendingResult?.extraMoves || null;
-    s.phase = 'idle'; s.manual = false; s.dataUncertain = false; setView(v => ({ ...v, phase: 'idle', elapsed: ms, manual: false, pendingSolve: null, lastSolve: solve, interrupted: null }));
-    nextScramble();
-  }, [nextScramble, record]);
+    if (!s.manual) {
+      try { solve.cases = extractSolveCases(solve); }
+      catch { record('case_analysis_unavailable', { id }); }
+    }
+    await persist(s, solve, now, pendingResult, resolveSave, rejectSave);
+  }, [persist, record]);
   const resolveInterrupted = useCallback(saveDnf => {
     const s = current.current;
     if (s.phase !== 'interrupted') return;
     s.saveWait?.reject(new Error('The previous solve was not saved.'));
+    s.failed = null;
     s.saveWait = null;
     if (saveDnf) { s.phase = 'running'; finish(s.interruptedAt, true); }
     else {
       s.phase = 'idle'; s.moves = []; s.manual = false; s.dataUncertain = false; s.pendingResult = null;
       s.saveWait = null;
-      setView(v => ({ ...v, phase: 'idle', elapsed: 0, pendingSolve: null, interrupted: null, manual: false }));
+      setView(v => ({ ...v, phase: 'idle', elapsed: 0, failedSolve: null, pendingSolve: null, interrupted: null, manual: false }));
       nextScramble();
     }
   }, [finish, nextScramble]);
@@ -249,6 +286,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         setView(v => ({ ...v, readyToSolve: false }));
         record('early_scramble_move', { move });
         return;
+      }
+      if (s.generating) {
+        s.scrambleRequest++; s.generating = false;
+        setView(v => ({ ...v, generating: false }));
       }
       s.phase = 'running'; s.start = now; s.moves = [{ m: move, t: 0, ...clocks, ...(approximate ? { approximate: true } : {}) }];
       record('solve_started', { move });
@@ -305,7 +346,14 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       // post-solve penalty and must not hide this solved position.
       if (s.phase !== 'running' || s.manual || s.needsReset) return;
       const solved = Array.from({ length: 6 }, (_, index) => s.facelets.slice(index * 9, index * 9 + 9)).every(face => [...face].every(sticker => sticker === face[4]));
-      if (solved && (s.customScrambles?.has(s.scramble) || computeMoveCount(s.moves) >= 3)) void finish(now);
+      if (!solved) return;
+      if (!s.customScrambles?.has(s.scramble) && computeMoveCount(s.moves) < 3) {
+        // Old drills can have long notation but a one- or two-turn solution.
+        // Never allow a solved snapshot alone to bypass the minimum-turn guard.
+        if (!s.moves.length || s.moves.reduce((state, move) => applyFaceletMove(state, move.m), s.target) !== s.facelets) return;
+        (s.customScrambles ??= new Set()).add(s.scramble);
+      }
+      void finish(now);
     };
     const applySnapshot = (snapshot, serial) => {
       const previous = s.facelets;
@@ -649,6 +697,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     record('reset_requested');
     if (s.resetting || s.phase === 'settling' || s.phase === 'saving' || s.phase === 'interrupted') return;
     s.followMoves = null;
+    if (s.generating && s.scramble) {
+      s.scrambleRequest++; s.generating = false;
+      setView(v => ({ ...v, generating: false }));
+    }
     if (s.phase === 'running') {
       resetMoveStream(s);
       s.interruptedAt = performance.now(); s.phase = 'interrupted'; s.needsReset = !s.manual;
@@ -690,5 +742,5 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       current.current.connection = null;
     };
   }, [nextScramble]);
-  return { ...view, beginFollow, cancelFollow, confirmCustom, followMoves:current.current.followMoves, recordShortcut:record, syncing:!!current.current.syncing, needsReset:!!current.current.needsReset, startedAt: current.current.start, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, subscribeShortcuts, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, waitForSave, markDnf: () => finish(performance.now(), true) };
+  return { ...view, beginFollow, cancelFollow, confirmCustom, followMoves:current.current.followMoves, recordShortcut:record, syncing:!!current.current.syncing, needsReset:!!current.current.needsReset, startedAt: current.current.start, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, subscribeShortcuts, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, retrySave, waitForSave, markDnf: () => finish(performance.now(), true) };
 }

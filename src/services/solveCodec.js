@@ -1,4 +1,5 @@
 import { NEW_SOLVE_MOVE_FORMAT } from '../domain/newSolveMoves.js';
+import { packBinaryMoves, unpackBinaryMoves } from './binarySolveMoves.js';
 
 // Only known, plain move objects are packed. Other historical or future
 // representations are preserved verbatim so no metadata is discarded.
@@ -6,6 +7,7 @@ const FIELDS = ['m', 't', 'localTimestamp', 'cubeTimestamp', 'approximate'];
 const MARKER = '__cubert_compact_moves_v1';
 const DELTA_MARKER = '__cubert_compact_moves_v2';
 const PENDING_REF = '__cubert_pending_solve_ref_v1';
+const BINARY_MARKER = '__cubert_binary_moves_v1';
 
 export function equalPlainData(a, b, seen = new WeakMap()) {
   if (Object.is(a, b)) return true;
@@ -77,6 +79,10 @@ export function encodeSolve(solve) {
 
 export function decodeSolve(solve) {
   const packed = solve?.moves;
+  if (packed && !Array.isArray(packed) && typeof packed === 'object' && Object.hasOwn(packed, BINARY_MARKER)) {
+    if (solve.moveFormat !== NEW_SOLVE_MOVE_FORMAT || Object.keys(packed).length !== 1) throw new Error('Invalid compressed move data.');
+    return { ...solve, moves: unpackBinaryMoves(packed[BINARY_MARKER]) };
+  }
   if (solve?.moveFormat === NEW_SOLVE_MOVE_FORMAT && Array.isArray(packed) && packed.some(Array.isArray)) {
     const moves = packed.map(row => {
       if (!Array.isArray(row) || row.length < 2 || row.length > 5 || typeof row[0] !== 'string' || !Number.isFinite(row[1]) || row[1] < 0 || (row.length >= 3 && typeof row[2] !== 'boolean') || (row.length >= 4 && row[3] !== null && typeof row[3] !== 'boolean') || (row.length === 5 && typeof row[4] !== 'boolean')) throw new Error('Invalid timed move data.');
@@ -107,6 +113,18 @@ export function decodeSolve(solve) {
     return move;
   });
   return { ...solve, moves };
+}
+
+// Used only for IndexedDB; exports remain normal, portable JSON. Never round a
+// timestamp or drop an unknown field, and verify every encoded record.
+export function encodeStoredSolve(solve) {
+  const regular = encodeSolve(solve);
+  if (solve?.moveFormat !== NEW_SOLVE_MOVE_FORMAT || regular === solve || !Array.isArray(regular.moves) || !solve.moves.length) return regular;
+  const binary = packBinaryMoves(solve.moves);
+  if (!binary || binary.data.byteLength + 64 >= JSON.stringify(regular.moves).length) return regular;
+  const result = { ...solve, moves: { [BINARY_MARKER]: binary } };
+  if (!equalPlainData(decodeSolve(result), solve)) throw new Error('Could not verify compressed move data.');
+  return result;
 }
 
 export const encodeSolves = solves => solves.map(encodeSolve);
