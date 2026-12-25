@@ -6,7 +6,7 @@ import { createShortcutReader } from '../domain/cubeShortcuts.js';
 import { useGanTimer } from './useGanTimer.js';
 import { applyFaceletMove, SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
-async function setup({ startup, resetGate, saveGate, generateScramble, requestHistory, reconnectDeviceId } = {}) {
+async function setup({ startup, resetGate, saveGate, generateScramble, requestHistory, reconnectDeviceId, returningDeviceId } = {}) {
   const originals = Object.fromEntries(['window', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
   let time = 10000;
@@ -18,7 +18,7 @@ async function setup({ startup, resetGate, saveGate, generateScramble, requestHi
   let latest, renderer, emit;
   const saves = [];
   const commands = [];
-  const connect = async (listener,options) => { emit = listener; startup?.(listener,options); return { deviceName: 'Test', reconnectDeviceId, requestHistory, send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
+  const connect = async (listener,options) => { emit = listener; startup?.(listener,options); return { deviceName: 'Test', reconnectDeviceId: options?.reconnect && returningDeviceId || reconnectDeviceId, requestHistory, send: async type => { commands.push(type); if (type === 'REQUEST_RESET' && resetGate) await resetGate; }, close() {} }; };
   const generate = generateScramble || (async () => 'R U F');
   function Harness() { latest = useGanTimer(solve => { saves.push(solve); return saveGate; }, connect, generate); return null; }
   await act(async () => { renderer = create(React.createElement(Harness)); });
@@ -554,7 +554,217 @@ test('a pause sends no command and an unsolicited checkpoint can still recover t
   } finally { await app.dispose(); }
 });
 
-test('a successful native reconnect cannot resume or validate a solve after a timeout', async t => {
+async function withReconnect(t, check, options = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const doc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {configurable:true, value:{visibilityState:'visible'}});
+  const requests = [];
+  const app = await setup({ reconnectDeviceId:'cube', requestHistory: async (start, count) => requests.push([start,count]), ...options });
+  async function advance(ms) {
+    app.advance(ms);
+    await act(async () => { t.mock.timers.tick(ms); });
+  }
+  async function drop() {
+    await app.send({type:'DISCONNECT', reason:'bluetooth'});
+    assert.equal(app.timer.recovering, true);
+    await advance(1000);
+    assert.equal(app.timer.status, 'connected');
+  }
+  try {
+    await check(app, advance, drop, requests);
+  } finally {
+    await app.dispose();
+    if (doc) Object.defineProperty(globalThis, 'document', doc); else delete globalThis.document;
+  }
+}
+const historyTurn = (serial, move) => ({type:'MOVE', serial, move, fromHistory:true, localTimestamp:null, cubeTimestamp:null});
+
+test('same snapshot resumes on the original phone clock despite a hardware clock reset, including +2', t => withReconnect(t, async (app, advance, drop, requests) => {
+  await startFromRuf(app);
+  const position = app.timer.facelets;
+  const start = app.timer.startedAt;
+  await drop();
+  await app.send(facelets(255, position));
+  assert.equal(app.timer.phase, 'running');
+  assert.equal(app.timer.startedAt, start);
+  assert.ok(!app.timer.interrupted && !app.timer.needsReset);
+  await advance(200);
+  await app.send(move(0, "U'"));
+  await advance(250);
+  await app.send(move(1, "R'"));
+  await advance(500);
+  await app.send(move(2, 'D'));
+  await advance(190);
+  assert.equal(app.saves.length,1);
+  const solve=app.saves[0];
+  assert.equal(solve.ms,1570);
+  assert.equal(solve.plus2,true);
+  assert.equal(solve.reconnected,true);
+  assert.ok(!solve.unverifiedTime && !solve.timingApproximate);
+  assert.deepEqual(solve.moves.map(m=>m.t),[0,1320,1570]);
+  assert.deepEqual(requests,[]);
+  assert.equal(app.timer.getDiagnostics().summary.clockRegressions,1);
+  assert.equal(app.timer.getDiagnostics().summary.successfulResumes,1);
+}));
+
+test('a verified missing move and a buffered live finish preserve the live finish time across serial rollover', t => withReconnect(t, async (app, advance, drop, requests) => {
+  await startFromRuf(app);
+  await drop();
+  await app.send(facelets(0,applyFaceletMove(SOLVED_FACELETS,'R')));
+  await app.send(historyTurn(0, 'B')); // unsolicited history is not trusted
+  await advance(90);
+  assert.deepEqual(requests,[[0,1]]);
+  await app.send(move(1, "R'"));
+  await advance(140);
+  await app.send(historyTurn(0, "U'"));
+  assert.equal(app.timer.phase,'settling');
+  await advance(700);
+  assert.equal(app.saves.length,1);
+  const solve=app.saves[0];
+  assert.deepEqual(solve.moves.map(m=>m.m),["F'","U'","R'"]);
+  assert.equal(solve.ms,1210);
+  assert.ok(!solve.unverifiedTime);
+  assert.ok(solve.timingApproximate && solve.moves[1].approximate);
+  assert.equal(solve.moves[2].t,1210);
+}));
+
+test('a finish known only from history preserves the reconstruction and never claims an exact time', t => withReconnect(t, async (app,advance,drop) => {
+  await startFromRuf(app);
+  await drop();
+  await app.send(facelets(1,SOLVED_FACELETS));
+  await advance(90);
+  await app.send(historyTurn(1,"R'"));
+  await app.send(historyTurn(0,"U'"));
+  await advance(700);
+  assert.equal(app.saves.length,1);
+  assert.equal(app.saves[0].unverifiedTime,true);
+  assert.equal(app.saves[0].timingApproximate,true);
+  assert.deepEqual(app.saves[0].moves.map(m=>m.m),["F'","U'","R'"]);
+}));
+
+test('a live turn before the first reconnect snapshot is applied exactly once', t => withReconnect(t, async (app,advance,drop,requests) => {
+  await startFromRuf(app);
+  await drop();
+  await app.send(move(0,"U'"));
+  await app.send(facelets(0,applyFaceletMove(SOLVED_FACELETS,'R')));
+  await app.send(move(0,"U'"));
+  await advance(80);
+  await app.send(move(1,"R'"));
+  await advance(700);
+  assert.deepEqual(app.saves[0].moves.map(m=>m.m),["F'","U'","R'"]);
+  assert.equal(app.saves[0].ms,1200);
+  assert.deepEqual(requests,[]);
+}));
+
+test('unverified positions or partial histories only offer saving the original prefix as DNF', t => withReconnect(t, async (app,advance,drop) => {
+  await startFromRuf(app);
+  await drop();
+  await app.send(facelets(0,SOLVED_FACELETS));
+  await advance(90);
+  await app.send(historyTurn(0,"U'"));
+  assert.equal(app.timer.phase,'interrupted');
+  assert.equal(app.timer.recovering,false);
+  assert.equal(app.timer.getDiagnostics().summary.lastRejoin,'position_mismatch');
+  await act(async()=>app.timer.resolveInterrupted(true));
+  assert.deepEqual(app.saves[0].moves.map(m=>m.m),["F'"]);
+  assert.ok(app.saves[0].dnf && app.saves[0].incompleteMoves);
+}));
+
+test('expired recovery ignores late history and does not resurrect a cancelled attempt', t => withReconnect(t, async (app,advance,drop) => {
+  await startFromRuf(app);
+  await drop();
+  await app.send(facelets(1,SOLVED_FACELETS));
+  await advance(3600);
+  assert.equal(app.timer.recovering,false);
+  assert.equal(app.timer.phase,'interrupted');
+  assert.equal(app.timer.getDiagnostics().summary.lastRejoin,'missing_moves');
+  await act(async()=>app.timer.resolveInterrupted(false));
+  await app.send(historyTurn(0,"U'"));
+  await app.send(historyTurn(1,"R'"));
+  assert.equal(app.saves.length,0);
+  assert.equal(app.timer.phase,'scrambling');
+}));
+
+test('Gen4 disconnect at #13: fill #14–20 in reverse, ignore padding, and apply #21 just once', t => withReconnect(t, async (app,advance,drop,requests) => {
+  const scramble = "R U F R U R' U' F' L";
+  await app.send(facelets(3,SOLVED_FACELETS));
+  await act(async()=>app.timer.reuseScramble(scramble));
+  let serial = 3;
+  for (const m of scramble.split(' ')) {
+    await advance(80);
+    await app.send(move(++serial,m));
+  }
+  await advance(1100);
+  await app.send(move(++serial,"L'"));
+  assert.equal(serial,13);
+  await advance(2069);
+  await drop();
+  await app.send(facelets(20,applyFaceletMove(SOLVED_FACELETS,'R')));
+  await advance(90);
+  assert.deepEqual(requests,[[14,7]]);
+  await app.send({...move(21,"R'"),cubeTimestamp:10});
+  await app.send(historyTurn(21,"F'")); // padding outside the requested range
+  const gap = "F U R U' R' F' U'".split(' ');
+  for(let i=gap.length-1;i>=0;i--) await app.send(historyTurn(14+i,gap[i]));
+  assert.equal(app.timer.phase,'settling');
+  await advance(700);
+  assert.equal(app.saves.length,1);
+  const solve=app.saves[0];
+  assert.deepEqual(solve.moves.map(m=>m.m),["L'",...gap,"R'"]);
+  assert.equal(solve.ms,3159);
+  assert.equal(solve.moves.filter(m=>m.approximate).length,7);
+  assert.ok(!solve.unverifiedTime);
+  assert.ok(solve.moves.every((m,i)=>!i||m.t>=solve.moves[i-1].t));
+  assert.equal(app.timer.getDiagnostics().summary.clockRegressions,1);
+}));
+
+test('a different cube cannot resume a solve, even with matching position and serial', t => withReconnect(t, async (app,advance) => {
+  await startFromRuf(app);
+  const position=app.timer.facelets;
+  await app.send({type:'DISCONNECT',reason:'bluetooth'});
+  await advance(1000);
+  await app.send(facelets(255,position));
+  assert.equal(app.timer.status,'disconnected');
+  assert.equal(app.timer.phase,'interrupted');
+  assert.equal(app.timer.getDiagnostics().summary.lastRejoin,'wrong_device');
+  assert.equal(app.saves.length,0);
+}, {returningDeviceId:'other'}));
+
+test('preserves a turn received during the connection handshake before position sync', t => withReconnect(t, async (app,advance,drop) => {
+  await startFromRuf(app);
+  await drop();
+  assert.equal(app.timer.phase,'running');
+  await advance(150);
+  await app.send(move(1,"R'"));
+  await advance(700);
+  assert.equal(app.saves[0].ms,1270);
+  assert.equal(app.saves[0].moves.length,3);
+}, { startup:(emit, options) => {
+  if (!options.reconnect) return;
+  assert.equal(options.resumeSerial,255);
+  options.onSynchronizing();
+  emit(move(0,"U'"));
+  emit(facelets(0,applyFaceletMove(SOLVED_FACELETS,'R')));
+}}));
+
+test('a later gap also needs a position checkpoint before the history can finish a solve', t => withReconnect(t, async (app,advance,drop) => {
+  await startFromRuf(app);
+  const position=app.timer.facelets;
+  await drop();
+  await app.send(move(1,"R'"));
+  await app.send(facelets(255,position));
+  await advance(90);
+  await app.send(historyTurn(0,"U'"));
+  assert.equal(app.timer.recovering,true);
+  assert.equal(app.saves.length,0);
+  assert.deepEqual(app.commands,['REQUEST_FACELETS']);
+  await app.send(facelets(1,SOLVED_FACELETS));
+  await advance(700);
+  assert.equal(app.saves.length,1);
+  assert.deepEqual(app.saves[0].moves.map(m=>m.m),["F'","U'","R'"]);
+}));
+
+test('reconnection without all intermediate moves cannot validate a solve from a solved snapshot', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { visibilityState: 'visible' } });

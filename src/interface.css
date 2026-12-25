@@ -300,6 +300,9 @@ body:has(.training-page) { overflow:hidden; }
   .stats-overlay:has(> .bottom-nav) .overview-page .stats-overview { height:21rem; }
 }
 .app .recent-solve-card:not([data-custom]) { border-color:var(--divider); border-radius:var(--radius-card); }
+.solve-recovery { text-align:center; }
+.solve-recovery .recovery-time { display:block; font-size:clamp(2rem,8vw,3rem); font-variant-numeric:tabular-nums; }
+.solve-recovery .csv-actions { justify-content:center; margin-top:1rem; }
 .recent-solve-card:not([data-custom]) .recent-solve-time { font-size:1.12rem; font-weight:750; }
 .recent-solve-card[data-penalty=dnf]:not([data-custom]) .recent-solve-time { color:var(--danger); }
 .recent-solve-card[data-penalty=plus]:not([data-custom]) .recent-solve-time { color:var(--warning); }

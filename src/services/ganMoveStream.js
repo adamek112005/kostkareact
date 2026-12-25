@@ -10,11 +10,17 @@ function generation(connection) {
   return null;
 }
 
-export function installGanMoveStream(connection, record) {
+export function installGanMoveStream(connection, record, resumeSerial = null) {
   const gen = generation(connection);
   const driver = connection.driver;
   const transport = { generation: gen };
   const supportsHistory = gen === 3 || gen === 4;
+  // During a same-device recovery only, let the decoder pass turns received
+  // before the position reply. The recovery buffer verifies them before use.
+  if ((supportsHistory || gen === 2) && Number.isInteger(resumeSerial) && resumeSerial >= 0 && resumeSerial < 256 && driver?.lastSerial === -1) {
+    driver.lastSerial = resumeSerial;
+    record('rejoin_decoder_seeded', { serial: resumeSerial, generation: gen });
+  }
   if (supportsHistory) {
     if (!Array.isArray(driver.moveBuffer) || !['evictMoveBuffer', 'injectMissedMoveToBuffer', 'checkIfMoveMissed', 'requestMoveHistory'].every(k => typeof driver[k] === 'function')) {
       throw new Error('Unsupported Bluetooth driver revision.');

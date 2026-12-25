@@ -209,7 +209,7 @@ export function AppView({ originalSessionId, sessions, timer, solvesState, auth,
   }
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
-  const appUpdate = useAppUpdates(!running);
+  const appUpdate = useAppUpdates(!running && !timer.recovering);
   function disconnectInactiveCube(reason = 'inactivity') {
     if (timer.phase === 'running') timer.markDnf();
     timer.disconnect(reason);
@@ -394,7 +394,7 @@ export function AppView({ originalSessionId, sessions, timer, solvesState, auth,
       className={`app${running ? ' is-solving' : ''}${editing ? ' editing-home' : ''}${editing && editor.selected ? ' editing-item' : ''}`}>
       <div className="home-notices" ref={notices}>
         {!running && appUpdate && <Notice homeProps={item('notice')} key={`app-update-${appUpdate.versionCode}`} icon="Download" title={`Cubert ${appUpdate.versionName} is available`}><a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
-        {timer.message && <CubeNotice homeProps={item('notice')} key={timer.message} message={timer.message} />}
+        {timer.message && !timer.recovering && <CubeNotice homeProps={item('notice')} key={timer.message} message={timer.message} />}
         {solvesState.recovery && <HistoryRescue state={solvesState} sessions={sessions.list}/>}
         {error && !solvesState.recovery && <Notice homeProps={item('notice')} role="alert" key={error}>{error}</Notice>}
         {auth.error && <Notice homeProps={item('notice')} role="alert" title="Account error" key={auth.error}>{auth.error}</Notice>}
@@ -447,7 +447,7 @@ export function AppView({ originalSessionId, sessions, timer, solvesState, auth,
         <div className={`timer-result${showTimerMetrics || editing ? ' has-metrics' : ''}`}>
           <div {...item('timer')} className={`timer-display ${timer.phase}`} aria-label={inspection.active ? 'Inspection time remaining' : running && hideTime ? 'Time hidden' : undefined}>
             {inspection.active ? (inspection.remaining / 1000).toFixed(2)
-              : running && hideTime ? <span className="masked-time" role="status">
+              : (running || timer.recovering) && hideTime ? <span className="masked-time" role="status">
                 <svg viewBox="0 0 100 24" fill="currentColor" aria-hidden="true">
                   {[8, 24, 76, 92].map(x => <circle key={x} cx={x} cy="12" r="4.5" />)}
                   <path transform="translate(38)" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
@@ -580,7 +580,14 @@ export function AppView({ originalSessionId, sessions, timer, solvesState, auth,
       </Modal>}
       {showDeleteAll && <Modal title="Delete all solves?" className="disconnect-window" onClose={() => { if (!deletingAll) setShowDeleteAll(false); }}><p>Permanently delete {sessions.rows(showDeleteAll).length} solves from <strong>{showDeleteAll==='all'?'all sessions':sessions.list.find(s=>s.id===showDeleteAll)?.name}</strong>? This cannot be undone.</p><p>Export solves first if you want to keep a copy.</p>{deleteAllError && <p role="alert" className="error">{deleteAllError}</p>}<div className="disconnect-actions"><button disabled={deletingAll} onClick={() => setShowDeleteAll(false)}>Cancel</button><button className="disconnect-confirm" disabled={deletingAll || ['running', 'settling', 'saving'].includes(timer.phase)} onClick={confirmDeleteAll}>{deletingAll ? 'Deleting…' : 'Delete all solves'}</button></div></Modal>}
       {timer.interrupted && timer.failedSolve && <UnsavedSolve timer={timer} solve={assign(timer.failedSolve, originalSessionId ?? sessions.activeId)} sessions={sessions.list}/>}
-      {timer.interrupted && !timer.failedSolve && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
+      {timer.recovering && <Modal title="Recovering solve" onClose={() => {}} showHeader={false} className="solve-recovery">
+        <h2>{timer.status === 'connected' ? 'Checking moves…' : 'Reconnecting cube…'}</h2>
+        {!hideTime && <strong className="recovery-time"><RunningTime startedAt={timer.startedAt} /></strong>}
+        <p role="status">The timer is still running. Keep the cube close. Cubert will verify the moves before resuming.</p>
+        {timer.canRejoin && <button className="primary-action" onClick={() => timer.connect()}>Reconnect same cube</button>}
+        <div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Stop and save DNF</button></div>
+      </Modal>}
+      {timer.interrupted && !timer.failedSolve && !timer.recovering && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} onDisconnect={() => disconnectInactiveCube('user')} running={running} />}
       {customOpen && <CustomScramble timer={timer} onClose={closeCustom} />}
       {rotation.request && <aside key={rotation.request.id} className="rotation-prompt timed-notice"

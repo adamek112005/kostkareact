@@ -7,6 +7,7 @@ import { advanceScrambleTracker, createScrambleTracker, describeScramble, genera
 import { observeCubeMove } from '../domain/observeCubeMove.js';
 import { cubeSerial, compareCubeSerial, shouldRebaseInitialSerial } from '../domain/cubeSerial.js';
 import { distance, isPreMoveSnapshot, resetMoveStream, updateRecovery } from '../domain/cubeRecovery.js';
+import { startRecovery, collectRecovery, stopRecovery } from '../domain/solveRecovery.js';
 import { queuedMoveTime, restoreRecoveredClock, usableLocalTimestamp } from '../domain/cubeMoveTime.js';
 import { calibrateSolveMoves } from '../domain/calibrateSolveMoves.js';
 import { createCubeDiagnostics } from '../domain/cubeDiagnostics.js';
@@ -22,13 +23,19 @@ const STABLE_LINK_MS = 30000;
 const busy = s => ['running', 'settling', 'saving', 'interrupted'].includes(s.phase);
 
 function measureSolve(s, hostMs, dnf) {
-  const calibrated = !s.manual && !dnf ? calibrateSolveMoves(s.moves, hostMs) : { moves: s.moves, duration: null, method: 'host' };
+  // Use one monotonic phone clock across links. A new Bluetooth connection
+  // can restart the hardware clock, making a single linear fit unsafe.
+  const resumed = !s.manual && s.resumed;
+  const calibrated = !s.manual && !dnf && !resumed ? calibrateSolveMoves(s.moves, hostMs)
+    : { moves: s.moves, duration: null, method: resumed ? 'host-continuous' : 'host' };
+  const uncertain = calibrated.uncertain || (resumed &&
+    (s.clockUncertain || s.moves[0]?.approximate || s.moves.at(-1)?.approximate));
   const ms = calibrated.duration ?? hostMs;
   const moves = prepareNewSolveMoves(calibrated.moves);
   const count = computeMoveCount(moves);
   const estimated = moves.filter(move => move.approximate).length;
   return {
-    fields: { time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, moves, ...(estimated || calibrated.uncertain ? { timingApproximate: true } : {}), ...(!dnf && (!ms || calibrated.uncertain) ? { unverifiedTime: true } : {}) },
+    fields: { time: Number((ms / 1000).toFixed(2)), ms, count, tps: ms ? Number((count / (ms / 1000)).toFixed(2)) : 0, moves, ...(estimated || calibrated.uncertain ? { timingApproximate: true } : {}), ...(!dnf && (!ms || uncertain) ? { unverifiedTime: true } : {}), ...(resumed ? { reconnected: true } : {}), ...(dnf && s.incomplete ? { incompleteMoves: true } : {}) },
     diagnostics: { method: calibrated.method, hostMs, calibratedMs: calibrated.duration, estimated },
   };
 }
@@ -58,6 +65,22 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     return pending && pending.id === id ? pending.promise : Promise.resolve();
   }, []);
   onSolveRef.current = onSolve;
+  const failRecovery = useCallback((r, reason) => {
+    const s = current.current;
+    if (!r || r !== s.rejoin) return;
+    record('rejoin_failed', { reason, turns: r.turns.size, elapsedMs: Math.round(performance.now()-r.started) });
+    stopRecovery(s);
+    s.syncing = false;
+    s.needsReset = true;
+    const checkpoint = r.checkpoints.get(Math.max(...r.checkpoints.keys()));
+    if (checkpoint) {
+      s.facelets = checkpoint.facelets;
+      s.lastSerial = checkpoint.serial;
+    }
+    setView(v => ({ ...v, facelets: s.facelets,
+      interrupted: 'Could not verify the full move sequence. You can keep the recorded part as a DNF.',
+      message: 'Solve the cube and press Reset before continuing.' }));
+  }, [record]);
   const shortcutListener = useRef(null);
   const subscribeShortcuts = useCallback(listener => {
     const notify = event => {
@@ -240,7 +263,8 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         return;
       }
       if (pendingResult.clockRestored) timing = measureSolve(s, hostMs, false);
-      solve = { ...base, ...timing.fields, ...(pendingResult.plus2 ? { plus2: true } : {}) };
+      solve = { ...base, ...timing.fields, ...(pendingResult.plus2 ? { plus2: true } : {}),
+        ...(pendingResult.uncertainPenalty && !pendingResult.plus2 ? { unverifiedTime: true, uncertainPenalty: true } : {}) };
       s.phase = 'saving'; setView(v => ({ ...v, phase: 'saving', elapsed: solve.ms, pendingSolve: solve }));
     }
     if (!s.manual) record('solve_timing', timing.diagnostics);
@@ -253,6 +277,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
   const resolveInterrupted = useCallback(saveDnf => {
     const s = current.current;
     if (s.phase !== 'interrupted') return;
+    if (s.rejoin) {
+      record('rejoin_failed', { reason: 'cancelled' });
+      stopRecovery(s);
+    }
     s.saveWait?.reject(new Error('The previous solve was not saved.'));
     s.failed = null;
     s.saveWait = null;
@@ -263,11 +291,12 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       setView(v => ({ ...v, phase: 'idle', elapsed: 0, failedSolve: null, pendingSolve: null, interrupted: null, manual: false }));
       nextScramble();
     }
-  }, [finish, nextScramble]);
+  }, [finish, nextScramble, record]);
   const startManual = useCallback(() => {
     const s = current.current;
     if (statusRef.current !== 'disconnected' || s.connection || ['running', 'settling', 'saving', 'interrupted'].includes(s.phase) || s.generating || !s.scramble) return;
     clearTimeout(reconnectTimer.current);
+    s.resumed = s.incomplete = s.clockUncertain = false;
     s.manual = true; s.dataUncertain = false; s.start = performance.now(); s.moves = []; s.phase = 'running';
     setView(v => ({ ...v, phase: 'running', elapsed: 0, manual: true, message: '' }));
   }, []);
@@ -291,6 +320,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         s.scrambleRequest++; s.generating = false;
         setView(v => ({ ...v, generating: false }));
       }
+      s.resumed = s.incomplete = s.clockUncertain = false;
       s.phase = 'running'; s.start = now; s.moves = [{ m: move, t: 0, ...clocks, ...(approximate ? { approximate: true } : {}) }];
       record('solve_started', { move });
     } else if (s.phase === 'correcting' || s.phase === 'postsolve-correcting') {
@@ -303,6 +333,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       }
     } else if ((s.phase === 'settling' || s.phase === 'saving' || s.phase === 'idle') && s.pendingResult) {
       s.pendingResult.extraMoves.push(move);
+      if (s.resumed && (approximate || s.moves.at(-1)?.approximate)) {
+        s.pendingResult.uncertainPenalty = true;
+        return;
+      }
       if (now >= s.pendingResult.endedAt && now - s.pendingResult.endedAt <= POST_SOLVE_PENALTY_MS && !s.pendingResult.plus2) {
         s.pendingResult.plus2 = true;
         setView(v => ({ ...v, pendingSolve: v.pendingSolve ? { ...v.pendingSolve, plus2: true } : null }));
@@ -311,7 +345,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       s.moves.push({ m: move, t: Math.max(0, Math.round(now - s.start)), ...clocks, ...(approximate ? { approximate: true } : {}) });
     }
   }, [armScramble, record]);
-  const handleEvent = useCallback(event => {
+  const handleEvent = useCallback((event, replayItem) => {
     const s = current.current;
     if (!event || typeof event !== 'object') { record('invalid_event'); return; }
     if (event.type === 'MOVE') record('move_received', { move: typeof event.move === 'string' ? event.move : typeof event.latestAlgLeaf?.toString === 'function' ? event.latestAlgLeaf.toString() : '', serial: Number.isFinite(event.serial) ? event.serial : null, localTimestamp: Number.isFinite(event.localTimestamp) ? event.localTimestamp : null, cubeTimestamp: Number.isFinite(event.cubeTimestamp) ? event.cubeTimestamp : null });
@@ -332,11 +366,19 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       s.syncing = false;
       s.earlyShortcuts = null;
       if (s.gap && s.pendingResult) s.pendingResult.invalid = true;
+      const interrupted = s.phase === 'running' && !s.manual;
+      if (s.rejoin) failRecovery(s.rejoin, 'link_lost_again');
+      if (interrupted) {
+        s.incomplete = true;
+        if (event.reason === 'bluetooth') {
+          const r = startRecovery(s, failRecovery);
+          if (r) record('rejoin_started', { serial: r.base, turns: s.moves.length, pending: r.pendingMoves.size });
+        }
+      }
       resetMoveStream(s);
       clearTimeout(s.armTimer);
       s.resetGeneration = (s.resetGeneration || 0) + 1; s.resetting = false;
       s.connection?.close(event.reason === 'pagehide' ? 'pagehide' : 'disconnect_event'); s.connection = null;
-      const interrupted = s.phase === 'running' && !s.manual;
       if (interrupted) { s.interruptedAt = performance.now(); s.phase = 'interrupted'; }
       s.needsReset = true;
       setView(v => ({ ...v, status: 'disconnected', battery: null, ...(interrupted ? { phase: 'interrupted', elapsed: Math.max(0, s.interruptedAt - s.start), interrupted: 'The cube disconnected during your solve. Its final state is unknown.' } : {}), message: 'Cube disconnected. Solve the cube and press Reset after reconnecting.' })); return;
@@ -495,7 +537,15 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     const move = normalizeCubeEventMove(rawMove);
     if (!move) { shortcutListener.current?.(null); record('move_rejected', { reason: 'unsupported_notation', move: typeof rawMove === 'string' ? rawMove : '' }); return; }
     const processMove = (item) => {
-      const timing = queuedMoveTime(item, s);
+      const timing = item.timing ?? queuedMoveTime(item, s);
+      if (Number.isFinite(timing.cubeTime)) {
+        if (Number.isFinite(s.lastObservedClock) && timing.cubeTime < s.lastObservedClock) {
+          record('cube_clock_regression', { previous: s.lastObservedClock, current: timing.cubeTime,
+            serial: item.serial, afterReconnect: !!s.watchClock });
+        }
+        s.lastObservedClock = timing.cubeTime;
+        s.watchClock = false;
+      }
       const recoveredDuringSolve = timing.approximate && (s.phase === 'armed' || s.phase === 'running');
       if (recoveredDuringSolve) s.timingApproximate = true;
       s.lastCubeTimestamp = timing.cubeTime;
@@ -530,6 +580,10 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         else s.earlyShortcuts.length = 0;
       } else shortcutListener.current?.(report);
     };
+    if (replayItem) {
+      processMove(replayItem);
+      return;
+    }
     const serial = cubeSerial(event.serial);
     const at = performance.now();
     const localTimestamp = usableLocalTimestamp(event.localTimestamp, at);
@@ -572,11 +626,12 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       processMove(queued);
     }
     recover();
-  }, [applyMove, armScramble, finish, record]);
+  }, [applyMove, armScramble, finish, record, failRecovery]);
   useEffect(() => {
     // When the document is being left or placed in the back-forward cache,
     // timers may stop entirely. Release a live connection while still able to.
     const onPageHide = () => {
+      failRecovery(current.current.rejoin, 'pagehide');
       clearTimeout(reconnectTimer.current);
       connectAttempt.current++;
       if (current.current.connection) handleEvent({ type: 'DISCONNECT', reason: 'pagehide' });
@@ -584,12 +639,13 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     };
     window.addEventListener('pagehide', onPageHide);
     return () => window.removeEventListener('pagehide', onPageHide);
-  }, [handleEvent]);
+  }, [handleEvent, failRecovery]);
   const connect = useCallback(async (options = {}, retry = 0) => {
     if (current.current.connection || current.current.manual) return;
+    if (current.current.rejoin) options = { ...options, expectedDeviceId: current.current.rejoin.device };
     clearTimeout(reconnectTimer.current);
     const attempt = ++connectAttempt.current;
-    let connectedAt = null, lostDuringSetup = false;
+    let connectedAt = null, lostDuringSetup = false, deviceMismatch = false;
     const queueReconnect = (id, index) => {
       const token = connectAttempt.current;
       const canRetry = () => token === connectAttempt.current && !current.current.connection &&
@@ -597,6 +653,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       if (!id || !canRetry()) return;
       const delayMs = RECONNECT_DELAYS_MS[index];
       if (delayMs == null) {
+        failRecovery(current.current.rejoin, 'reconnect_exhausted');
         record('reconnect_exhausted', { attempts: index });
         setView(v => ({ ...v, message: 'Could not reconnect. Wake the cube and press Connect.' }));
         return;
@@ -615,11 +672,48 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     shortcutListener.current?.(null);
     record(options.reconnect ? 'reconnect_requested' : 'connect_requested', { attempt: retry || undefined });
     setView(v => ({ ...v, status: 'connecting', message: '' }));
-    const safeHandleEvent = event => {
+    const acceptRecoveryEvent = (r, event, now) => {
+      if (state.rejoin !== r) return;
+      if (!r.connection) {
+        // Events can arrive before connectCube resolves. Check the identity
+        // of the returned connection before touching the attempt.
+        if (r.queued.length >= 128) return failRecovery(r, 'queue_full');
+        r.queued.push({event, now});
+        return;
+      }
+      const items = collectRecovery(r, event, now, record);
+      if (!items) return;
+      stopRecovery(state);
+      state.lastSerial = r.base;
+      state.lastMoveAt = r.lastAt;
+      state.lastCubeTimestamp = r.clock;
+      state.facelets = r.position;
+      state.resumed = true;
+      state.incomplete = state.syncing = state.restorePrefix = state.needsReset = false;
+      state.clockUncertain ||= Math.abs((Date.now() - r.wall) - (performance.now() - r.started)) > 1000;
+      state.phase = 'running';
+      record('rejoin_verified', { serial: r.base, turns: items.length, history: items.filter(item => item.recovered).length,
+        elapsedMs: Math.round(performance.now()-r.started), clockUncertain: state.clockUncertain });
+      setView(v => ({ ...v, phase: 'running', interrupted: null, facelets: r.position,
+        elapsed: performance.now() - state.start, message: 'Connection restored. Move sequence verified.' }));
+      for (const item of items) {
+        handleEvent({ type:'MOVE', ...item, fromHistory: item.recovered }, item);
+      }
+    };
+    const safeHandleEvent = (event, receivedAt = performance.now()) => {
       if (attempt !== connectAttempt.current || lostDuringSetup) return;
       try {
         const s = current.current;
         const id = s.connection?.reconnectDeviceId;
+        if (s.rejoin && event?.type === 'DISCONNECT' && connectedAt === null) {
+          lostDuringSetup = true;
+          record('rejoin_setup_lost');
+          return;
+        }
+        if (s.rejoin && ['FACELETS','MOVE','POSITION_MISSING'].includes(event?.type)) {
+          acceptRecoveryEvent(s.rejoin, event, receivedAt);
+          return;
+        }
         handleEvent(event);
         if (event?.type !== 'DISCONNECT') return;
         // A failed handshake is handled by the same catch as a failed connect.
@@ -627,13 +721,14 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
         ++connectAttempt.current;
         if (event.reason !== 'bluetooth') return;
         // A link which drops immediately after reconnect still spends a retry.
-        // Reconnecting never restarts an interrupted attempt.
+        // Only a validated recovery can resume a timed attempt.
         queueReconnect(id, performance.now() - connectedAt < STABLE_LINK_MS ? retry : 0);
       }
       catch (error) {
         const s = current.current;
         record('event_handler_error', { eventType: typeof event?.type === 'string' ? event.type : 'unknown', error: error?.name || 'Error' });
         if (event?.type !== 'MOVE' && event?.type !== 'FACELETS') return;
+        failRecovery(s.rejoin, 'event_error');
         resetMoveStream(s);
         s.needsReset = s.dataUncertain = true;
         if (s.pendingResult) s.pendingResult.invalid = true;
@@ -642,20 +737,34 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       }
     };
     try {
-      const connection = await connectCube(safeHandleEvent, { ...options, onDiagnostic: record, onSynchronizing: () => {
+      const connection = await connectCube(safeHandleEvent, { ...options, resumeSerial: state.rejoin?.base, onDiagnostic: record, onSynchronizing: () => {
         if (attempt !== connectAttempt.current || lostDuringSetup) return;
         state.syncing = true;
         state.needsReset = true;
         record('position_sync_started');
         setView(v=>({...v}));
-      }, isSolving: () => ['running', 'settling', 'saving'].includes(current.current.phase) });
+      }, isSolving: () => !!current.current.rejoin || ['running', 'settling', 'saving'].includes(current.current.phase) });
       if (attempt !== connectAttempt.current) { connection.close('pagehide'); return; }
       if (lostDuringSetup) { connection.close('disconnect_event'); throw new Error('Cube disconnected during setup.'); }
+      const r = state.rejoin;
+      const identity = connection.deviceId || connection.reconnectDeviceId;
+      if (r && (identity !== r.device || r.generation !== connection.generation)) {
+        deviceMismatch = true;
+        connection.close('unexpected_device');
+        failRecovery(r, 'wrong_device');
+        throw new Error('The reconnected cube does not match the previous one.');
+      }
       connectedAt = performance.now();
+      state.watchClock = !!options.reconnect || !!r;
+      if (!state.watchClock) state.lastObservedClock = null;
       current.current.connection = connection; record('connect_success', { reconnect: !!options.reconnect, attempt: retry || undefined });
       const reports = state.earlyShortcuts;
       state.earlyShortcuts = null;
       setView(v => ({ ...v, status: 'connected', deviceName: connection?.deviceName || '', message: !state.syncing && state.needsReset ? 'Connected. Solve the cube and press Reset before continuing.' : v.message }));
+      if (r) {
+        r.connection = connection;
+        for (const item of r.queued.splice(0)) safeHandleEvent(item.event, item.now);
+      }
       if (reports?.length && !shortcutBlocker(state) && performance.now()-reports[0].at <= 550) {
         for (const report of reports) shortcutListener.current?.(report);
       }
@@ -664,18 +773,20 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       if (attempt !== connectAttempt.current) return;
       state.syncing = false;
       state.earlyShortcuts = null;
+      if (state.rejoin) state.rejoin.queued = [];
       ++connectAttempt.current;
       const status = /^GATT disconnected: (\d+)$/.exec(error?.message);
       record('connect_failed', { error: error?.name || 'Error', reconnect: !!options.reconnect,
         attempt: retry || undefined, gattStatus: status ? Number(status[1]) : undefined });
       setView(v => ({ ...v, status: 'disconnected', battery: null, message: error?.message || 'Connection failed.' }));
-      if (options.reconnect) queueReconnect(options.expectedDeviceId, retry);
+      if (options.reconnect && !deviceMismatch) queueReconnect(options.expectedDeviceId, retry);
     }
-  }, [handleEvent, connectCube, record, finish]);
+  }, [handleEvent, connectCube, record, finish, failRecovery]);
   const disconnect = useCallback((reason = 'user') => {
     const s = current.current;
     connectAttempt.current++;
     clearTimeout(reconnectTimer.current);
+    failRecovery(s.rejoin, 'disconnect_requested');
     s.syncing = false; s.earlyShortcuts = null; s.followMoves = null;
     shortcutListener.current?.(null);
     record('disconnect_requested', { reason });
@@ -690,7 +801,7 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
     setView(v => ({ ...v, status: 'disconnected', battery: null, ...(interrupted ? {
       phase: 'interrupted', elapsed: Math.max(0, s.interruptedAt - s.start), interrupted: 'The cube was disconnected during your solve.',
     } : {}) }));
-  }, [record]);
+  }, [record, failRecovery]);
   const reset = useCallback(async () => {
     const s = current.current;
     shortcutListener.current?.(null);
@@ -736,11 +847,14 @@ export function useGanTimer(onSolve, connectCube = connectGan, generateScrambleF
       connectAttempt.current++;
       clearTimeout(reconnectTimer.current);
       clearTimeout(current.current.armTimer);
+      stopRecovery(current.current);
       resetMoveStream(current.current);
       current.current.resetGeneration = (current.current.resetGeneration || 0) + 1;
       current.current.connection?.close('app_unmount');
       current.current.connection = null;
     };
   }, [nextScramble]);
-  return { ...view, beginFollow, cancelFollow, confirmCustom, followMoves:current.current.followMoves, recordShortcut:record, syncing:!!current.current.syncing, needsReset:!!current.current.needsReset, startedAt: current.current.start, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, subscribeShortcuts, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, retrySave, waitForSave, markDnf: () => finish(performance.now(), true) };
+  return { ...view, recovering: !!current.current.rejoin,
+    canRejoin: !!current.current.rejoin && !current.current.rejoin.auto && view.status === 'disconnected',
+    beginFollow, cancelFollow, confirmCustom, followMoves:current.current.followMoves, recordShortcut:record, syncing:!!current.current.syncing, needsReset:!!current.current.needsReset, startedAt: current.current.start, connect, disconnect, reset, nextScramble, previousScramble, reuseScramble, subscribeMoves, subscribeShortcuts, getDiagnostics, clearDiagnostics, startManual, stopManual, resolveInterrupted, retrySave, waitForSave, markDnf: () => finish(performance.now(), true) };
 }

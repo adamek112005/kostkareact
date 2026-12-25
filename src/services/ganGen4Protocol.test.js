@@ -9,7 +9,7 @@ const { connectGanCube } = require('smartcube-web-bluetooth');
 
 // Test the pinned library with an encrypted, synthetic Gen4 notification.
 // The fake MAC and packet data do not belong to a real device.
-async function withDriver(gen, check) {
+async function withDriver(gen, check, resumeSerial = null) {
   const mac = '00:11:22:33:44:55';
   const salt = mac.split(':').map(value => parseInt(value, 16)).reverse();
   const rootKey = [1, 2, 66, 40, 49, 145, 22, 7, 32, 5, 24, 84, 66, 17, 18, 83];
@@ -52,7 +52,7 @@ async function withDriver(gen, check) {
   try {
     connection = await connectGanCube(async () => mac);
     const records = [];
-    const stream = installGanMoveStream(connection, (type, details) => records.push({ type, ...details }));
+    const stream = installGanMoveStream(connection, (type, details) => records.push({ type, ...details }), resumeSerial);
     assert.equal(stream.generation, gen);
     const events = [];
     const subscription = connection.events$.subscribe(event => events.push(event));
@@ -60,6 +60,11 @@ async function withDriver(gen, check) {
       const bytes = encrypt(data);
       await listeners.get('characteristicvaluechanged')({ target: { value: new DataView(bytes.buffer) } });
     };
+    if (resumeSerial !== null) {
+      const first = new Uint8Array(20);
+      first.set([1,7,10,0,0,0,10,0,2]);
+      await emit(first);
+    }
     const snapshot = new Uint8Array(20);
     const offset = ({ 2: 12, 3: 40, 4: 32 })[gen];
     if (gen === 2) { snapshot[0] = 0x40; setBits(snapshot, 4, 8, 10); }
@@ -89,6 +94,13 @@ test('Gen1 recovers from short polling errors quickly and backs off on persisten
   assert.deepEqual(retries, [30, 60, 120, 2000]);
   assert.equal(records.filter(type => type === 'poll_failed').length, 3);
 });
+
+test('same-cube Gen4 reconnect preserves turns received before the first position', () => withDriver(4, async ({events,records}) => {
+  assert.deepEqual(events.map(e=>e.type),['MOVE','FACELETS']);
+  assert.equal(events[0].serial,10);
+  assert.equal(events[0].cubeTimestamp,10);
+  assert.ok(records.some(e=>e.type==='rejoin_decoder_seeded'));
+},9));
 
 test('Gen4 receives both turns and cube timestamps from one BLE notification', () => withDriver(4, async ({ emit, events }) => {
   const packet = new Uint8Array(20), view = new DataView(packet.buffer);

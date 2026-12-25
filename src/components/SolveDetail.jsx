@@ -43,6 +43,9 @@ export default function SolveDetail({ onMove, solve, solves = [], onUpdateSolve,
     {solve.scramble && <div className="sb-scramble"><details><summary>Scramble</summary><code>{solve.scramble}</code></details><button aria-label="Repeat this scramble" title="Repeat this scramble" onClick={onReuseScramble}><HomeIcon name="Restart" /></button></div>}
     <SolveDetailActions onMove={onMove} solve={solve} onUpdate={onUpdate} onDelete={onDelete} onError={setError} onReconstruction={hasMoves ? () => setShowReconstruction(true) : null} />
     {!hasMoves && <p className="data-unavailable">Move data unavailable for this solve.</p>}
+    {solve.incompleteMoves && <p className="data-unavailable">Partial replay. Only the moves recorded before the interruption are available.</p>}
+    {solve.reconnected && !solve.incompleteMoves && <p className="data-unavailable">Move sequence verified after reconnecting. Timing includes the disconnection.</p>}
+    {solve.uncertainPenalty && <p className="data-unavailable">The last turns could not be timed precisely enough to check the +2 penalty.</p>}
     {solve.unverifiedTime && <p className="data-unavailable">Unverified duration. The replay is preserved and this attempt is excluded from time records.</p>}
     {solve.timingApproximate && <p className="data-unavailable">Some moves have approximate timing. This solve is excluded from stage averages.</p>}
     {caseInfo && <Modal title="Case analysis" onClose={() => setCaseInfo(null)}><Suspense fallback={<p>Loading case…</p>}><BreakdownCase {...caseInfo} solves={solves} texture={texture} onUpdateSolve={onUpdateSolve} /></Suspense></Modal>}

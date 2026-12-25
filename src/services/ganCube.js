@@ -7,7 +7,7 @@ import { installGanMoveStream } from './ganMoveStream.js';
 // Gen4 moves in a single notification. The dependency is pinned in the lockfile.
 const loadBluetoothModule = () => import('smartcube-web-bluetooth');
 
-export async function connectGan(onEvent, { expectedDeviceId, reconnect = false, onSynchronizing, onDiagnostic = () => {}, isSolving = () => false, loadModule = loadBluetoothModule, scheduleInterval = setInterval, cancelInterval = clearInterval } = {}) {
+export async function connectGan(onEvent, { expectedDeviceId, reconnect = false, resumeSerial, onSynchronizing, onDiagnostic = () => {}, isSolving = () => false, loadModule = loadBluetoothModule, scheduleInterval = setInterval, cancelInterval = clearInterval } = {}) {
   const record = (type, details = {}) => { try { onDiagnostic(type, details); } catch { /* Diagnostics must never affect the connection. */ } };
   if (!navigator.bluetooth) throw new Error('Web Bluetooth is unavailable. Use Chrome or Edge over HTTPS.');
   const { connectGanCube } = await loadModule();
@@ -23,7 +23,7 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
   finally { if (setPreferredDevice) setPreferredDevice(null); }
   const device = selectedDevice || connection.device;
   let closed = false, disconnectSource = null, stream;
-  try { stream = installGanMoveStream(connection, record); }
+  try { stream = installGanMoveStream(connection, record, expectedDeviceId && device?.id === expectedDeviceId ? resumeSerial : null); }
   catch (error) { await connection.disconnect(); throw error; }
   let lastEventAt = null, positionReady = false, startupTimer;
   let nextCommandId = 0, requestInitialBattery, sampleSignal;
@@ -109,7 +109,7 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
   const checkStartup = (attempt = 0) => {
     if (closed || disconnectReported || positionReady || !stream.generation) return;
     startupTimer = setTimeout(() => {
-      if (closed || disconnectReported || positionReady || isSolving()) return;
+      if (closed || disconnectReported || positionReady || (isSolving() && resumeSerial == null)) return;
       if (attempt === 2) {
         record('position_missing', context());
         onEvent({ type: 'POSITION_MISSING' });
@@ -131,8 +131,8 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
     // Lack of battery telemetry must not tear down a working move stream.
     requestInitialBattery = () => {
       if (activeCommands.size || closed || disconnectReported) return;
-      requestInitialBattery = null;
       if (stream.generation && isSolving()) return;
+      requestInitialBattery = null;
       void send('REQUEST_BATTERY', { reason: 'connect' }).catch(() => {});
     };
     if (positionReady || !stream.generation) requestInitialBattery();
@@ -157,16 +157,18 @@ export async function connectGan(onEvent, { expectedDeviceId, reconnect = false,
   let signalTimer;
   if (typeof device?.gatt?.readRssi === 'function') {
     const sample = () => {
-      if (!closed && !disconnectReported && !isSolving() && !activeCommands.size && !globalThis.document?.hidden) {
-        void monitor.sampleSignal();
-      }
+      if (closed || disconnectReported || isSolving() || activeCommands.size || globalThis.document?.hidden) return;
+      if (requestInitialBattery && positionReady) requestInitialBattery();
+      else void monitor.sampleSignal();
     };
     sampleSignal = sample;
     if (requestInitialBattery === null && !activeCommands.size) sample();
-    signalTimer = scheduleInterval(sample, 15000);
+    signalTimer = scheduleInterval(sample, 5000);
   }
   return {
     send,
+    deviceId: device?.id ?? null,
+    generation: stream.generation,
     transportStats: monitor.snapshot,
     requestHistory: stream.requestHistory,
     reconnectDeviceId: navigator.bluetooth.supportsCachedReconnect && device?.id ? device.id : null,

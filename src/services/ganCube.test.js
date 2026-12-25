@@ -27,10 +27,10 @@ test('native signal sampling runs between solves and the disconnect log includes
     listener.next({ type: 'BATTERY', batteryLevel: 82 });
     assert.equal(samples, 1);
     solving = true;
-    intervals.get(15000)();
+    intervals.get(5000)();
     assert.equal(samples, 1);
     solving = false;
-    intervals.get(15000)();
+    intervals.get(5000)();
     await Promise.resolve();
     assert.equal(samples, 2);
     device.gatt.connected = false;

@@ -4,6 +4,7 @@ function counters() {
     received: 0, processed: 0, recovered: 0, missingBothClocks: 0,
     rejectedMoves: 0, rejectedPackets: 0, resolvedGaps: 0, unresolvedGaps: 0,
     maxQueue: 0, maxQueueDelayMs: 0, estimatedSolveTimes: 0, disconnects: 0,
+    clockRegressions: 0, resumeAttempts: 0, successfulResumes: 0, failedResumes: 0, resumedTurns: 0, signalSamples: 0,
     pollFailures: 0, historyWriteFailures: 0, reconnects: 0, reconnectFailures: 0, restoredClocks: 0,
   };
 }
@@ -25,7 +26,19 @@ export function createCubeDiagnostics({ limit = 1000, now = () => Date.now() } =
           summary.generation = entry.generation;
           summary.lastRssiDbm = summary.lastBatteryLevel = null;
           break;
-        case 'signal_sample': summary.lastRssiDbm = entry.rssiDbm; break;
+        case 'signal_sample': summary.signalSamples++; summary.lastRssiDbm = entry.rssiDbm; break;
+        case 'cube_clock_regression':
+          summary.clockRegressions++;
+          summary.lastClockBefore = entry.previous;
+          summary.lastClockAfter = entry.current;
+          break;
+        case 'rejoin_started': summary.resumeAttempts++; break;
+        case 'rejoin_verified':
+          summary.successfulResumes++;
+          summary.resumedTurns += entry.turns || 0;
+          summary.lastRejoin = 'verified';
+          break;
+        case 'rejoin_failed': summary.failedResumes++; summary.lastRejoin = entry.reason; break;
         case 'battery':
           if (entry.level != null && entry.level >= 0 && entry.level <= 100) summary.lastBatteryLevel = entry.level;
           break;
