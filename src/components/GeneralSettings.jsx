@@ -1,5 +1,6 @@
 import { CUBE_TEXTURES } from '../domain/personalization.js';
 import ShortcutSettings from './ShortcutSettings.jsx';
+import SettingsGroup from './SettingsGroup.jsx';
 import { lazy, Suspense, useState } from 'react';
 import { SOLVED_FACELETS } from '../domain/cubeEngine.js';
 
@@ -22,6 +23,7 @@ export function CubertIcon() {
 }
 
 export default function GeneralSettings({
+  cubertFace, setCubertFace,
   personalization, cubeView, setCubeView, cubeTexture, setCubeTexture, textureBusy, cubertMouthAnimations, setCubertMouthAnimations, hideTime, setHideTime,
   hideSimulation, setHideSimulation, inspectionEnabled, setInspectionEnabled, scrambleSettings, setScrambleSettings, onManageCubes, onDiagnostics,
 }) {
@@ -32,24 +34,28 @@ export default function GeneralSettings({
       <button type="button" aria-pressed={shortcuts} onClick={() => setShortcuts(true)}>Shortcuts</button>
     </div>
     {shortcuts ? <ShortcutSettings {...personalization} /> : <>
-    <section className="settings-group" aria-labelledby="settings-cube-title">
-      <div className="settings-group-heading"><h3 id="settings-cube-title"><Icon name="cube" /> Cube</h3><CubertIcon /></div>
+    <SettingsGroup id="cube" title="Cube" icon={<Icon name="cube" />} preview={<CubertIcon />}>
       <div className="settings-simulation" role="radiogroup" aria-labelledby="settings-simulation-label"><span id="settings-simulation-label">Simulation</span><div className="settings-segmented">{['Off', '2D', '3D'].map(option => <label key={option}><input type="radio" name="cube-simulation" value={option} checked={cubeView === option} onChange={() => setCubeView(option)} /><span>{option === 'Off' ? 'Target' : option}</span></label>)}</div></div>
       <label className="settings-select-row"><span>3D texture</span><select disabled={textureBusy} value={cubeTexture} onChange={event => setCubeTexture(event.target.value)}>{Object.entries(CUBE_TEXTURES).map(([key,title]) => <option key={key} value={key}>{title}</option>)}</select></label>
-      {cubeTexture === 'cubert' && <label className="settings-toggle-row">
+      {cubeTexture === 'cubert' && <>
+      <label className="settings-toggle-row">
+        <span>Show Cubert face</span>
+        <input type="checkbox" role="switch" checked={cubertFace}
+          onChange={event => setCubertFace(event.target.checked)} />
+      </label>
+      <label className="settings-toggle-row">
         <span>Cubert mouth animations</span>
-        <input type="checkbox" role="switch" checked={cubertMouthAnimations}
+        <input type="checkbox" role="switch" disabled={!cubertFace} checked={cubertFace && cubertMouthAnimations}
           onChange={event => setCubertMouthAnimations(event.target.checked)} />
-      </label>}
-    </section>
-    <section className="settings-group" aria-labelledby="settings-timer-title">
-      <div className="settings-group-heading"><h3 id="settings-timer-title"><Icon name="timer" /> Timer</h3></div>
+      </label>
+      </>}
+    </SettingsGroup>
+    <SettingsGroup id="timer" title="Timer" icon={<Icon name="timer" />}>
       <label className="settings-toggle-row"><span>Hide time</span><input type="checkbox" role="switch" checked={hideTime} onChange={event => setHideTime(event.target.checked)} /></label>
       <label className="settings-toggle-row"><span>Hide simulation while solving</span><input type="checkbox" role="switch" checked={hideSimulation} onChange={event => setHideSimulation(event.target.checked)} /></label>
       <label className="settings-toggle-row"><span>15-second inspection</span><input type="checkbox" role="switch" checked={inspectionEnabled} onChange={event => setInspectionEnabled(event.target.checked)} /></label>
-    </section>
-    <section className="settings-group" aria-labelledby="settings-scramble-title">
-      <div className="settings-group-heading"><h3 id="settings-scramble-title"><Icon name="scramble" /> Scramble</h3></div>
+    </SettingsGroup>
+    <SettingsGroup id="scramble" title="Scramble" icon={<Icon name="scramble" />}>
       <label className="settings-toggle-row">
         <span>Disappearing moves</span>
         <input type="checkbox" role="switch" checked={scrambleSettings.disappearingMoves}
@@ -65,7 +71,7 @@ export default function GeneralSettings({
         <input type="checkbox" role="switch" checked={scrambleSettings.colorfulMoves}
           onChange={({ target: { checked } }) => setScrambleSettings(settings => ({ ...settings, colorfulMoves: checked }))} />
       </label>
-    </section>
+    </SettingsGroup>
     <div className="settings-links"><button type="button" onClick={onManageCubes}><Icon name="cube" /><span>Manage cubes</span><Icon name="chevron" /></button><button type="button" onClick={onDiagnostics}><Icon name="diagnostics" /><span>Connection diagnostics</span><Icon name="chevron" /></button></div>
     </>}
   </div>;

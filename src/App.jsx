@@ -18,7 +18,8 @@ import { useGanTimer } from './hooks/useGanTimer.js';
 import Cube2D from './components/Cube2D.jsx';
 import Modal from './components/Modal.jsx';
 import { useScreenRotation } from './hooks/useScreenRotation.js';
-import Notice from './components/Notice.jsx';
+import { useLocalFlag } from './hooks/useLocalFlag.js';
+import Notice, { CubeNotice } from './components/Notice.jsx';
 import { scrambleState } from './domain/scramble.js';
 import { SOLVED_FACELETS } from './domain/cubeEngine.js';
 import HomeSummary from './components/HomeSummary.jsx';
@@ -34,7 +35,7 @@ import CubePicker from './components/CubePicker.jsx';
 import CubeInactivityDialog from './components/CubeInactivityDialog.jsx';
 import CubeDiagnostics from './components/CubeDiagnostics.jsx';
 import AccountPanel from './components/AccountPanel.jsx';
-import { shortcutLabels } from './domain/cubeShortcuts.js';
+import { shortcutLabels, confirmationMs } from './domain/cubeShortcuts.js';
 import { useCubeShortcuts } from './hooks/useCubeShortcuts.js';
 import { useManualTimerInput } from './hooks/useManualTimerInput.js';
 import BottomNavigation from './components/BottomNavigation.jsx';
@@ -88,25 +89,20 @@ export default function App() {
     if (!['running','settling','saving','interrupted'].includes(timer.phase)) solveSession.current = sessions.activeId;
   },[timer.phase,sessions.activeId]);
   const [showLaunch, setShowLaunch] = useState(true);
-  const [cubertMouthAnimations, setCubertMouthAnimations] = useState(() => {
-    try { return localStorage.getItem('cube_cubert_mouth_animations') !== 'false'; }
-    catch { return true; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem('cube_cubert_mouth_animations', String(cubertMouthAnimations)); }
-    catch { /* Keep the choice for this session. */ }
-  }, [cubertMouthAnimations]);
+  const [cubertMouthAnimations, setCubertMouthAnimations] = useLocalFlag('cube_cubert_mouth_animations');
+  const [cubertFace, setCubertFace] = useLocalFlag('cube_cubert_face');
   const closeLaunch = useCallback(() => setShowLaunch(false), []);
   useScreenWakeLock(timer.status === 'connected');
   if (showLaunch) {
     return <LaunchScreen ready={!auth.loading && !solvesState.loading && Boolean(timer.scramble)}
-      onComplete={closeLaunch} cubertMouthAnimations={cubertMouthAnimations} />;
+      onComplete={closeLaunch} cubertFace={cubertFace} cubertMouthAnimations={cubertMouthAnimations} />;
   }
   return <AppView sessions={sessions} timer={timer} solvesState={solvesState} auth={auth}
+    cubertFace={cubertFace} setCubertFace={setCubertFace}
     cubertMouthAnimations={cubertMouthAnimations} setCubertMouthAnimations={setCubertMouthAnimations} />;
 }
 
-export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimations, setCubertMouthAnimations }) {
+export function AppView({ sessions, timer, solvesState, auth, cubertFace = true, setCubertFace, cubertMouthAnimations, setCubertMouthAnimations }) {
   const [sessionPage,setSessionPage] = useState(null);
   const [customOpen,setCustomOpen] = useState(false);
   const closeCustom = useCallback(() => setCustomOpen(false),[]);
@@ -200,7 +196,12 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
   const hasPendingSolve = displayedSolves !== solves;
   const summaries = useMemo(() => getSummarySelections(displayedSolves), [displayedSolves]);
   const stageChart = useMemo(() => timer.status === 'connected' ? getSolveStages(displayedSolves[0]) : null, [timer.status, displayedSolves]);
-  const [message, setMessage] = useState('');
+  const [feedback, setFeedback] = useState(null);
+  const message = feedback && <Notice key={feedback.text} tone={feedback.tone}
+    role={feedback.tone === 'error' ? 'alert' : 'status'}>{feedback.text}</Notice>;
+  function setMessage(text, tone = 'error') {
+    setFeedback(text ? { text, tone } : null);
+  }
   const scrambleFacelets = useMemo(() => timer.scramble ? scrambleState(timer.scramble) : SOLVED_FACELETS, [timer.scramble]);
   const running = timer.phase === 'running';
   const appUpdate = useAppUpdates(!running);
@@ -306,7 +307,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
   async function handleBackupExport(target=scope) {
     try {
       const saved = await saveTextFile(exportBackup(sessions.rows(target).map(row=>assign(row,sessionOf(row))), profile.algorithmPreferences, sessions.list.filter(s=>target==='all'||s.id===target)), { fileName: `cubert_solves_${new Date().toISOString().slice(0, 10)}.json`, mimeType: 'application/json' });
-      if (saved) setMessage('Solves export ready.');
+      if (saved) setMessage('Solves export ready.', 'success');
     } catch { setMessage('Could not export solves. Please try again.'); }
   }
   async function confirmBackupImport() {
@@ -314,14 +315,16 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       const result = backupPreview.length ? await importBackup(backupPreview.map(row=>assign(row,importInfo.target==='all'?sessionOf(row):importInfo.target)), skipBackupDuplicates) : { imported: [], duplicates: 0 };
       setBackupPreview(null);
       let note = '';
+      let partial = false;
       if (importInfo.target==='all' && importInfo.sessions) {
-        try { sessions.restore(importInfo.sessions); } catch { note=' Could not restore session names.'; }
+        try { sessions.restore(importInfo.sessions); } catch { partial = true; note=' Could not restore session names.'; }
       }
       if (importInfo.restore) {
         const ok = await personalization.setAlgorithms({ ...profile.algorithmPreferences, ...importInfo.preferences }).catch(() => false);
+        if (!ok) partial = true;
         note += ok ? ' Algorithm preferences restored.' : ' Could not save or sync algorithm preferences.';
       }
-      setMessage(`Imported ${result.imported.length} solves. ${result.duplicates} possible duplicates detected${skipBackupDuplicates ? ' and skipped' : ''}.${note}`);
+      setMessage(`Imported ${result.imported.length} solves. ${result.duplicates} possible duplicates detected${skipBackupDuplicates ? ' and skipped' : ''}.${note}`, partial ? 'warning' : 'success');
     } catch (err) { setMessage(err.message || 'Could not save the backup. Nothing was imported.'); setBackupPreview(null); }
   }
   async function confirmDeleteAll() {
@@ -333,7 +336,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       setSelectedId(null);
       setSummaryKind(null);
       setShowDeleteAll(false);
-      setMessage('All solves were deleted.');
+      setMessage('All solves were deleted.', 'success');
     } catch { setDeleteAllError('Could not delete the solves. Please try again.'); }
     finally { setDeletingAll(false); }
   }
@@ -379,14 +382,15 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
   return (
     <AlgorithmProvider personalization={personalization} solves={allSolves} active={showStatistics || !!selectedSolve}>
     <main data-readable={profile.improveReadability && profile.backgroundMode !== 'none' && (profile.backgroundMode === 'custom' ? personalization.hasActiveBackground : ['ocean','sunset'].includes(profile.theme))} {...editor.handlers} data-cubert-mouth-animations={cubertMouthAnimations}
+      data-cubert-face={cubertFace}
       className={`app${running ? ' is-solving' : ''}${editing ? ' editing-home' : ''}${editing && editor.selected ? ' editing-item' : ''}`}>
       <div className="home-notices" ref={notices}>
-        {!running && appUpdate && <Notice homeProps={item('notice')} key={`app-update-${appUpdate.versionCode}`}>Cubert {appUpdate.versionName} is available. <a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
-        {timer.message && <Notice homeProps={item('notice')} role="alert" key={timer.message}>{timer.message}</Notice>}
+        {!running && appUpdate && <Notice homeProps={item('notice')} key={`app-update-${appUpdate.versionCode}`} icon="Download" title={`Cubert ${appUpdate.versionName} is available`}><a href={appUpdate.apkUrl} rel="noopener noreferrer">Download update</a></Notice>}
+        {timer.message && <CubeNotice homeProps={item('notice')} key={timer.message} message={timer.message} />}
         {error && <Notice homeProps={item('notice')} role="alert" key={error}>{error}</Notice>}
-        {auth.error && <Notice homeProps={item('notice')} role="alert" key={auth.error}>Account error: {auth.error}</Notice>}
+        {auth.error && <Notice homeProps={item('notice')} role="alert" title="Account error" key={auth.error}>{auth.error}</Notice>}
         {auth.user && solvesState.syncStatus === 'error' && <Notice homeProps={item('notice')} role="alert">Transfers are unavailable. Results remain on this device. <button onClick={() => { void reload().catch(() => {}); }}>Retry</button></Notice>}
-        {editing && editor.selected === 'notice' && !timer.message && !appUpdate && !error && <Notice homeProps={item('notice')}>Example notification</Notice>}
+        {editing && editor.selected === 'notice' && !timer.message && !appUpdate && !error && <Notice homeProps={item('notice')} title="Example notification" icon="Cube">Cube position synchronized.</Notice>}
       </div>
       <header className="app-header">
         <div className="connection-controls">
@@ -412,9 +416,10 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
           <HomeIcon name={elements.menu?.icon}><SlidersIcon className="main-menu-trigger-icon" /></HomeIcon>
         </button>
       </header>
-      {shortcuts.pending && <aside className="shortcut-banner" role="status">
+      {shortcuts.pending && <aside key={shortcuts.pending} className="shortcut-banner timed-notice" role="status" style={{ '--notice-duration': confirmationMs + 'ms' }}>
+        <div className="notice-symbol"><HomeIcon name="Bolt" /></div>
         <div><strong>{shortcutLabels[shortcuts.pending]}?</strong>
-          <span>Pause, then turn <b>U4</b> within 5 seconds to confirm.</span>
+          <span>Pause, then turn <b>U4</b> within {confirmationMs / 1000}s to confirm.</span>
           {shortcuts.pending === 'reset' && <span>Only reset a solved cube.</span>}
         </div>
         <button type="button" onClick={shortcuts.cancel}>Cancel</button>
@@ -494,7 +499,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       </Modal>}
       {showStatistics && <div className="stats-overlay stats-palette" {...statisticsAppearance(profile)} inert={!!recordSolve} role="dialog" aria-modal="true" aria-label="Statistics">
         <div className="stats-window">
-          {message && <Notice key={message}>{message}</Notice>}
+          {message}
           {showAlgorithms && <Suspense fallback={<p>Loading algorithms…</p>}><Algorithms solves={statsSolves} onClose={closeAlgorithms} initialSet={algorithmInitialSet} texture={cubeTexture} onUpdateSolve={update} /></Suspense>}
           <div hidden={showAlgorithms}>
             <Suspense fallback={<p>Loading statistics…</p>}><Statistics sessions={sessions.list} scope={scope} onScope={setFilter} solves={statsSolves} onReplay={openRecord} onOpenSet={(name,id) => { history.pushState({ screen: 'statistics', algorithms: { set: name, id } }, ''); setAlgorithmInitialSet(name); setShowAlgorithms(true); }}>
@@ -522,6 +527,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       {showSettings && <Modal title="Settings" onClose={closeSettings} className="settings-modal">
         <GeneralSettings personalization={personalization} cubeView={cubeView} setCubeView={setCubeView} cubeTexture={cubeTexture}
           setCubeTexture={personalization.setCubeTexture} textureBusy={personalization.saving || personalization.backgroundLoading}
+          cubertFace={cubertFace} setCubertFace={setCubertFace}
           cubertMouthAnimations={cubertMouthAnimations} setCubertMouthAnimations={setCubertMouthAnimations}
           hideTime={hideTime} setHideTime={setHideTime} inspectionEnabled={inspectionEnabled} setInspectionEnabled={setInspectionEnabled}
           hideSimulation={hideSimulation} setHideSimulation={setHideSimulation}
@@ -553,7 +559,7 @@ export function AppView({ sessions, timer, solvesState, auth, cubertMouthAnimati
       {timer.interrupted && <Modal title="Solve interrupted" onClose={() => {}} showHeader={false}><h2>Solve interrupted</h2><p>{timer.interrupted}</p><p>Save this attempt as DNF or discard it. Solve the cube and press Reset before using it again.</p><div className="csv-actions"><button onClick={() => timer.resolveInterrupted(true)}>Save DNF</button><button onClick={() => timer.resolveInterrupted(false)}>Discard attempt</button></div></Modal>}
       {inactivity.seconds !== null && <CubeInactivityDialog seconds={inactivity.seconds} onConfirm={inactivity.confirm} onDisconnect={() => disconnectInactiveCube('user')} running={running} />}
       {customOpen && <CustomScramble timer={timer} onClose={closeCustom} />}
-      {rotation.request && <aside key={rotation.request.id} className="rotation-prompt"
+      {rotation.request && <aside key={rotation.request.id} className="rotation-prompt timed-notice"
         data-landscape={rotation.request.landscape} aria-label="Screen rotation"
         onPointerDown={event => event.stopPropagation()}>
         <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

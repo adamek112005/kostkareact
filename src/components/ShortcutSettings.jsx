@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { assignShortcut, gestures, normalizeShortcuts, shortcutLabels } from '../domain/cubeShortcuts.js';
 import { CUBE_FACE_COLORS } from '../domain/cubeColors.js';
 import HomeIcon from './HomeIcon.jsx';
+import SettingsGroup from './SettingsGroup.jsx';
 
 const icons = {
   reset:'Restart', next:'Arrow', previous:'Arrow', statistics:'Bars',
@@ -82,8 +83,8 @@ export default function ShortcutSettings({ profile, setShortcuts, saving, backgr
 
   function group(title, ids) {
     if (!ids.length) return null;
-    return <section className="shortcut-group">
-      <h3>{title}</h3>
+    const key = ids === assigned ? 'assigned' : 'unassigned';
+    return <SettingsGroup key={key} id={key} title={title}>
       <div className="settings-group">
         {ids.map(id => {
           const { gesture, enabled } = config[id];
@@ -102,7 +103,7 @@ export default function ShortcutSettings({ profile, setShortcuts, saving, backgr
           </div>;
         })}
       </div>
-    </section>;
+    </SettingsGroup>;
   }
 
   return <section className="shortcut-settings" aria-label="Cube shortcuts">

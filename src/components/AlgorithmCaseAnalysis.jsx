@@ -60,7 +60,7 @@ function CaseAlgorithms({ item, set, variants, shared, ready }) {
       return <li key={alg}>
         <div className="case-analysis-algorithm-meta">
           <div className="case-analysis-tags">
-            {index === 0 && item.usage?.[0] > 0 && <span className="algorithm-best"><HomeIcon name="Crown" />Best</span>}
+            {index === 0 && item.usage?.[0] > 0 && <span className="algorithm-best"><HomeIcon name="Crown" />Most popular</span>}
             {ready && maxUses > 0 && variant.count === maxUses && <span>Most used</span>}
             {ready && variant.timed >= 3 && variant.median === fastest && <span>Fastest</span>}
           </div>

@@ -123,7 +123,7 @@ h1 { font-size: 1.5rem; } h2 { font-size: 1rem; }
 button, input, select, textarea { font-family: inherit; font-weight: inherit; letter-spacing: inherit; }
 button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--personal-radius, .5rem); background: var(--personal-button-bg, var(--surface)); color: var(--personal-button-text, var(--text)); padding: .6rem .9rem; }
 .notice, .card { border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); padding: 1rem; margin: 1rem 0; }
-.notice { border-color: #f59e0b; display: flex; justify-content: space-between; align-items: center; gap: 1rem; } .error { color: #b91c1c; }
+.error { color: #b91c1c; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: max(.5rem, env(safe-area-inset-top, 0px)) max(.5rem, env(safe-area-inset-right, 0px)) max(.5rem, env(safe-area-inset-bottom, 0px)) max(.5rem, env(safe-area-inset-left, 0px)); background: #0009; }
 .modal-window { width: min(100%, 720px); max-height: min(85vh, 850px); max-height: min(85dvh, 850px); overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); color: var(--text); }
 .disconnect-window { width: min(100%, 400px); }
@@ -389,7 +389,8 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .scramble-content { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
 .scramble-content > span { grid-area: 1 / 1; }
 .scramble-measure { visibility: hidden; }
-.scramble-undo { color: #ef4444; }
+.scramble-undo { color: #ff5252; }
+:root[data-dark="false"] .scramble-undo { color: #c51c1c; }
 .scramble-sequence.is-hidden { display: none; }
 .scramble-token { display: inline-block; vertical-align: top; white-space: nowrap; padding-right: .55ch; }
 .scramble[data-completed-moves="fall"] .scramble-done {
@@ -409,6 +410,7 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 @keyframes scramble-fall { 0% { opacity: 1; transform: translateY(0); max-width: 4em; } 70% { opacity: 0; transform: translateY(1.2em); max-width: 4em; padding-right: .55ch; } 100% { opacity: 0; transform: translateY(1.2em); max-width: 0; padding-right: 0; } }
 @media (prefers-reduced-motion: reduce) { .scramble { --scramble-fall-duration: .01ms; } }
 .cubert-mouth { opacity: 0; transform-box: fill-box; transform-origin: center; }
+[data-cubert-face="false"] .cube3d-face-art { display:none; }
 .cube3d-face-art.is-speaking .cubert-smile { opacity: 0; }
 .cube3d-face-art.is-speaking .cubert-mouth { opacity: 1; animation: cubert-talk .13s ease-in-out infinite alternate; }
 .cubert-rolling-eyes { transform: translateY(-5px); }
@@ -712,8 +714,21 @@ button { cursor: pointer; border: 1px solid var(--border); border-radius: var(--
 .settings-modal > .section-heading > button { padding: .45rem; border: 0; background: transparent; color: var(--text); font-size: 1.25rem; line-height: 1; }
 .general-settings { display: grid; gap: .85rem; margin-top: 1rem; }
 .settings-group { min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--personal-radius, .8rem); background: color-mix(in srgb, var(--surface) 94%, var(--text)); }
-.settings-group-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-height: 2rem; margin-bottom: .65rem; }
-.settings-group-heading h3 { display: flex; align-items: center; gap: .65rem; margin: 0; font-size: 1.1rem; }
+.settings-group-heading { margin:0; font-size:1.1rem; }
+.settings-group-heading button {
+  display:flex; align-items:center; gap:.65rem; width:100%; min-height:44px;
+  padding:0; border:0; background:transparent; color:inherit; font:inherit;
+  letter-spacing:inherit; text-transform:inherit; text-align:left; box-shadow:none;
+}
+.settings-group-heading button > span:first-of-type { flex:1; }
+.settings-group-heading button > .home-icon { color:var(--subtle); width:1.1rem; height:1.1rem; }
+.settings-group-heading button[aria-expanded="true"] > .home-icon { transform:rotate(90deg); }
+.settings-group-heading + div[hidden] { display:none; }
+.settings-group > .settings-group-heading + div:not([hidden]) { margin-top:.5rem; }
+.general-settings > .settings-group { padding-block:.6rem; }
+@media (prefers-reduced-motion:no-preference) {
+  .settings-group-heading button > .home-icon { transition:transform .18s ease; }
+}
 .settings-icon { display: block; flex: 0 0 auto; width: 1.45rem; height: 1.45rem; }
 .settings-group-heading .settings-icon { color: var(--accent); }
 .settings-cubert { flex: 0 0 auto; width: 3.2rem; height: 3.2rem; }

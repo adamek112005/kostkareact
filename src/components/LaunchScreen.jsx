@@ -8,7 +8,7 @@ const MAX_PLAYBACK_MS = 4400;
 const MAX_STARTUP_MS = 6500;
 const READY_HOLD_MS = 280;
 
-export default function LaunchScreen({ ready, onComplete, cubertMouthAnimations }) {
+export default function LaunchScreen({ ready, onComplete, cubertFace, cubertMouthAnimations }) {
   const [reducedMotion] = useState(() => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
   const [playingIndex, setPlayingIndex] = useState(-1);
   const [finished, setFinished] = useState(false);
@@ -51,7 +51,7 @@ export default function LaunchScreen({ ready, onComplete, cubertMouthAnimations 
   const currentTurn = launchReplay[playingIndex];
   const done = finished && ready;
   const fraction = done ? 1 : Math.min(.95, (currentTurn?.endMs ?? 0) / launchDuration);
-  return <section className="launch-screen" data-cubert-mouth-animations={cubertMouthAnimations} aria-label="Cubert loading screen">
+  return <section className="launch-screen" data-cubert-face={cubertFace} data-cubert-mouth-animations={cubertMouthAnimations} aria-label="Cubert loading screen">
     <div className="launch-content">
       <div className="launch-dial">
         <svg viewBox="0 0 280 280" aria-hidden="true">

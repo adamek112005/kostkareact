@@ -2,6 +2,11 @@ import { useRef } from 'react';
 import HomeIcon from './HomeIcon.jsx';
 import { CUBE_FACE_COLORS } from '../domain/cubeColors.js';
 
+function moveColor(token, colorful) {
+  const color = colorful && CUBE_FACE_COLORS[token[0]?.toUpperCase()];
+  return color ? { '--scramble-face-color': color } : undefined;
+}
+
 export default function ScrambleDisplay({
   scramble, progress, phase, bubble, homeProps, shape, readyToSolve = true, onEdit,
   scrambleSettings: { fallingMoves = true, disappearingMoves = true, colorfulMoves = false } = {},
@@ -36,14 +41,18 @@ export default function ScrambleDisplay({
       </span>}
       <span className={`scramble-sequence${hideSequence ? ' is-hidden' : ''}`} aria-hidden={hideSequence || undefined}>
         {moves.length ? moves.map(({ token, displayToken, status }, index) => {
-          const color = colorfulMoves && CUBE_FACE_COLORS[token[0]?.toUpperCase()];
+          const color = moveColor(token, colorfulMoves);
           return <span key={index} className={`scramble-token${status ? ' scramble-' + status : ''}${color ? ' scramble-face-color' : ''}`}
-            style={color ? { '--scramble-face-color': color } : undefined}>
+            style={color}>
             {displayToken || token}
           </span>;
         }) : 'Generating…'}
       </span>
-      {wrong && <span className="scramble-undo" role="status">Go back: {progress.undo.join(' ')}</span>}
+      {wrong && <span className="scramble-undo" role="status">Go back: {progress.undo.map((token, index) => {
+        const color = moveColor(token, colorfulMoves);
+        return <span key={index} className={color ? 'scramble-face-color' : undefined}
+          style={color}>{token}{index < progress.undo.length - 1 ? ' ' : ''}</span>;
+      })}</span>}
       {armed && <span className="scramble-ready" role="status">{readyToSolve ? 'Start solving!' : 'Wait 1 second…'}</span>}
     </div>
   </div>;

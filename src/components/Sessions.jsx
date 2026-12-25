@@ -99,7 +99,7 @@ export default function Sessions({ model, initial, anchor, onClose, onMoved, onI
           <button onClick={()=>run(()=>{save(list.map(s=>s.id===draft.id?{...s,archived:!s.archived}:s));go('manage');})}><ActionLabel icon={draft.archived?'Restart':'Archive'}>{draft.archived?'Restore':'Archive'} session</ActionLabel></button>
           <button className={count?undefined:"session-danger"} onClick={()=>go(count?'merge':'remove')}><ActionLabel icon={count?'Merge':'Trash'} forward>{count?'Merge into another session':'Delete empty session'}</ActionLabel></button>
         </div>}
-        {message && <small role="status">{message}</small>}
+        {message}
       </>}
       {page==='edit' && <>
         <label>Session name<input maxLength={40} placeholder="e.g. Slow solves" value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
